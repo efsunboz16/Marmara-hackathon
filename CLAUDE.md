@@ -35,3 +35,10 @@
 
 ## Öğrenilen dersler
 <Claude aynı hatayı iki kez yaparsa kural buraya eklenir>
+
+## Hackathon ritmi
+- Uzun bir oturuma başlamadan önce: `/devir yukle`
+- Molaya/uykuya giderken veya bağlam dolunca: `/devir kaydet` → `/clear`
+- Saat 18'den sonra yeni özellik yok; sadece hata düzeltme ve cila.
+- Son 6 saat: pitch-coach ajanı → `/demo-kontrol` → prova.
+- API sözleşmesi değişirse: CLAUDE.md'yi güncelle ve `docs/progress/` notuna "Başkalarına söylenecekler" olarak yaz.
