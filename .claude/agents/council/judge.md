@@ -17,4 +17,4 @@ Girdi: `docs/council/` altındaki tüm dosyalar.
    - 4 kişilik iş bölümü ve her kişinin mock'larla bağımsız başlayabilmesi için gerekenler
    - Saatlik yol haritası (0-24) ve "kesilecekler listesi" (zaman yetmezse ilk atılacak özellikler)
    - Demo senaryosu ve jüri sorularına hazır cevaplar
-4. CLAUDE.md içindeki "Teknoloji" ve "API sözleşmesi" bölümlerini güncelle.
+4. AGENTS.md içindeki "Teknoloji" ve "API sözleşmesi" bölümlerini güncelle.

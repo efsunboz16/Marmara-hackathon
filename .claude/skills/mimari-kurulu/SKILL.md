@@ -5,7 +5,7 @@ description: Hackathon konusu için derin araştırma + 3 bağımsız mimari + e
 Kullanıcının verdiği hackathon konusu için aşağıdaki süreci yönet. Sen orkestratörsün: işi kendin yapma, ajanlara dağıt.
 
 **Aşama 0: Hazırlık (sen)**
-- Konu metnini `docs/council/00-brief.md` dosyasına yaz. Ekip bilgisini CLAUDE.md'den ekle (ekip yetkinlikleri, stack tercihi).
+- Konu metnini `docs/council/00-brief.md` dosyasına yaz. Ekip bilgisini AGENTS.md'den ekle (ekip yetkinlikleri, stack tercihi).
 - Kullanıcıya en fazla 3 kısa netleştirme sorusu sor (ör. jüri kriterleri, zorunlu teknoloji/sponsor API'si, donanım). Cevap yoksa varsayımlarını brief'e yaz ve devam et.
 
 **Aşama 1: Araştırma (PARALEL)**

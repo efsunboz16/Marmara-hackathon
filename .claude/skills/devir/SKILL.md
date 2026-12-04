@@ -8,7 +8,7 @@ Argüman "yukle" ise:
 3. Kullanıcıya 5 maddede özetle: proje durumu, bu kişinin son kaldığı yer, sıradaki 3 iş, diğer ekip üyelerinden haber bekleyen şeyler, bilinen hatalar.
 
 Argüman yoksa veya "kaydet" ise:
-1. Kullanıcının adını sor (CLAUDE.md ekip bölümünden tahmin edebiliyorsan sorma).
+1. Kullanıcının adını sor (AGENTS.md ekip bölümünden tahmin edebiliyorsan sorma).
 2. `docs/progress/<isim>.md` dosyasını oluştur ya da güncelle. Başlıklar:
    - Son güncelleme: (saat)
    - Biten işler

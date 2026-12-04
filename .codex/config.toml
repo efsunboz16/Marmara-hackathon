@@ -1,0 +1,8 @@
+# Proje kapsamlı Codex ayarları (Codex, projeye "trust" verildiğinde okur)
+
+[mcp_servers.context7]
+command = "npx"
+args = ["-y", "@upstash/context7-mcp"]
+
+[mcp_servers.exa]
+url = "https://mcp.exa.ai/mcp"

@@ -11,4 +11,4 @@ Basit, paralel geliştirilebilir, demo'su güçlü çözümler öner.
 - Endpoint'ler (method, path, request/response JSON örneği)
 - Veri şeması
 - Paralel çalışma için iş bölümü (kimse kimseyi beklemesin; gerekirse mock veri)
-Sonucu CLAUDE.md içindeki "API sözleşmesi" bölümüne yaz.
+Sonucu AGENTS.md içindeki "API sözleşmesi" bölümüne yaz.
