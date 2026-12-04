@@ -6,10 +6,18 @@
 ## Teknoloji
 - Backend: FastAPI (Python)
 - Frontend: React + Vite
-- DB: Supabase
+- DB: Şimdilik yok. Konu veri saklamayı gerektirirse Supabase (hesap hazır tutulacak).
+
+## İskelet notu (konu açıklanınca değerlendir, sonra bu bölümü sil)
+`backend/` ve `frontend/` konu açıklanmadan ÖNCE hazırlanmış boş, çalışan bir iskelettir. Kesin kullanılacağı anlamına GELMEZ.
+- Mimari tasarlanırken (mimari kurulu dahil) iskelet bir seçenek olarak değerlendirilir, zorunlu kabul edilmez.
+- Konu web demosu (girdi → AI → sonuç ekranı) istiyorsa iskeletin üzerine kurulur.
+- Saf model yarışması, mobil uygulama, belirli bir platform veya daha hızlı bir yol (ör. Streamlit) gerekiyorsa iskelet kullanılmaz ve silinebilir.
 
 ## Klasör yapısı
-<proje başladıkça güncellenecek>
+- `backend/`: FastAPI. `main.py` (CORS ayarlı, `/health`), `requirements.txt`, `env.example`, `tests/`
+- `frontend/`: React + Vite. `src/App.jsx` (ana sayfa), `src/api.js` (tüm backend çağrıları, API adresi)
+- Kurulum ve çalıştırma adımları: `README.md`
 
 ## Kurallar
 - Hackathon: basit, çalışan, demo'su güçlü çözüm > mükemmel mimari.
@@ -20,9 +28,10 @@
 - Commit mesajları: feat: / fix: / docs: / refactor:
 
 ## Komutlar
-- Backend çalıştır: `uvicorn main:app --reload` (backend klasöründe)
-- Frontend çalıştır: `npm run dev` (frontend klasöründe)
-- Test: `pytest` (backend), `npm test` (frontend)
+- Backend çalıştır: `.\.venv\Scripts\Activate.ps1` sonra `uvicorn main:app --reload` (backend klasöründe; port 8000)
+- Frontend çalıştır: `npm run dev` (frontend klasöründe; port 5173)
+- Test: `pytest` (backend), `npm run build` ve `npm run lint` (frontend; henüz test framework'ü yok)
+- `.env` şablonları `env.example` adındadır (noktasız; `.claude/settings.json` `.env.*` dosyalarını engellediği için).
 
 ## Ekip / sahiplik
 - Efsun: AI / model

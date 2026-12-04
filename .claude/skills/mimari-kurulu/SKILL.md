@@ -6,6 +6,7 @@ Kullanıcının verdiği hackathon konusu için aşağıdaki süreci yönet. Sen
 
 **Aşama 0: Hazırlık (sen)**
 - Konu metnini `docs/council/00-brief.md` dosyasına yaz. Ekip bilgisini AGENTS.md'den ekle (ekip yetkinlikleri, stack tercihi).
+- AGENTS.md'de "İskelet notu" bölümü varsa brief'e ekle: repoda hazır bir FastAPI + React/Vite iskeleti var, ama konuya uymuyorsa kullanılmak ZORUNDA değil. Mimarlar iskeleti kullanıp kullanmamayı gerekçesiyle belirtsin.
 - Kullanıcıya en fazla 3 kısa netleştirme sorusu sor (ör. jüri kriterleri, zorunlu teknoloji/sponsor API'si, donanım). Cevap yoksa varsayımlarını brief'e yaz ve devam et.
 
 **Aşama 1: Araştırma (PARALEL)**
