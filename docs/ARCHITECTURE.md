@@ -678,6 +678,8 @@ Uzunluklar mm, açılar derece, koordinatlar kafa çerçevesinde (§8.11). Köş
     "subnasale":  { "v": 3534, "pos": [0.0, -18.9, 96.3] },
     "alar_crease_l": { "v": 2750, "pos": [17.2, -14.0, 88.0] },
     "alar_crease_r": { "v": 1610, "pos": [-17.1, -14.1, 88.2] },
+    "alar_lateral_l": { "v": 2754, "pos": [16.9, -12.0, 96.0] },
+    "alar_lateral_r": { "v": 1614, "pos": [-16.8, -12.0, 96.0] },
     "glabella":   { "v": 3555, "pos": [0.0, 45.0, 90.0] },
     "labrale_superius": { "v": 3547, "pos": [0.0, -30.0, 95.0] }
   },

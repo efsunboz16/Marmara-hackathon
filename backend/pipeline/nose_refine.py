@@ -25,7 +25,7 @@ from dataclasses import dataclass
 import numpy as np
 
 NOSE_SOURCES = ("nasion", "rhinion", "supratip", "pronasale", "columella", "subnasale",
-                "alar_crease_l", "alar_crease_r")
+                "alar_lateral_l", "alar_lateral_r")
 
 
 @dataclass
