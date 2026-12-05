@@ -18,6 +18,10 @@ Get-Model "mediapipe/face_landmarker.task" "https://storage.googleapis.com/media
 Get-Model "mediapipe/canonical_face_model.obj" "https://raw.githubusercontent.com/google-ai-edge/mediapipe/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj"
 # Profil siluet hizalama (pipeline/profile.py) kisi maskesi; yoksa profil asamasi PROFILE_FAILED ile atlanir.
 Get-Model "mediapipe/selfie_segmenter.tflite" "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite"
+# Yuzu gorunmeyen fotograflarda (arka, ust) bas pozu onseli (pipeline/headpose.py, ai-edge-litert ile calisir).
+# NXP'nin resmi Hugging Face deposu; model BSD-3-Clause, int8 donusum MIT (README lisans tablosu).
+# Yoksa hat dusmez, yuzsuz fotograflarin acisi onselsiz aranir.
+Get-Model "whenet/whenet.tflite" "https://huggingface.co/nxp/whenet-imx/resolve/main/assets/quantized_tflite_model/whenet.tflite"
 
 # 2) FLAME 2023 Open (CC-BY-4.0): kayit gerektirir, otomatik indirilmez.
 #    https://flame.is.tue.mpg.de -> Downloads -> FLAME 2023 Open, FLAME Vertex Masks, Mediapipe landmark embedding
