@@ -1,11 +1,13 @@
-// Klinik ölçümler (ARCHITECTURE §12.9). Sahip: Üye4. Konumlar topo, mm.
-// TODO(Üye4): ölçüm tanımlarını klinik literatürle doğrula; profil görünümünde çizgileri çiz.
+// Klinik ölçümler ve ölçüm çizgileri (ARCHITECTURE §8.7, §12.9, §18.3). Sahip: Talha.
+// Konumlar topo köşeleri, mm. Kafa çerçevesi: +X kişinin solu, +Y yukarı, +Z ileri (Frankfort).
+// Bilgi amaçlıdır; klinik tavsiye değildir.
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const norm = (a) => Math.hypot(a[0], a[1], a[2])
 const get = (P, i) => [P[3 * i], P[3 * i + 1], P[3 * i + 2]]
 
-function angle(a, o, b) {
+/** a-o-b açısı (derece), o tepe noktası. */
+export function angle(a, o, b) {
   const u = sub(a, o)
   const v = sub(b, o)
   const c = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (norm(u) * norm(v))
@@ -14,26 +16,80 @@ function angle(a, o, b) {
 
 const round = (x, d) => Math.round(x * 10 ** d) / 10 ** d
 
-/** → {nasofrontal_deg, nasolabial_deg, goode_ratio, nasal_length_mm} */
-export function measurements(positions, meta) {
+function points(positions, meta) {
   const L = (n) => get(positions, meta.landmarks[n].v)
   const al = L('alar_crease_l')
   const ar = L('alar_crease_r')
-  const alarZ = (al[2] + ar[2]) / 2
   const prn = L('pronasale')
-  const nas = L('nasion')
-  const col = meta.landmarks.columella ? L('columella') : prn
   return {
-    nasofrontal_deg: round(angle(L('glabella'), nas, prn), 1),
-    nasolabial_deg: round(angle(col, L('subnasale'), L('labrale_superius')), 1),
-    goode_ratio: round((prn[2] - alarZ) / norm(sub(prn, nas)), 3),
-    nasal_length_mm: round(norm(sub(nas, L('subnasale'))), 1),
+    g: L('glabella'),
+    n: L('nasion'),
+    r: L('rhinion'),
+    prn,
+    col: meta.landmarks.columella ? L('columella') : prn,
+    sn: L('subnasale'),
+    ls: L('labrale_superius'),
+    // Kanat tabanı ortası (orta hat), Goode payının başlangıcı.
+    ac: [(al[0] + ar[0]) / 2, (al[1] + ar[1]) / 2, (al[2] + ar[2]) / 2],
+  }
+}
+
+/**
+ * → {nasofrontal_deg, nasolabial_deg, goode_ratio, nasal_length_mm}
+ * - Alın-burun: glabella-nasion doğrusu ile nasion-rhinion (sırt teğeti) arası açı.
+ * - Burun-dudak: subnasale tepede; kolumella ile labrale superius arası açı.
+ * - Goode: kanat tabanından uca Frankfort'a paralel (Z) uzaklık / nasion-pronasale.
+ * - Burun boyu: nasion-subnasale (n-sn). #8 "kök-uç uzunluğu" aracı ise n-prn ölçer.
+ */
+export function measurements(positions, meta) {
+  const p = points(positions, meta)
+  return {
+    nasofrontal_deg: round(angle(p.g, p.n, p.r), 1),
+    nasolabial_deg: round(angle(p.col, p.sn, p.ls), 1),
+    goode_ratio: round((p.prn[2] - p.ac[2]) / norm(sub(p.prn, p.n)), 3),
+    nasal_length_mm: round(norm(sub(p.n, p.sn)), 1),
   }
 }
 
 export const MEASUREMENT_LABELS = {
   nasofrontal_deg: 'Alın-burun açısı (°)',
   nasolabial_deg: 'Burun-dudak açısı (°)',
-  goode_ratio: 'Goode oranı',
-  nasal_length_mm: 'Burun uzunluğu (mm)',
+  goode_ratio: 'Goode oranı (uç çıkıklığı)',
+  nasal_length_mm: 'Burun boyu, n-sn (mm)',
+}
+
+/**
+ * Referans bantları (§8.7, §18.3). Uygulama cinsiyeti bilmediği için kadın ve erkek estetik
+ * ideallerini kapsayan bant kullanılır. Burun boyunun güvenilir bandı yok: null (renksiz).
+ */
+export const MEASUREMENT_REFS = {
+  nasofrontal_deg: { min: 115, max: 130, note: 'Estetik ideal: E 120-130°, K 115-125° (Zojaji 2019)' },
+  nasolabial_deg: { min: 90, max: 105, note: 'Estetik ideal: E 90-95°, K 100-105° (Zojaji 2019)' },
+  goode_ratio: { min: 0.55, max: 0.6, note: 'Literatürde yaygın referans 0,55-0,60' },
+  nasal_length_mm: null,
+}
+
+/** 'in' (bant içinde), 'out' (dışında) ya da null (bant yok / değer yok). */
+export function measurementStatus(key, value) {
+  const ref = MEASUREMENT_REFS[key]
+  if (!ref || !Number.isFinite(value)) return null
+  return value >= ref.min && value <= ref.max ? 'in' : 'out'
+}
+
+/**
+ * Profil görünümünde çizilecek ölçüm çizgileri.
+ * → [{id, value, status, segments: [[p, q], ...] (mm), anchor: etiket noktası (mm)}]
+ */
+export function measurementLines(positions, meta) {
+  const p = points(positions, meta)
+  const m = measurements(positions, meta)
+  // Goode payı: kanat tabanından Z ekseni boyunca ucun derinliğine kadar.
+  const goodeEnd = [p.ac[0], p.ac[1], p.prn[2]]
+  const lines = {
+    nasofrontal_deg: { segments: [[p.g, p.n], [p.n, p.r]], anchor: p.n },
+    nasolabial_deg: { segments: [[p.col, p.sn], [p.sn, p.ls]], anchor: p.sn },
+    goode_ratio: { segments: [[p.ac, goodeEnd], [p.n, p.prn]], anchor: goodeEnd },
+    nasal_length_mm: { segments: [[p.n, p.sn]], anchor: [(p.n[0] + p.sn[0]) / 2, (p.n[1] + p.sn[1]) / 2, (p.n[2] + p.sn[2]) / 2] },
+  }
+  return Object.entries(lines).map(([id, l]) => ({ id, value: m[id], status: measurementStatus(id, m[id]), ...l }))
 }

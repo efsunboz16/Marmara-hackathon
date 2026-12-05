@@ -38,5 +38,17 @@
   2. Gerçek fit çıktısı: `C:\Users\efsun\Desktop\data\out\talha\` (`meta.json` + `model.glb`, dokusuz) elden/USB ile verilecek; repoya girmez.
 - **Muharrem:** (1) `scripts/download_models.ps1`'e `mediapipe/selfie_segmenter.tflite` ekle (Apache-2.0, `https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite`); yoksa profil aşaması `PROFILE_FAILED` uyarısıyla atlanır, hat düşmez. (2) Profil aşaması iş süresine ~6 sn ekliyor (toplam ~9–11 sn). (3) `report.json`'a `profile_err_mm`, `profile_accepted` eklendi (ARCHITECTURE §12.8 güncel). (4) Doku hâlâ en büyük boşluk: `bake_texture` gelince profil kameraları da (`input_cameras` right90/left90) dokuya katkı verebilir.
 - **Talha:** `report.json`: `silhouette_iou` ve `profile_err_mm` profil başına sözlük; `profile_accepted` bool. "Benzerlik karnesi"nde gösterilebilir (§12.8'deki açıklama). `input_cameras` artık right90/left90 da içerebilir: örtüşme slot seçicisine 90° görünümleri ekleyebilirsin. README lisans tablosu: MediaPipe selfie segmenter (Apache-2.0).
+- **Örtüşme modu hazır (`frontend/src/viewer/overlay.js`, dal `feat/ai-overlay`).** Model, giriş fotoğrafının üstünde, fotoğrafı çeken kameranın gözünden; geometri Viewer ile paylaşılıyor (araç değişikliği fotoğrafta anında görünür). Kamera matematiği `devviz` ile birebir (Vitest, < 0,01 px). Tarayıcıda gözle kontrol henüz yapılmadı: bağlanınca Ramazan baksın.
+  - **Muharrem (`Upload.jsx`, `App.jsx`):** yüklemede seçilen dosyaları yukarı ver: `onDone(job, elapsedS, photos)` (`photos = { front: File, right45: File, left45: File }`, yükleme slotuna göre), `App` bunu `<Editor photos={photos} …/>` olarak geçsin. Dosyalar yalnız tarayıcı belleğinde kalır, sunucudan indirilmez.
+  - **Talha (`Editor.jsx`):** görüntüleme modlarına "Fotoğraf üstü" ekle; slot seçici (ön / sağ 45 / sol 45). Örnek:
+    ```js
+    import { Overlay, inputCamera, photoForSlot } from '../viewer/overlay'
+    // mode === 'photo' iken viewer kutusu yerine boş bir <div ref={ovBox}> göster
+    const ov = new Overlay(ovBox.current, viewer.current)          // bir kez
+    const { aspectMismatch } = await ov.setPhoto(photoForSlot(photos, job, slot), inputCamera(meta, slot))
+    ov.setSource('after')   // ya da 'before'; ov.setOpacity(0..1); ov.setWireframe(true|false); ov.dispose()
+    ```
+    `photoForSlot` sağ/sol yer değişikliğini (`SWAPPED`, `job.slots_used`) çözüyor. Level 0'da `input_cameras` boş → düğmeyi gizle (`inputCamera` null döner). `aspectMismatch` true ise "fotoğraf bu modele ait görünmüyor" uyarısı.
+- **Talha:** `tools.measurements` (Python, meta `measurements_before`) artık senin tanımında: alın-burun = glabella-nasion-rhinion. Mock ve FLAME örnek kafa yeniden üretildi; `noseTools.test.js` içindeki `DEFINITION_CHANGED` istisnasını silebilirsin. Not: FLAME ortalama kafada bu açı 155,8° (referans 115-130°); ortalama kafanın nasion'u sığ.
 - **Herkes:** mock kafa yeniden üretildi (aynı şema, landmark'lar biraz değişti).
 - **Talha:** `tip_rotation:15` katlanması düzeldi (`RADII_MM`: tip_rotation 12→36, columella_show 6→12, nasal_length 14→20 mm; bölgeler burun maskesinde kalıyor). `noseTools.test.js` içindeki `KNOWN_FOLDS` satırını testin kendi notuna uyarak sildim. Python'da aynı ölçüt: `pipeline.tools.extreme_flips` (mock, FLAME şablonu ve 4 kişide 0 ters üçgen).

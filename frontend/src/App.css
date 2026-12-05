@@ -59,6 +59,10 @@ button.primary { background: #1f6feb; color: #fff; border-color: #1f6feb; }
 .meas { font-size: 0.85rem; border-collapse: collapse; }
 .meas td, .meas th { padding: 0.2rem 0.4rem; text-align: right; }
 .meas td:first-child { text-align: left; }
+.meas td.in { color: #1d6b38; font-weight: 600; }
+.meas td.out { color: #b0620a; font-weight: 600; }
+.meas td.ref { color: #777; font-size: 0.8rem; cursor: help; }
+.hint.small { font-size: 0.78rem; margin: 0.2rem 0 0; }
 
 @media (max-width: 900px) {
   .editor { grid-template-columns: 1fr; }

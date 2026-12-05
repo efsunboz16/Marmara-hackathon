@@ -290,7 +290,8 @@ def measurements(P: np.ndarray, L: dict[str, int]) -> dict:
     p = lambda n: P[L[n]]  # noqa: E731
     al = (p("alar_crease_l") + p("alar_crease_r")) / 2
     return {
-        "nasofrontal_deg": round(_angle(p("glabella"), p("nasion"), p("pronasale")), 1),
+        # Alın-burun: glabella-nasion ile nasion-rhinion (sırt teğeti) arası (measure.js, ARCHITECTURE §8.7).
+        "nasofrontal_deg": round(_angle(p("glabella"), p("nasion"), p("rhinion")), 1),
         "nasolabial_deg": round(_angle(p("columella"), p("subnasale"), p("labrale_superius")), 1),
         "goode_ratio": round(float((p("pronasale")[2] - al[2]) / np.linalg.norm(p("pronasale") - p("nasion"))), 3),
         "nasal_length_mm": round(float(np.linalg.norm(p("nasion") - p("subnasale"))), 1),
