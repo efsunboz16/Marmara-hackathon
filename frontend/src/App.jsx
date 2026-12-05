@@ -17,9 +17,10 @@ function App() {
     <div className="app">
       <header>
         <h1>Pro Sicht · Burun simülasyonu</h1>
-        <span className={`health ${health?.status === 'ok' ? 'ok' : 'down'}`}>
-          {USE_MOCK ? 'mock mod' : health == null ? 'bağlanıyor…' : health.status === 'ok'
-            ? `sunucu hazır${health.gpu ? ' · GPU' : ''}` : 'sunucuya ulaşılamadı'}
+        <span className={`health ${health?.status === 'ok' && health.pipeline_mode !== 'mock' ? 'ok' : 'down'}`}>
+          {USE_MOCK ? 'mock mod' : health == null ? 'bağlanıyor…' : health.status !== 'ok' ? 'sunucuya ulaşılamadı'
+            : health.pipeline_mode === 'mock' ? 'ÖRNEK KAFA MODU: backend PIPELINE_MODE=real değil'
+              : `sunucu hazır${health.gpu ? ' · GPU' : ''}${health.pipeline_mode === 'real' ? ' · gerçek hat' : ''}`}
         </span>
       </header>
       {done ? (
