@@ -21,12 +21,20 @@
 - **Yaw (dönüşüm matrisinden):** ön −1..+1°; `45_sag` +39..+49°; `45_sol` −35..−53°. Burun görüntüde `sag`'da sağa, `sol`'da sola kayıyor (±0.40..0.49) → dosya etiketindeki `sag` = **kişinin sağı görünür** = sözleşmedeki `right45`. Etiketler tutarlı.
 - **Level 0 (4 ön foto):** kişi başı 0.13-0.15 sn (model yüklendikten sonra), GLB 155-214 KB, ölçek 4/4 iris. İç kantus 30.9-33.9 mm, dış kantus 84.5-87.5 mm, burun uzunluğu 47.6-49.4 mm (yetişkin normlarında). Nasofrontal ~140° (norm üstü: tek önden fotoğrafta derinlik zayıf, MediaPipe kökü sığ veriyor). Burun ölçümleri kişiler arasında çok benzer → level 0 burun şekli büyük ölçüde MediaPipe önselinden geliyor; kişiye özgü burun FLAME + profil hattıyla gelecek.
 
+## Perspektif deneyi (Efsun, aynı kişi, 3 ön foto)
+- iPhone 13 1x ~43 cm / iPhone 13 "2x" (dijital kırpma) ~96 cm / Honor 600 Pro 3.5x telefoto (80 mm eşd.) ~89 cm. Mesafe EXIF f35 + iris ile.
+- 2B alar genişliği / yüz genişliği (234-454): **0.346 / 0.319 / 0.319** → 43 cm'de burun **%8 geniş**; iki uzak çekim birbirini tutuyor.
+- Level 0 alar genişliği: **43.7 / 41.3 / 40.3 mm** (~3 mm fark). Uç çıkıntısı üçünde de ~17 mm: derinlik MediaPipe önselinden, perspektifi görmüyor.
+- Diğer ölçüler (burun uzunluğu, nasofrontal, nasolabial, kantuslar) ±1 mm / ±2° içinde.
+- Sonuç: yakın çekimde perspektif düzeltmesi şart; düzeltmesiz hat burnu ~3 mm geniş verir. Demo çekimi telefoto ile ~1 m'den.
+- `devset/efsun_honor_*` (5 açı, telefoto, EXIF'li). Etiketler kişinin sağına göre düzeltildi (çeken kendi sağına göre adlandırmıştı). `45_sag` yalnız +31°, `90_sag` +62° (tam profil değil).
+
 ## Yarım kalan iş
 - Level 0 modellerinin görüntüleyicide gözle kontrolü (takım bakacak; Claude görüntü açmıyor).
 
 ## Sıradaki 3 iş
 1. Gerçek fotoğrafla level 0 + Ramazan'ın görüntüleyicisinde kontrol (K1).
-2. `check-photo`: MediaPipe yaw/pitch/roll, yuva tespiti, blur, yüz oranı (§8.4).
+2. `check-photo`: MediaPipe yaw/pitch/roll, yuva tespiti, blur, yüz oranı (§8.4). Ek: EXIF yoksa uyarı (mesajlaşma uygulaması siler), yaw işareti yuvayla çelişirse "sağ/sol karışmış olabilir", mesafe < 60 cm uyarısı, gülümseme.
 3. DAViD ONNX gerçek çıkarım testi; MediaPipe ±45/±90 tespit oranı.
 
 ## Bilinen hatalar / garip davranışlar
@@ -37,4 +45,5 @@
 - **Herkes:** `git pull` sonrası `backend` klasöründe `powershell -ExecutionPolicy Bypass -File scripts\download_models.ps1` (yeni dosya: `models/mediapipe/canonical_face_model.obj`).
 - **Ramazan:** level 0'da `level: "fallback"`, uyarı kodları `PIPELINE_FALLBACK`, `FALLBACK_LEVEL0`, `SCALE_UNCERTAIN` (warning). Yeni aşama adı `fallback` (timings'te `fallback_s`, `fallback_detect_s`, `fallback_build_s`). İş `NO_FACE` hatasıyla bitebilir (`error.field = "front"`). `meta.camera.target/distance_mm` mesh'e göre hesaplanıyor; `input_cameras` boş.
 - **Talha:** README lisans tablosuna: MediaPipe `face_landmarker.task` ve `canonical_face_model.obj` (Apache-2.0, google-ai-edge/mediapipe).
+- **Efsun:** perspektif deneyi (yukarıda): 43 cm'de alar genişliği %8 / ~3 mm fazla. `devset/efsun_honor_*` telefoto seti EXIF'li (f35=80), yakın/uzak karşılaştırması için `efsun_0_on` (43 cm) ile eşleşiyor.
 - **Efsun:** level 0 meta'sı `topology.name = "mediapipe_face_468"`, `frame.aligned_to = "mediapipe_canonical"` (Frankfort değil). `fallback.make_tools` MediaPipe indeksleriyle aynı 12 aracı üretiyor; senin `tools.py` şemanla ayrışırsa söyle.
