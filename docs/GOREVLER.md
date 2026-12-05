@@ -2,6 +2,7 @@
 
 Kaynak: `docs/ARCHITECTURE.md`. Mimari kararlar orada; bu belge yalnızca **kim, neyi, hangi sırayla** yapacağını söyler.
 Roller onaylı (5 Aralık): Efsun AI, Muharrem backend, Talha araçlar + entegrasyon + sunum.
+**Değişiklik (5 Aralık ~23:15, jüri güncellemesi):** Hız artık belirleyici değil; fotoğraflar her açıdan (arka, üst, alt, rastgele) gelebilir. Yeni görevler **§9**'da; önce onlar.
 **Değişiklik (5 Aralık ~17:45):** Ramazan'ın AI aracı kotası bitti; frontend işleri Muharrem, Talha ve Efsun'a dağıtıldı (§6). Ramazan AI gerektirmeyen işlere geçti (§6.4).
 
 ## 0. Neden aynı anda çalışabiliyoruz
@@ -173,3 +174,56 @@ Not: `api.js` dışındaki hiçbir dosya `fetch` çağırmaz. Görüntüleyici A
 | K7 | 12:30 | Kod dondurma, `git tag` |
 
 Ayrıntılı saat saat plan: `ARCHITECTURE.md §14.2`. Kesme kriterleri: `§14.3`.
+
+## 9. Jüri güncellemesi (5 Aralık ~23:15): rastgele açılar, çok fotoğraf, en gerçekçi model
+
+**Yeni kural:** Hız belirleyici değil. Fotoğraflar her açıdan gelebilir: ön, yan, arka, üst, alt. Test verisinde açılar
+rastgele olabilir. Hedef, gerçeğe en yakın kafa.
+**Ne değişiyor:** Model eğitmiyoruz. Hat her kişi için FLAME'i fotoğraflara oturtuyor (optimizasyon). Yeni hat
+1. kaç fotoğraf gelirse hepsini alacak,
+2. her birinin açısını kendisi bulacak,
+3. hepsini birlikte kullanacak.
+
+Daha uzun ve daha doğru fit artık serbest.
+**Başlamadan:** herkes güncel main'i çeker (`git checkout main; git pull`), kendi dalını main'den açar.
+
+| # | Görev | Kim | Öncelik | Bitti ölçütü |
+|---|---|---|---|---|
+| 1 | **API'de N fotoğraf:** `POST /api/jobs` `photos` alanını alır (tekrarlı, 1-24 dosya, açı bilinmiyor). Eski yuvalar çalışmaya devam eder. Taslak sözleşme §9.1. | Muharrem (sözleşme Efsun ile) | P0 | `photos` ile iş açılıyor; eski 3 yuva testi geçiyor |
+| 2 | **Açı tespiti (check-photo):** yüz görünüyorsa yaw/pitch/roll; görünmüyorsa (arka/üst) `face_found: false`, `kind: "silhouette"`. | Muharrem | P0 | Arka fotoğraf `NO_FACE` hatası vermiyor, `silhouette` dönüyor |
+| 3 | **Her açıda kamera pozu:** yüz görünen fotoğrafta yüz noktalarıyla; görünmeyende kişi siluetini modele hizalayarak poz araması (`profile.py`'deki ±90° aramasının her açıya genellenmesi). | **Efsun** | P0 | Bilinen açılı sentetik görünümlerde poz hatası < 5°; gerçek 5 fotoğraf karışık sırada verilince eski yuvaları buluyor |
+| 4 | **N görünümlü fit:** yüz noktası olan bütün görünümler + bütün siluetler birlikte, daha uzun optimizasyon. Burun inceltme ve saç kabuğu da bütün görünümleri kullanır. | **Efsun** | P0 | Saklı görünüm hatası 5 fotoğraflı hattan kötü değil; fotoğraf eklendikçe düşüyor |
+| 5 | **Tüm kafa inceltme:** burun inceltmenin bütün kafaya (arka, üst, çene siluetleri) genişletilmesi, kabul testiyle. | **Efsun** | P1 | Saklı görünüm siluet IoU artıyor, ters üçgen 0 |
+| 6 | **Doku N görünümden:** her açıda görünürlük ve açı ağırlıklı karışım; arka/üst fotoğraf saç dokusunu gerçek veriyle doldurur. | Muharrem | P0 | Arka fotoğraf gelince kafa arkası tahmin değil fotoğraf |
+| 7 | **Yükleme ekranı:** çoklu dosya + sürükle-bırak, her fotoğrafta bulunan açı etiketi, "kapsama yeterli mi" göstergesi (ön/yan/arka/üst). | Muharrem | P0 | 15 fotoğraf tek seferde yükleniyor, açılar etikette |
+| 8 | **Video:** karelerden farklı açıları otomatik seçmek (N görünüm gelince neredeyse bedava). | Muharrem | P2 | Videodan ≥ 8 farklı açı seçiliyor |
+| 9 | **Doğruluk ölçümü (gerçeğe en yakın kanıtı):** her görünüm sırayla dışarıda bırakılır, model kurulur, o görünümde siluet IoU ve yüz noktası hatası ölçülür. `report.json`'da görünüm başına. | **Efsun** | P0 | `python -m pipeline.heldout` N görünümde çalışıyor; tablo `efsun-sayilar.md`'de |
+| 10 | **Sağlamlık testi:** rastgele açı alt kümeleri (önsüz, yalnız arka + yan, 2 fotoğraf, ters çevrilmiş, bulanık). Hat çökmüyor, uygun level'a düşüyor. Sentetik testlerde rastgele kameralar. | Ramazan (Efsun destek) | P0 | 20 rastgele alt küme, 0 çökme, sonuç tablosu `ramazan.md`'de |
+| 11 | **Yeni veri seti (İLK İŞ):** 4 kişiden çok açılı çekim, protokol §9.2. Olmadan 3-5, 9, 10 ölçülemez. | Ramazan + herkes (kendi fotoğrafını) | **P0** | 4 kişi × 15+ fotoğraf Efsun'un makinesinde (repo DIŞI) |
+| 12 | **Editör:** örtüşme modu bütün giriş kameralarını listeler; görünümlere isteğe bağlı arka/üst; karnede görünüm başına hata. | Talha | P1 | 15 fotoğraflı işte her fotoğrafla örtüşme |
+| 13 | **Sunum:** "rastgele açıya dayanıklı + saklı görünümle doğrulanmış" anlatısı, ablasyon tablosu. | Talha + Ramazan | P1 | Slaytta N fotoğraf → hata eğrisi |
+
+**Sıra:** 11 ve 1 hemen; her şey onlara bağlı. Sonra paralel: Efsun 3 → 4 → 9 → 5, Muharrem 1 → 2 → 7 → 6, Ramazan 11 → 10, Talha 12 → 13.
+**Eski açık işler sürüyor:** Muharrem: `model_obj.zip` 404, 12 araç incelemesi, gözler, ense ve çene altı. Talha: gölgeleme, kaynak doğrulama. Ramazan: gerçek hat provası.
+**Dondurma:** K5 (07:30) saati takımca yeniden konuşulacak. O ana kadar P0'lar biter, P1'ler yetişirse girer.
+
+### 9.1 Taslak sözleşme (kesinleşince AGENTS.md + ARCHITECTURE §12 + `shared/mock`)
+- `POST /api/jobs`: multipart `photos` (aynı alan adı tekrarlanır, 1-24 dosya). Eski `front`/`right45`/`left45`/`right90`/`left90` da kabul edilir; ikisi birlikte gelirse hepsi kullanılır, yuva adı açı ipucu olur. En az bir fotoğrafta yüz bulunmalı (yoksa `NO_FACE`).
+- `POST /api/check-photo`: `slot` isteğe bağlı. Yanıta `face_found: bool`, `kind: "face" | "silhouette"` eklenir; `detected_slot` en yakın adlandırılmış açı (`front`, `right45`, …, `back`, `top`, `bottom`) olur.
+- `run_pipeline(inputs, ...)`: `inputs["photos"]: list[Path]` (sırasız, açısız); eski yuva anahtarları ipucu olarak kalır. Görünüm adları `p00`, `p01`, …; eski yuvadan gelenler kendi adını korur.
+- İş durumu ve `meta.json`: `views_used: [{name, file, yaw_deg, pitch_deg, kind, used, reason}]`. `meta.input_cameras` bütün kullanılan görünümleri içerir; örtüşme modu bunu kullanır.
+- `report.json`: `heldout: [{view, iou, lmk_err_px}]` (görev 9).
+
+### 9.2 Çekim protokolü (görev 11)
+- **Kişi:** her kişi 15+ fotoğraf, telefon dikey, 1-1,5 m, yüz ifadesi nötr, gözlük yok (ayrı bir sette gözlüklü 3 fotoğraf).
+- **Aynı oturum:** aynı ışık, saç aynı.
+- **Açılar (kişinin etrafında dönerek):**
+  - ön, sağ/sol 20°, 45°, 70°, 90°;
+  - sağ/sol 135° (arka çapraz), arka;
+  - üst: başın üstünden ~45° aşağı bakarak, önden ve arkadan;
+  - alt: çene altından ~30° yukarı bakarak;
+  - 3 rastgele açı.
+- **Video:** 1 tur, yavaş, isteğe bağlı.
+- **Dosya adı:** `<kişi>_<yaklaşık açı>.jpeg` (ör. `talha_arka.jpeg`, `talha_ust_on.jpeg`). Açı yalnız değerlendirme için; hat kullanmaz.
+- **Gizlilik:** fotoğraflar yalnız Efsun'un makinesine, USB ya da yerel ağ ile gelir. Repo'ya, sohbete, buluta girmez (yüz verisi kuralı).
+
