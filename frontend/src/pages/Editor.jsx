@@ -25,7 +25,10 @@ import {
 import { diffColors, diffScale, legendGradient, signedDisplacement, topoNormals } from '../features/diffmap'
 import { applyTools, limitToFoldFree, maxDisplacement, toolById } from '../tools/noseTools'
 import { VIEW_LABELS } from '../viewer/cameras'
+import { inputCamera, Overlay, photoForSlot } from '../viewer/overlay'
 import { Viewer } from '../viewer/Viewer'
+
+const OVERLAY_LABELS = { front: 'Ön', right45: 'Sağ 45°', left45: 'Sol 45°', right90: 'Sağ profil', left90: 'Sol profil' }
 
 const UNIT = { mm: 'mm', deg: '°', '%': '%' }
 // Kaydırıcıyı klavyeyle değiştiren tuşlar (Tab vb. geçmişe kayıt açmasın).
@@ -34,7 +37,12 @@ const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeou
 const SLIDER_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'])
 const fmt = (t, v) => `${v.toFixed(t.step < 1 ? 1 : 0)}${t.unit === 'deg' ? '' : ' '}${UNIT[t.unit] ?? t.unit}`
 
-export default function Editor({ job, elapsedS, onBack }) {
+/**
+ * @param {object} props
+ * @param {Record<string, Blob>} [props.photos] yüklemede seçilen fotoğraflar (slot → dosya); örtüşme modu için.
+ *   Verilmezse örtüşme modunda fotoğraf ekrandan seçilir. Fotoğraflar sunucuya gitmez, yalnız tarayıcıda kalır.
+ */
+export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
   const box = useRef(null)
   const viewer = useRef(null)
   const overlay = useRef(null)
@@ -50,6 +58,16 @@ export default function Editor({ job, elapsedS, onBack }) {
   const [curtain, setCurtain] = useState(0.5)
   const [showMeas, setShowMeas] = useState(false)
   const [showDiff, setShowDiff] = useState(false)
+  // Örtüşme modu (Efsun'un viewer/overlay.js'i): model, giriş fotoğrafının üstünde, o kameradan.
+  const ovBox = useRef(null)
+  const ovRef = useRef(null)
+  const [showOv, setShowOv] = useState(false)
+  const [ovSlot, setOvSlot] = useState('front')
+  const [ovOpacity, setOvOpacity] = useState(0.5)
+  const [ovWire, setOvWire] = useState(false)
+  const [ovSource, setOvSource] = useState('after')
+  const [ovMsg, setOvMsg] = useState(null)
+  const [pickedPhotos, setPickedPhotos] = useState({})
   const [faces, setFaces] = useState(null) // topo üçgenleri (viewer.topoFaces), yüklemeden sonra
   const [report, setReport] = useState(null) // report.json (benzerlik karnesi)
   const card = useMemo(() => scorecardRows(report), [report])
@@ -133,6 +151,53 @@ export default function Editor({ job, elapsedS, onBack }) {
     return { ...scale, colors: diffColors(signed, scale.max, meta.topology.glb_to_topo) }
   }, [showDiff, meta, base, edited, faces, baseNormals])
   useEffect(() => viewer.current?.setDiffColors(diff?.colors ?? null), [diff])
+
+  // Örtüşme: fotoğraflar önce yüklemeden (props), yoksa ekrandan seçilen; seçilen öncelikli.
+  const photos = useMemo(() => ({ ...(givenPhotos ?? {}), ...pickedPhotos }), [givenPhotos, pickedPhotos])
+  const ovSlots = useMemo(
+    () => Object.keys(OVERLAY_LABELS).filter((s) => inputCamera(meta, s)),
+    [meta],
+  )
+  useEffect(() => {
+    if (!showOv || !meta || !base || !ovBox.current) return undefined
+    const ov = new Overlay(ovBox.current, viewer.current)
+    // Kutuyu yüksekliğe göre boyutla: dikey fotoğraf yatay alanda genişliğe göre boyutlanırsa oran bozulur
+    // (aspect-ratio + max-height çakışır) ve model fotoğrafa oturmaz.
+    Object.assign(ov.wrap.style, { width: 'auto', height: '100%', maxWidth: '100%' })
+    ovRef.current = ov
+    return () => {
+      ov.dispose()
+      ovRef.current = null
+    }
+  }, [showOv, meta, base])
+  const ovCam = inputCamera(meta, ovSlot)
+  const ovPhoto = photoForSlot(photos, job, ovSlot)
+  const ovHint = !ovCam
+    ? 'Bu model için giriş kamerası yok (yedek modelde örtüşme yok).'
+    : !ovPhoto
+      ? `${OVERLAY_LABELS[ovSlot]} fotoğrafını seçin (fotoğraf yalnız tarayıcıda kalır, sunucuya gitmez).`
+      : null
+  useEffect(() => {
+    const ov = ovRef.current
+    if (!showOv || !ov || !ovCam || !ovPhoto) return undefined
+    let stale = false
+    const photo = ovPhoto
+    const cam = ovCam
+    ov.setPhoto(photo, cam)
+      .then(({ aspectMismatch }) => {
+        if (stale) return
+        ov.resize()
+        setOvMsg(aspectMismatch ? 'Fotoğrafın en-boy oranı kamerayla uyuşmuyor: yanlış fotoğraf seçilmiş olabilir.' : null)
+      })
+      .catch((e) => !stale && setOvMsg(`Fotoğraf açılamadı: ${e.message}`))
+    return () => {
+      stale = true
+    }
+  }, [showOv, ovCam, ovPhoto])
+  useEffect(() => ovRef.current?.setOpacity(ovOpacity), [ovOpacity, showOv])
+  useEffect(() => ovRef.current?.setWireframe(ovWire), [ovWire, showOv])
+  useEffect(() => ovRef.current?.setSource(ovSource), [ovSource, showOv])
+  const pickPhoto = (file) => file && setPickedPhotos((p) => ({ ...p, [job?.slots_used?.[ovSlot] ?? ovSlot]: file }))
 
   const toggleMeas = () => {
     if (!showMeas && !['right90', 'left90'].includes(view)) goView('right90') // çizgiler profilde okunur
@@ -316,7 +381,32 @@ export default function Editor({ job, elapsedS, onBack }) {
               </div>
             </div>
           )}
+          {showOv && (
+            <div className="ov-layer">
+              <div className="ov-host" ref={ovBox} />
+              {(ovHint ?? ovMsg) && <p className="ov-msg" role="status">{ovHint ?? ovMsg}</p>}
+              <span className="tag left">Fotoğraf + model ({OVERLAY_LABELS[ovSlot]}, {ovSource === 'after' ? 'sonrası' : 'öncesi'})</span>
+            </div>
+          )}
         </div>
+        {showOv && (
+          <div className="toolbar ov-controls">
+            {ovSlots.map((s) => (
+              <button key={s} className={ovSlot === s ? 'on' : ''} onClick={() => setOvSlot(s)}>{OVERLAY_LABELS[s]}</button>
+            ))}
+            <span className="sep" />
+            <label>Saydamlık{' '}
+              <input type="range" min="0" max="1" step="0.05" value={ovOpacity}
+                onChange={(e) => setOvOpacity(+e.target.value)} aria-label="Model saydamlığı" />
+            </label>
+            <label><input type="checkbox" checked={ovWire} onChange={(e) => setOvWire(e.target.checked)} /> Tel kafes</label>
+            <button className={ovSource === 'before' ? 'on' : ''} onClick={() => setOvSource('before')}>Öncesi</button>
+            <button className={ovSource === 'after' ? 'on' : ''} onClick={() => setOvSource('after')}>Sonrası</button>
+            <label className="ov-pick">Fotoğraf seç{' '}
+              <input type="file" accept="image/jpeg,image/png,image/heic" onChange={(e) => pickPhoto(e.target.files[0])} />
+            </label>
+          </div>
+        )}
         <div className="toolbar">
           {Object.entries(VIEW_LABELS).map(([id, label]) => (
             <button key={id} className={view === id ? 'on' : ''} onClick={() => goView(id)}>{label}</button>
@@ -328,6 +418,10 @@ export default function Editor({ job, elapsedS, onBack }) {
           <span className="sep" />
           <button className={showMeas ? 'on' : ''} onClick={toggleMeas} disabled={!meta}>Ölçüm çizgileri</button>
           <button className={showDiff ? 'on' : ''} onClick={() => setShowDiff((s) => !s)} disabled={!meta}>Fark haritası</button>
+          <button className={showOv ? 'on' : ''} onClick={() => setShowOv((s) => !s)} disabled={!meta || ovSlots.length === 0}
+            title={ovSlots.length === 0 ? 'Bu modelde giriş kamerası yok' : 'Modeli giriş fotoğrafının üstünde göster'}>
+            Fotoğrafla karşılaştır
+          </button>
         </div>
       </div>
 

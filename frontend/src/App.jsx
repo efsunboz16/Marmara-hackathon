@@ -7,7 +7,7 @@ import './App.css'
 
 function App() {
   const [health, setHealth] = useState(null)
-  const [done, setDone] = useState(null) // {job, elapsedS}
+  const [done, setDone] = useState(null) // {job, elapsedS, photos}
 
   useEffect(() => {
     getHealth().then(setHealth).catch(() => setHealth({ status: 'down' }))
@@ -23,9 +23,9 @@ function App() {
         </span>
       </header>
       {done ? (
-        <Editor job={done.job} elapsedS={done.elapsedS} onBack={() => setDone(null)} />
+        <Editor job={done.job} elapsedS={done.elapsedS} photos={done.photos} onBack={() => setDone(null)} />
       ) : (
-        <Upload onDone={(job, elapsedS) => setDone({ job, elapsedS })} />
+        <Upload onDone={(job, elapsedS, photos) => setDone({ job, elapsedS, photos })} />
       )}
     </div>
   )

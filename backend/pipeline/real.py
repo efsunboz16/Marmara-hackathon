@@ -168,7 +168,7 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
         if slot in dets:
             d = dets[slot]
             views.append(View(slot, d.pts2d[idx], view_weights(d)[idx], d.width, d.height, images[slot][1]))
-    n_shape = min(int(options.get("n_shape", 100)), flame.n_shape)
+    n_shape = min(int(options.get("n_shape", 300)), flame.n_shape)
     n_expr = min(int(options.get("n_expr", 20)), flame.n_expr)
     ck = {}                                           # çene/yanak konturu (pipeline/contour.py)
     if options.get("contour", CONTOUR_DEFAULT) and "front" in dets:

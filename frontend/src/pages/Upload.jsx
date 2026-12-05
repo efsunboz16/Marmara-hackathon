@@ -69,7 +69,7 @@ export default function Upload({ onDone }) {
       const created = await createJob({ ...files, video })
       setJob(created)
       const done = await pollJob(created.job_id, setJob, { signal: abort.current.signal })
-      onDone(done, (Date.now() - t0) / 1000)
+      onDone(done, (Date.now() - t0) / 1000, files) // fotoğraflar yalnız tarayıcı belleğinde: örtüşme modu için
     } catch (e) {
       setError(e.message)
       setJob(null)
