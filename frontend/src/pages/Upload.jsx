@@ -11,30 +11,6 @@ const SLOTS = [
   { id: 'left45', label: 'Sol 45°', caption: 'Sol yanağınız görünsün', number: '05', required: false },
 ]
 
-const PROFILE_PATH = `
-  M 310 52
-  C 238 50 182 100 161 164
-  C 154 184 152 198 157 211
-  C 159 218 168 222 171 226
-  C 171 230 163 232 154 237
-  C 151 239 152 243 160 245
-  C 169 247 174 248 175 251
-  C 174 255 166 257 162 261
-  C 161 264 168 268 178 270
-  C 181 271 183 276 181 281
-  C 177 291 177 300 180 309
-  C 184 320 194 325 205 330
-  C 212 333 215 340 216 350
-  C 217 374 230 392 253 403
-  C 272 412 284 419 283 436
-  C 282 465 263 491 245 518
-  L 442 518
-  C 421 483 405 451 405 423
-  C 405 395 415 357 418 311
-  C 425 218 418 135 385 87
-  C 368 63 340 52 310 52 Z
-`
-
 const STAGE_LABELS = {
   quality: 'Fotoğraflar kontrol ediliyor',
   video: 'Video kareleri seçiliyor',
@@ -132,7 +108,7 @@ export default function Upload({ onDone }) {
           </div>
         </div>
 
-        <div className="hero-visual" aria-label="3B yüz simülasyonunu temsil eden illüstrasyon">
+        <div className="hero-visual" aria-label="3B yüz önizlemesi">
           <div className="visual-orbit orbit-one" />
           <div className="visual-orbit orbit-two" />
           <div className="visual-glow" />
@@ -141,37 +117,7 @@ export default function Upload({ onDone }) {
               <span><i /> DİJİTAL YÜZ ÖNİZLEMESİ</span>
               <span>01 / 03</span>
             </div>
-            <svg className="portrait-art" viewBox="0 0 520 520" role="img" aria-labelledby="portrait-title">
-              <title id="portrait-title">İnsan başının sağa bakan 3B profil silüeti</title>
-              <defs>
-                <linearGradient id="portrait-fill" x1="0" x2="1" y1="0" y2="1">
-                  <stop offset="0" stopColor="#f4e7d6" />
-                  <stop offset="1" stopColor="#d2dfd5" />
-                </linearGradient>
-                <linearGradient id="portrait-line" x1="0" x2="1">
-                  <stop offset="0" stopColor="#57766b" />
-                  <stop offset="1" stopColor="#263f39" />
-                </linearGradient>
-                <clipPath id="portrait-clip">
-                  <path d={PROFILE_PATH} />
-                </clipPath>
-              </defs>
-              <circle cx="286" cy="260" r="205" fill="#e9eee7" />
-              <circle cx="286" cy="260" r="174" fill="none" stroke="#b7c8bb" strokeDasharray="2 8" />
-              <path className="portrait-shadow" d={PROFILE_PATH} />
-              <path className="portrait-fill" d={PROFILE_PATH} />
-              <g clipPath="url(#portrait-clip)" className="portrait-mesh">
-                <path d="M166 168c60-27 145-33 233-13M161 211c72 14 163 17 254 3M177 306c65 17 148 18 237 5M211 380c63 14 128 15 196 6" />
-                <path d="M235 78c-23 110-22 228 8 358M310 52c-4 126 7 258 26 380M372 78c28 101 37 210 29 327" />
-              </g>
-              <path className="portrait-contour" d={PROFILE_PATH} />
-              <path className="portrait-ear" d="M242 225c-18-14-35-5-37 14-2 17 7 32 22 34 14 1 24-10 24-24 0-10-3-18-9-24Zm-15 4c-9 8-10 20-2 29m5-18c7 1 10 6 9 12" />
-              <path className="portrait-detail" d="M176 202c8-6 18-7 27-3m-20 7c5 3 10 3 15 1m-39 29c4-3 9-3 14-1m-14 13c6-2 12-1 17 2m-16 7c5 3 11 4 17 2m-8 19c4 2 8 3 12 2" />
-              <circle className="portrait-point" cx="179" cy="232" r="3.5" />
-              <circle className="portrait-point" cx="158" cy="239" r="3.5" />
-              <circle className="portrait-point" cx="184" cy="305" r="3.5" />
-              <path className="scan-line" d="M118 218h302" />
-            </svg>
+            <img className="portrait-art" src="/images/digital-face-preview.png" alt="Beyaz 3B insan yüzü modeli" />
             <div className="portrait-caption">
               <span className="caption-orb">✳</span>
               <span><strong>Klinik önizleme</strong><small>Kişiye özel 3B yüz profili</small></span>

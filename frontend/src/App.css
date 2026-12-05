@@ -71,15 +71,8 @@ button.primary:hover:not(:disabled) { background: #19372e; box-shadow: 0 10px 24
 .portrait-topline { display: flex; justify-content: space-between; align-items: center; color: #87948b; font-size: 0.57rem; font-weight: 700; letter-spacing: 0.12em; }
 .portrait-topline span:first-child { display: flex; align-items: center; gap: 0.4rem; }
 .portrait-topline i { width: 6px; height: 6px; border-radius: 50%; background: #a77f59; }
-.portrait-art { display: block; width: 100%; margin: 0.15rem auto -0.2rem; overflow: visible; }
-.portrait-shadow { fill: rgba(76,99,82,0.12); transform: translate(7px, 8px); }
-.portrait-fill { fill: url(#portrait-fill); }
-.portrait-mesh { fill: none; stroke: rgba(69,102,83,0.17); stroke-width: 0.8; }
-.portrait-contour { fill: none; stroke: url(#portrait-line); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.portrait-ear { fill: none; stroke: #71897b; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.portrait-detail { fill: none; stroke: #617c6e; stroke-width: 1.7; stroke-linecap: round; }
-.portrait-point { fill: #b4875c; stroke: #faf8f0; stroke-width: 2; }
-.scan-line { fill: none; stroke: rgba(189,145,97,0.45); stroke-width: 1; stroke-dasharray: 4 5; animation: scan-dash 5s linear infinite; }
+.portrait-art { display: block; width: 100%; aspect-ratio: 1; margin: 0.15rem auto -0.2rem;
+  border-radius: 14px; background: #080808; object-fit: cover; }
 .portrait-caption { display: flex; align-items: center; gap: 0.65rem; padding: 0.75rem 0.65rem 0.25rem; border-top: 1px solid rgba(93,117,101,0.14); }
 .caption-orb { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: #e7ece3; color: #7c916f; }
 .portrait-caption > span:last-child { display: flex; flex-direction: column; gap: 0.15rem; }
@@ -179,7 +172,6 @@ button.primary:hover:not(:disabled) { background: #19372e; box-shadow: 0 10px 24
 @keyframes portrait-float { 0%, 100% { transform: translateY(0) rotate(1.5deg); } 50% { transform: translateY(-9px) rotate(0.5deg); } }
 @keyframes badge-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
 @keyframes orbit-drift { from { rotate: 0deg; } to { rotate: 360deg; } }
-@keyframes scan-dash { to { stroke-dashoffset: -36; } }
 
 /* Düzenleme */
 .editor { display: grid; grid-template-columns: 1fr 360px; gap: 1rem; }
