@@ -91,9 +91,35 @@ def warmup() -> dict:
         out["segmenter"] = True
     except Exception as exc:  # noqa: BLE001
         out["segmenter"] = f"{type(exc).__name__}: {exc}"
+    try:
+        out["headpose"] = _headpose() is not None
+    except Exception as exc:  # noqa: BLE001
+        out["headpose"] = f"{type(exc).__name__}: {exc}"
     return out
 
 
+def _segmenter():
+    if "segmenter" not in _CACHE:
+        from .profile import Segmenter
+
+        _CACHE["segmenter"] = Segmenter()
+    return _CACHE["segmenter"]
+
+
+def _headpose():
+    """WHENet (pipeline.headpose); model ya da ai-edge-litert yoksa None (yüzsüz görünümler önselsiz aranır)."""
+    if "headpose" not in _CACHE:
+        try:
+            from .headpose import HeadPose
+
+            _CACHE["headpose"] = HeadPose()
+        except Exception:  # noqa: BLE001
+            _CACHE["headpose"] = None
+    return _CACHE["headpose"]
+
+
+SIL_PRIOR = (10.0, 12.0)            # WHENet önseli σ (yaw, yükseklik; derece): WHENet yaw hatası ort. 6,2°
+SIL_MIN_IOU = 0.80                  # siluet pozu bundan kötüyse görünüm kullanılmaz
 CONTOUR_DEFAULT = True              # ön foto çene/yanak konturu fit + profil aşamasında (options["contour"])
 NOSE_REFINE_DEFAULT = True
 HAIR_DEFAULT = True                 # saç kabuğu (pipeline/hair.py); options["hair"] = False ile kapanır          # K4 kararı: saklı profil testi (python -m pipeline.heldout)
@@ -109,7 +135,7 @@ def _nose_report(nr) -> dict | None:
             "view": "+".join(nr.nose_err_mm), "held_out": False}
 
 
-def _head_cams(views, res, prof, Rf, o, s, sh) -> list[dict]:
+def _head_cams(views, res, prof, Rf, o, s, sh, extra=()) -> list[dict]:
     """Giriş kameraları kafa çerçevesinde (mm): x_cam ∝ R_h X_head + t_h (örtüşme modu §12.5, saç kabuğu)."""
     import torch
 
@@ -118,6 +144,7 @@ def _head_cams(views, res, prof, Rf, o, s, sh) -> list[dict]:
     cam_src = [(v.name, res.rvecs[i], res.tvecs[i], res.focal_px[i], v.width, v.height) for i, v in enumerate(views)]
     if prof is not None and prof.accepted:
         cam_src += [(c["name"], c["rvec"], c["tvec"], c["focal_px"], c["width"], c["height"]) for c in prof.cams]
+    cam_src += [(c["name"], c["rvec"], c["tvec"], c["focal_px"], c["width"], c["height"]) for c in extra]
     cams = []
     for name, rv, tv, fpx, w, h in cam_src:
         Rc = _rod(torch.tensor(np.asarray(rv, np.float64).ravel(), dtype=torch.float64)).numpy()
@@ -153,28 +180,21 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     # ---------------------------------------------------------------- 0 kalite + noktalar
     stage("quality", 0.0)
     flame, emb, lmk = _models()
-    images, dets = {}, {}
-    profiles = {}
-    for slot in PHOTO_SLOTS:
-        if slot in inputs:
-            img, f35 = load_image(inputs[slot])
-            if slot in ("right90", "left90"):
-                profiles[slot] = (img, f35)       # MediaPipe ±90°'de yüz bulmaz; profil aşaması siluetle kullanır
-                continue
-            det = lmk.detect(img)
-            if det is None:
-                if slot == "front":
-                    raise PipelineError("NO_FACE", "Ön fotoğrafta yüz bulamadık.", "front")
-                warnings.append(_warn("NO_FACE_VIEW", f"{slot} fotoğrafında yüz bulunamadı; atlandı.", "warn"))
-                continue
-            images[slot], dets[slot] = (img, f35), det
-    slots_used = {s: s for s in dets} | {s: s for s in profiles}
-    r, l = dets.get("right45"), dets.get("left45")
-    if r and l and np.sign(r.yaw_deg) != RIGHT_YAW_SIGN and np.sign(l.yaw_deg) == RIGHT_YAW_SIGN:
-        dets["right45"], dets["left45"] = l, r
-        images["right45"], images["left45"] = images["left45"], images["right45"]
-        slots_used.update(right45="left45", left45="right45")
-        warnings.append(_warn("SWAPPED", "Sağ ve sol fotoğraflar yer değiştirmiş görünüyor; düzelttik."))
+    from .views import classify
+
+    # Her açıdan, sırasız fotoğraf (jüri güncellemesi): yüz / profil / siluet sınıfları ve görünüm adları
+    try:
+        photos, w = classify(inputs, lmk, _segmenter(), _headpose())
+    except ValueError:
+        raise PipelineError("NO_FACE", "Hiçbir fotoğrafta yüz bulamadık.", "front") from None
+    warnings += w
+    images = {p.name: (p.img, p.f35) for p in photos if p.kind == "face"}
+    dets = {p.name: p.det for p in photos if p.kind == "face"}
+    profiles = {p.name: (p.img, p.f35) for p in photos if p.kind == "profile"}
+    sil_photos = [p for p in photos if p.kind == "silhouette"]
+    masks = {p.name: p.mask for p in photos if p.mask is not None}
+    paths = {p.name: p.path for p in photos if p.path is not None}
+    slots_used = {p.name: (p.hint or (p.path.name if p.path else p.name)) for p in photos}
     done("quality")
 
     stage("video", 0.12)
@@ -187,14 +207,16 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     idx = emb.lmk_idx
     nose = nose_mask_from_front(dets["front"])[idx]
     views = []
-    for slot in FIT_SLOTS:
+    # Sıra: önce eski yuvalar (doku bu sırayı bekler), sonra ek yüz görünümleri (pNN)
+    for slot in [s for s in FIT_SLOTS if s in dets] + sorted(n for n in dets if n not in FIT_SLOTS):
         if slot in dets:
             d = dets[slot]
             views.append(View(slot, d.pts2d[idx], view_weights(d)[idx], d.width, d.height, images[slot][1]))
     n_shape = min(int(options.get("n_shape", 300)), flame.n_shape)
     n_expr = min(int(options.get("n_expr", 20)), flame.n_expr)
     ck = {}                                           # çene/yanak konturu (pipeline/contour.py)
-    if options.get("contour", CONTOUR_DEFAULT) and "front" in dets:
+    # Kontur önden bakışı varsayar: ön fotoğraf yoksa (referans yan görünüm, NO_FRONT) kullanılmaz
+    if options.get("contour", CONTOUR_DEFAULT) and "front" in dets and abs(dets["front"].yaw_deg) < 20:
         from .contour import Contour2D, candidates
 
         if "contour_cand" not in _CACHE:
@@ -218,9 +240,8 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
         try:
             if chain is None:
                 raise FileNotFoundError("assets/profile_chain.json yok (python -m pipeline.make_assets)")
-            if "segmenter" not in _CACHE:
-                _CACHE["segmenter"] = Segmenter()
-            pvs = [ProfileView(slot, _CACHE["segmenter"].person_mask(img), f35, img.shape[1], img.shape[0])
+            pvs = [ProfileView(slot, masks[slot] if slot in masks else _segmenter().person_mask(img), f35,
+                               img.shape[1], img.shape[0])
                    for slot, (img, f35) in profiles.items()]
             prof = fit_profiles(flame, flame.faces, emb, views, nose, res, pvs, chain, n_shape=n_shape,
                                 n_expr=n_expr, use_jaw=True, device=flame.device, **ck)
@@ -302,23 +323,64 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
             V_mm = apply_frame(res.vertices.astype(np.float64) * 1000.0 * s, Rf, o) - sh
             nr.accepted, nr.reason = False, f"araç uçlarında ters üçgen {bad}"
             warnings.append(_warn("NOSE_REFINE_REJECTED", f"Burun inceltmesi kullanılmadı ({nr.reason}).", "info"))
-    # Saç kabuğu (ilerleme çubuğu sözleşmesi değişmesin diye "scale" aşamasının içinde; süresi hair_s)
+    # Kişi maskeleri (saç kabuğu ve siluet pozu için); profil maskeleri zaten var
+    for v in views:
+        if v.name not in masks:
+            masks[v.name] = _segmenter().person_mask(images[v.name][0])
+    to_flame = lambda X: ((X + sh) @ Rf + o) / (1000.0 * s)          # noqa: E731 — kafa çerçevesi mm → FLAME m
+    want_hair = options.get("hair", HAIR_DEFAULT)
+
+    def hair_pass(extra):
+        from .hair import HairView, hair_shell
+
+        hv = [HairView(c["slot"], masks[c["slot"]], np.asarray(c["R"]), np.asarray(c["t"]), c["fx"], c["cx"], c["cy"])
+              for c in _head_cams(views, res, prof, Rf, o, s, sh, extra) if c["slot"] in masks]
+        return hair_shell(V_mm, faces, hv)
+
+    # Yüzsüz görünümlerin pozu (arka, arka çapraz, üst): WHENet önseli + siluet (pipeline.silpose); saçlı model
+    # siluete daha iyi oturduğu için önce elimizdeki görünümlerle kaba saç kabuğu
+    sil_cams, sil_info = [], {}
+    if sil_photos:
+        t_sp = time.perf_counter()
+        try:
+            from .fit import focal_px_from_35mm, F35_DEFAULT_MM
+            from .silpose import find_pose
+
+            D0 = None
+            if want_hair:
+                try:
+                    D0, _ = hair_pass(())
+                except Exception:  # noqa: BLE001
+                    D0 = None
+            Vf = to_flame(V_mm + (D0 if D0 is not None else 0.0))
+            depth = float(np.mean(np.asarray(res.tvecs)[:, 2]))
+            for p in sil_photos:
+                Hh, Ww = p.img.shape[:2]
+                fpx = focal_px_from_35mm(p.f35 or F35_DEFAULT_MM, Ww, Hh)
+                prior = (p.yaw, 0.0, *SIL_PRIOR) if p.yaw is not None else None
+                sp = find_pose(Vf, faces, p.mask, fpx, depth, prior=prior, device="cpu")
+                p.info.update(pose_yaw_deg=sp.yaw_deg, pose_elev_deg=sp.elev_deg, silhouette_iou=sp.iou,
+                              edge_err_px=sp.err_px)
+                if sp.iou < SIL_MIN_IOU:
+                    p.info["used"] = False
+                    warnings.append(_warn("VIEW_UNUSED", f"{p.name} fotoğrafının açısı bulunamadı (IoU {sp.iou:.2f}); "
+                                                          "kullanılmadı.", "info"))
+                    continue
+                p.info["used"] = True
+                sil_cams.append({"name": p.name, "rvec": sp.rvec, "tvec": sp.tvec, "focal_px": sp.focal_px,
+                                 "width": Ww, "height": Hh})
+        except Exception as exc:  # noqa: BLE001 — ek görünümler isteğe bağlı; hat düşmez
+            warnings.append(_warn("VIEW_POSE_FAILED", f"Ek görünümlerin açısı bulunamadı ({type(exc).__name__}: {exc}).",
+                                  "warn"))
+        sil_info = {"views": len(sil_photos), "used": len(sil_cams), "time_s": round(time.perf_counter() - t_sp, 2)}
+
+    # Saç kabuğu (ilerleme çubuğu sözleşmesi değişmesin diye "scale" aşamasının içinde): bütün görünümlerle
     hair_info, t_h = None, time.perf_counter()
-    if options.get("hair", HAIR_DEFAULT):
+    if want_hair:
         try:
             from dataclasses import replace as _replace
 
-            from .hair import HairView, hair_shell
-
-            if "segmenter" not in _CACHE:
-                from .profile import Segmenter
-
-                _CACHE["segmenter"] = Segmenter()
-            mk = {v.name: _CACHE["segmenter"].person_mask(images[v.name][0]) for v in views}
-            mk.update({pv.name: pv.conf for pv in (pvs if prof is not None and prof.accepted else [])})
-            hv = [HairView(c["slot"], mk[c["slot"]], np.asarray(c["R"]), np.asarray(c["t"]), c["fx"], c["cx"], c["cy"])
-                  for c in _head_cams(views, res, prof, Rf, o, s, sh) if c["slot"] in mk]
-            D, hair_info = hair_shell(V_mm, faces, hv)
+            D, hair_info = hair_pass(sil_cams)
             if D is not None:
                 V_mm = V_mm + D
                 res = _replace(res, vertices=res.vertices + (D @ Rf) / (1000.0 * s))   # doku FLAME çerçevesinden izdüşürür
@@ -334,8 +396,13 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     uv = glb_to_topo = glb_faces = texture = None
     if bake_texture is not None:
         try:
-            pc = {"profile_cams": prof.cams} if prof is not None and prof.accepted else {}
-            tex = bake_texture(V_mm, faces, images, res, **pc)   # ±90° kameraları: kulak/kafa yanı dokusu
+            # Eski yuvalar dışındaki kameralar (±90°, ek yüz görünümleri pNN, siluet pozlu görünümler) "profile_cams"
+            # yoluyla verilir; görüntüleri paths'ten okunur.
+            n_fit = len([n for n in FIT_SLOTS if n in images])
+            extra_face = [{"name": v.name, "rvec": res.rvecs[i], "tvec": res.tvecs[i], "focal_px": float(res.focal_px[i]),
+                           "width": v.width, "height": v.height} for i, v in enumerate(views) if i >= n_fit]
+            pc = (prof.cams if prof is not None and prof.accepted else []) + extra_face + sil_cams
+            tex = bake_texture(V_mm, faces, images, res, paths=paths, **({"profile_cams": pc} if pc else {}))
             uv, glb_to_topo, glb_faces, texture = tex["uv"], tex["glb_to_topo"], tex["glb_faces"], tex["image"]
         except Exception as exc:  # noqa: BLE001
             warnings.append(_warn("TEXTURE_FAILED", f"Doku üretilemedi ({type(exc).__name__}); düz renk.", "warn"))
@@ -346,13 +413,18 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     out_dir.mkdir(parents=True, exist_ok=True)
     g2t = write_glb(out_dir / "model.glb", V_mm, faces, uv, glb_to_topo, glb_faces, texture)
     # Giriş kameraları kafa çerçevesinde (mm): x_cam ∝ R_h X_head + t_h  (örtüşme modu, §12.5)
-    cams = _head_cams(views, res, prof, Rf, o, s, sh)
+    cams = _head_cams(views, res, prof, Rf, o, s, sh, sil_cams)
     scale_info = {"method": "iris" if model_iris else "flame", "iris_mm": 11.7, "uncertainty_pct": 5.5,
                   "factor": round(s, 4), "model_iris_mm": round(model_iris, 2) if model_iris else None}
     job_id = out_dir.name.removesuffix(".tmp")
     meta = build_meta(job_id, level, V_mm, faces, L, g2t, scale_info, cams, {"total_s": round(sum(timings.values()), 2)},
                       mirror=mirror)
     write_json(out_dir / "meta.json", meta, compact=True)
+    for p in photos:
+        if p.kind == "face":
+            p.info["used"] = True
+        elif p.kind == "profile":
+            p.info["used"] = bool(prof is not None and prof.accepted)
     report = {
         "level": level,
         "landmark_err_px": {k: round(v, 2) for k, v in res.err_px.items()},
@@ -364,9 +436,12 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
         "scale_uncertainty_pct": 5.5,
         "nose_refine_accepted": bool(nr and nr.accepted),
         "hair_shell": hair_info,
+        "views_used": [p.summary() for p in photos],
+        "extra_views": sil_info or None,
     }
     write_json(out_dir / "report.json", report)
     done("export")
     on_stage("export", 1.0)
     return {"level": level, "glb": out_dir / "model.glb", "meta": out_dir / "meta.json",
-            "report": out_dir / "report.json", "timings": timings, "warnings": warnings, "slots_used": slots_used}
+            "report": out_dir / "report.json", "timings": timings, "warnings": warnings, "slots_used": slots_used,
+            "views_used": [p.summary() for p in photos]}
