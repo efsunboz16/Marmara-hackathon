@@ -37,7 +37,11 @@ export function angleLabel({ yaw, pitch }) {
  */
 export function overlayViews(meta, viewsUsed) {
   const cams = (meta?.input_cameras ?? []).filter((c) => c?.slot && Array.isArray(c.R?.[2]))
-  const files = new Map((viewsUsed ?? []).filter((v) => v?.name).map((v) => [v.name, v.file ?? null]))
+  // İş durumunda `name` yükleme adı (p00…), hattın görünüm adı `view` (p01, front…); report'ta yalnız `name` (= görünüm).
+  // Listede `view` varsa yalnız ona bakılır: kullanılmayan fotoğrafın yükleme adı (p03) başka bir kameranın adıyla çakışabilir.
+  const used = (viewsUsed ?? []).filter(Boolean)
+  const key = used.some((v) => v.view) ? (v) => v.view : (v) => v.name
+  const files = new Map(used.filter(key).map((v) => [key(v), v.file ?? null]))
   const list = cams.map((c) => {
     const ang = cameraAngles(c)
     return { slot: c.slot, label: KNOWN[c.slot] ?? angleLabel(ang), yaw: ang.yaw, pitch: ang.pitch, file: files.get(c.slot) ?? null }

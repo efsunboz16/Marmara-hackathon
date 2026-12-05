@@ -84,6 +84,18 @@ describe('overlayViews', () => {
     expect(views[0].file).toBeNull() // views_used'da yok
   })
 
+  it('iş durumundaki views_used: kamera adı `view` alanında, `name` yükleme adı (Muharrem, #68)', () => {
+    const meta = { input_cameras: [cam('front', 0), cam('p01', -70), cam('p02', 180), cam('p03', 20)] }
+    const used = [
+      { name: 'p00', view: 'front', file: 'on.jpeg' },
+      { name: 'p01', view: 'p02', file: 'arka.jpeg' }, // yükleme p01 → hatta p02
+      { name: 'p02', view: 'p01', file: 'sag70.jpeg' },
+      { name: 'p03', file: 'kullanilmadi.jpeg' }, // hat kullanmadı (view yok); hattın p03 kamerası başka fotoğraf
+    ]
+    const files = Object.fromEntries(overlayViews(meta, used).map((v) => [v.slot, v.file]))
+    expect(files).toEqual({ front: 'on.jpeg', p01: 'sag70.jpeg', p02: 'arka.jpeg', p03: null })
+  })
+
   it('aynı etiketli iki görünüm adla ayrılır', () => {
     const views = overlayViews({ input_cameras: [cam('p01', -70), cam('p02', -71)] })
     expect(views.map((v) => v.label)).toEqual(['Sağ 70° (p02)', 'Sağ 70° (p01)'])
