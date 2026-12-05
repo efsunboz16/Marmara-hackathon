@@ -189,14 +189,14 @@ DEV_SOURCES = ("nasion", "rhinion", "supratip", "pronasale", "columella", "subna
 DEV_CORE_MM, DEV_FALL_MM = 9.0, 14.0    # eğrilik düzeltme: plato yarıçapı ve kenar düşüşü (gerçek kafada kırılmasın)
 
 # Plato şekilleri (çekirdek, düşüş) mm: RADII_MM'deki tek merkezli topun yerine geçer (araç keskinliği).
-SHAPES_MM: dict[str, tuple[float, float]] = {"tip_projection": (5.0, 26.0), "radix": (4.0, 24.0)}
+SHAPES_MM: dict[str, tuple[float, float]] = {"tip_projection": (6.0, 32.0), "radix": (5.0, 26.0)}
 
 RADII_MM = {
     # Araç keskinliği taraması (5 kafa: FLAME ortalama + 4 kişi; scripts/tool_sharpness.py ölçütü): yarıçap en büyük
     # yer değiştirmenin ~5-8 katı. Önceki değerler edge_graph 2× hatası yüzünden gerçekte yarı boydaydı.
     "dorsal_hump": 14, "tip_projection": 10, "tip_rotation": 36, "tip_width": 14, "alar_base_width": 20,
-    "dorsal_width": 12, "radix": 12, "nasal_length": 32, "columella_show": 22, "alar_flare": 12,
-    "deviation_correction": 30, "supratip_break": 20,
+    "dorsal_width": 12, "radix": 12, "nasal_length": 40, "columella_show": 22, "alar_flare": 12,
+    "deviation_correction": 30, "supratip_break": 26,
 }
 
 
