@@ -71,6 +71,22 @@ Talha, 10 açı (ön, sağ 20/45/90, sol 15/30/90, arka, üst, alt), etiketsiz v
 - Siluet fit'i (görev 4), 4 kişi saklı profil: tüm profil 0,88 → 0,83 mm, burun penceresi 0,49 → 0,50 mm (eşit).
   Saklı arka görünüm IoU'su 0,945 → 0,955.
 
+## 1c. Sağlamlık (görev 10, `python -m pipeline.robustness`, 6 Aralık 02:30)
+Talha'nın 10 fotoğrafı, gerçek API yolu (yükleme → açı bulma → hat → gerekirse yedek hat). 31 senaryo: 11 sabit
+(önsüz, yalnız arka + yan, iki yan, tek ön, ters çevrilmiş, 90° yatık, bulanık, karanlık, aynalanmış, yalnız yüzsüz,
+hepsi) ve 20 rastgele alt küme (1-8 fotoğraf).
+- **0 çökme, 0 asılı iş.** Bütün işler sonuçlandı.
+- **Bulgular ve düzeltmeler:**
+  - Rastgele 3 alt kümede yüz vardı ama iş 1 sn'de `NO_FACE` ile düşüyordu. Ör. arka + sağ 45° + sol 90°: tek yüz
+    45° yuvasına atanıyor, ön kalmıyordu. Düzeltme `backend/views.py`'de, Muharrem'in incelemesinde (ayrı PR): en düz
+    yüz öne taşınıyor; ikisi de onunla `refined`.
+  - Ters çevrilmiş ön fotoğrafta yüz bulunmuyordu, fotoğraf yalnız siluet olarak kullanılıyordu. Düzeltildi: hat
+    fotoğrafı 180°/90°/270° döndürüp yeniden dener (uyarı `PHOTO_ROTATED`).
+- **Beklenen `NO_FACE`:** yalnız arka, yalnız iki profil, arka + iki profil. MediaPipe yüz noktası bulamıyor.
+  Kullanıcıya "en az bir fotoğraf yüzü göstermeli" mesajı gidiyor.
+- **Düşük level:** bulanık ve aynalanmış setlerde `flame` (burun inceltme kabul testinden geçmedi). Doğru davranış.
+- Süre: 1 fotoğraf ~16-30 sn, 10 fotoğraf ~70-80 sn.
+
 ## 2. Hız (CPU, ısınmış sunucu, API üzerinden 5 fotoğraf)
 | Aşama | Demo makinesi (Muharrem, Ryzen 9 8940HX) | Geliştirme dizüstü (Efsun) |
 |---|---|---|
