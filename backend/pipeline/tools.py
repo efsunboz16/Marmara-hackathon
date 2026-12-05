@@ -154,6 +154,9 @@ def nearest(P, target, pool):
 
 # Jeodezik etki yarıçapı (mm). tip_rotation ve columella_show uç değerde üçgen ters çeviriyordu (mock ve FLAME);
 # extreme_flips ile ayarlandı. Bölgeler burun maskesiyle sınırlı, dudağa/yanağa taşmaz.
+DEV_SOURCES = ("nasion", "rhinion", "supratip", "pronasale", "columella", "subnasale", "alar_crease_l", "alar_crease_r")
+DEV_CORE_MM, DEV_FALL_MM = 9.0, 6.0    # eğrilik düzeltme: plato yarıçapı ve kenar düşüşü
+
 RADII_MM = {
     "dorsal_hump": 14, "tip_projection": 10, "tip_rotation": 36, "tip_width": 7, "alar_base_width": 9,
     "dorsal_width": 8, "radix": 12, "nasal_length": 20, "columella_show": 12, "alar_flare": 7,
@@ -293,11 +296,13 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
     add("alar_flare", "Kanat açıklığı", "ek", "mm", -2, 2, 0.1, "bottom", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [fl, fr]})
 
-    mid_nose = nearest(P, (nas + prn) / 2 + np.array([0, 0, 3]), face_side)
-    idx, w = region([mid_nose], R["deviation_correction"])
+    # Plato: burun gövdesi (noktalara jeodezik ≤ DEV_CORE_MM) tam ağırlık 1, sonraki DEV_FALL_MM'de yumuşakça 0.
+    # Tek merkezden Wendland iken yalnız 1 köşe tam ağırlıktaydı: %100'de asimetri yalnız %19 düzeliyordu (Talha).
+    src = [L[k] for k in DEV_SOURCES if k in L]
+    d = geodesic(g, src, limit=DEV_CORE_MM + DEV_FALL_MM)
+    full = np.where(d <= DEV_CORE_MM, 1.0, wendland((d - DEV_CORE_MM) / DEV_FALL_MM))
+    full[~np.isfinite(d)] = 0.0
     # Ağırlık ayna eşleriyle simetrik: p ve eşi aynı oranda hareket eder, %100'de tam simetri.
-    full = np.zeros(len(P))
-    full[idx] = w
     full = (full + full[mirror]) / 2
     idx = np.where(full > 1e-3)[0]
     w = full[idx]
