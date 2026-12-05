@@ -1,7 +1,7 @@
 """Gerçek hat: fotoğraflar → FLAME fit → ölçek/çerçeve → GLB + meta + report. Sahip: Efsun.
 
 Şu anki kapsam (level "flame", dokusuz):
-  quality ✓  video ✗  david ✗  fit ✓  profile ✗  nose_refine ✗  scale ✓  texture (bake_texture varsa)  export ✓
+  quality ✓  video ✗  david ✗  fit ✓  profile ✓ (±90° siluet)  nose_refine ✗  scale ✓  texture (bake_texture varsa)  export ✓
 Eksik aşamalar on_stage ile işaretlenir ve atlanır; level düşüşü jobs.py'de (Muharrem).
 """
 
@@ -125,7 +125,28 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     done("fit")
 
     stage("profile", 0.45)
-    done("profile")                                   # TODO(Efsun, K3): siluet chamfer
+    prof = None
+    if profiles and options.get("profile", True):
+        from .profile import ProfileView, Segmenter, fit_profiles, load_chain
+
+        chain = load_chain(flame.n_vertices)
+        try:
+            if chain is None:
+                raise FileNotFoundError("assets/profile_chain.json yok (python -m pipeline.make_assets)")
+            if "segmenter" not in _CACHE:
+                _CACHE["segmenter"] = Segmenter()
+            pvs = [ProfileView(slot, _CACHE["segmenter"].person_mask(img), f35, img.shape[1], img.shape[0])
+                   for slot, (img, f35) in profiles.items()]
+            prof = fit_profiles(flame, flame.faces, emb, views, nose, res, pvs, chain, n_shape=n_shape,
+                                n_expr=n_expr, use_jaw=True, device=flame.device)
+            if prof.accepted:
+                res = prof.fit
+            else:
+                warnings.append(_warn("PROFILE_REJECTED", f"Profil hizalaması kullanılmadı ({prof.reason}).", "info"))
+        except Exception as exc:  # noqa: BLE001 — profil isteğe bağlı; hat düşmez
+            prof = None
+            warnings.append(_warn("PROFILE_FAILED", f"Profil fotoğrafı kullanılamadı ({type(exc).__name__}: {exc}).", "warn"))
+    done("profile")
     stage("nose_refine", 0.55)
     done("nose_refine")                               # TODO(Efsun, K4): serbest ofset + kabul testi
     level = "flame"
@@ -188,14 +209,17 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     # Giriş kameraları kafa çerçevesinde (mm): x_cam ∝ R_h X_head + t_h  (örtüşme modu, §12.5)
     from .fit import _rodrigues as _rod
 
+    cam_src = [(v.name, res.rvecs[i], res.tvecs[i], res.focal_px[i], v.width, v.height) for i, v in enumerate(views)]
+    if prof is not None and prof.accepted:
+        cam_src += [(c["name"], c["rvec"], c["tvec"], c["focal_px"], c["width"], c["height"]) for c in prof.cams]
     cams = []
-    for i, v in enumerate(views):
-        Rc = _rod(torch.tensor(res.rvecs[i], dtype=torch.float64)).numpy()
+    for name, rv, tv, fpx, w, h in cam_src:
+        Rc = _rod(torch.tensor(rv, dtype=torch.float64)).numpy()
         Rh = Rc @ Rf.T
-        th = Rh @ sh + Rc @ o + 1000.0 * s * res.tvecs[i]
-        cams.append({"slot": v.name, "width": v.width, "height": v.height,
-                     "fx": float(res.focal_px[i]), "fy": float(res.focal_px[i]),
-                     "cx": v.width / 2, "cy": v.height / 2,
+        th = Rh @ sh + Rc @ o + 1000.0 * s * np.asarray(tv, np.float64)
+        cams.append({"slot": name, "width": w, "height": h,
+                     "fx": float(fpx), "fy": float(fpx),
+                     "cx": w / 2, "cy": h / 2,
                      "R": [[round(float(a), 6) for a in row] for row in Rh], "t": [round(float(a), 3) for a in th],
                      "convention": "opencv: u = fx·x/z + cx, +y aşağı"})
     scale_info = {"method": "iris" if model_iris else "flame", "iris_mm": 11.7, "uncertainty_pct": 5.5,
@@ -208,7 +232,9 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
         "level": level,
         "landmark_err_px": {k: round(v, 2) for k, v in res.err_px.items()},
         "landmark_err_px_nose": {k: (round(v, 2) if v is not None else None) for k, v in res.err_px_nose.items()},
-        "silhouette_iou": None,
+        "silhouette_iou": prof.iou if prof else None,
+        "profile_err_mm": prof.err_mm if prof else None,
+        "profile_accepted": prof.accepted if prof else None,
         "nose_profile_err_mm": None,
         "scale_uncertainty_pct": 5.5,
         "nose_refine_accepted": False,

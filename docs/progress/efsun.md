@@ -12,6 +12,10 @@
 - `pipeline/assets/landmarks.json`: FLAME şablon landmark'ları + Frankfort (tragion, orbitale), çizimle doğrulandı. FLAME çerçevesi Frankfort'a zaten çok yakın.
 - `pipeline/scale.py` (iris 11,7 mm + Frankfort), `pipeline/output.py` (GLB geri okuma testi + meta + report), `pipeline/real.py` (gerçek hat: `PIPELINE_MODE=real`).
 
+- **Profil siluet hizalama (K3, dal `feat/ai-profil`):** `pipeline/profile.py`. ±90° fotoğrafta kişi maskesi (MediaPipe selfie segmenter; DAViD gelince onunla değişir) → yüzün en öndeki kenarı (piksel altı) ↔ modelin orta hat profili (`assets/profile_chain.json`, 52 köşe, alın → çene). Başlangıç: 3 burun ucu adayı × 9 baş eğikliği toplu poz araması; sonra şekil + tüm kameralar nokta + siluet kaybıyla birlikte. Ağırlık: burun 1, dudak 0,6, alın/çene 0,25 (saç ve sakal). Kabul testi: 45°/ön nokta hatası ×1,25'ten fazla kötüleşirse ya da siluet hatası > 3 mm ise eski fit kalır.
+  - Geliştirme seti (4 kişi, 8 profil): 8/8 kabul, profil hatası 0,53–0,74 mm, bantta IoU 0,99. Profil kameraları `input_cameras`'a giriyor (örtüşme 90°'de de çalışır). Süre kişi başı ~9–11 sn (profil ~6 sn).
+  - **Saklı profil testi** (`python -m pipeline.heldout`): fit'te hiç kullanılmayan profilde siluet hatası profilsiz 1,67 mm → öteki profille 0,95 mm (−%43, 8/8 iyileşme). Profil hizalaması genelliyor; fotoğrafa uydurma değil.
+
 ## Yarım kalan iş
 - Gerçek hat gerçek fotoğrafla HİÇ çalıştırılmadı (fotoğraf yok). İlk iş: 3 test fotoğrafıyla `python -m pipeline.run ... --mode real`.
 
@@ -32,5 +36,19 @@
      - 107 Vitest testinin hepsi bu kafada da geçiyor (dosya adlarını değiştirerek denedim). Kalıcı yapmak için `noseTools.test.js`'i iki meta üzerinde `describe.each` ile koşturabilirsin.
      - Testlerin FLAME'de bulduğu iki hata düzeldi: `dorsal_width` (ve `tip_width`, `alar_flare`) ölçüm çifti artık ayna eşi, yani genişlik değişimi = değer; ayna eşlemesi artık birebir (`assets/mirror_flame.json`, eşin eşi kendisi), eğrilik düzeltme ağırlıkları simetrik.
   2. Gerçek fit çıktısı: `C:\Users\efsun\Desktop\data\out\talha\` (`meta.json` + `model.glb`, dokusuz) elden/USB ile verilecek; repoya girmez.
+- **Muharrem:** (1) `scripts/download_models.ps1`'e `mediapipe/selfie_segmenter.tflite` ekle (Apache-2.0, `https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite`); yoksa profil aşaması `PROFILE_FAILED` uyarısıyla atlanır, hat düşmez. (2) Profil aşaması iş süresine ~6 sn ekliyor (toplam ~9–11 sn). (3) `report.json`'a `profile_err_mm`, `profile_accepted` eklendi (ARCHITECTURE §12.8 güncel). (4) Doku hâlâ en büyük boşluk: `bake_texture` gelince profil kameraları da (`input_cameras` right90/left90) dokuya katkı verebilir.
+- **Talha:** `report.json`: `silhouette_iou` ve `profile_err_mm` profil başına sözlük; `profile_accepted` bool. "Benzerlik karnesi"nde gösterilebilir (§12.8'deki açıklama). `input_cameras` artık right90/left90 da içerebilir: örtüşme slot seçicisine 90° görünümleri ekleyebilirsin. README lisans tablosu: MediaPipe selfie segmenter (Apache-2.0).
+- **Örtüşme modu hazır (`frontend/src/viewer/overlay.js`, dal `feat/ai-overlay`).** Model, giriş fotoğrafının üstünde, fotoğrafı çeken kameranın gözünden; geometri Viewer ile paylaşılıyor (araç değişikliği fotoğrafta anında görünür). Kamera matematiği `devviz` ile birebir (Vitest, < 0,01 px). Tarayıcıda gözle kontrol henüz yapılmadı: bağlanınca Ramazan baksın.
+  - **Muharrem (`Upload.jsx`, `App.jsx`):** yüklemede seçilen dosyaları yukarı ver: `onDone(job, elapsedS, photos)` (`photos = { front: File, right45: File, left45: File }`, yükleme slotuna göre), `App` bunu `<Editor photos={photos} …/>` olarak geçsin. Dosyalar yalnız tarayıcı belleğinde kalır, sunucudan indirilmez.
+  - **Talha (`Editor.jsx`):** görüntüleme modlarına "Fotoğraf üstü" ekle; slot seçici (ön / sağ 45 / sol 45). Örnek:
+    ```js
+    import { Overlay, inputCamera, photoForSlot } from '../viewer/overlay'
+    // mode === 'photo' iken viewer kutusu yerine boş bir <div ref={ovBox}> göster
+    const ov = new Overlay(ovBox.current, viewer.current)          // bir kez
+    const { aspectMismatch } = await ov.setPhoto(photoForSlot(photos, job, slot), inputCamera(meta, slot))
+    ov.setSource('after')   // ya da 'before'; ov.setOpacity(0..1); ov.setWireframe(true|false); ov.dispose()
+    ```
+    `photoForSlot` sağ/sol yer değişikliğini (`SWAPPED`, `job.slots_used`) çözüyor. Level 0'da `input_cameras` boş → düğmeyi gizle (`inputCamera` null döner). `aspectMismatch` true ise "fotoğraf bu modele ait görünmüyor" uyarısı.
+- **Talha:** `tools.measurements` (Python, meta `measurements_before`) artık senin tanımında: alın-burun = glabella-nasion-rhinion. Mock ve FLAME örnek kafa yeniden üretildi; `noseTools.test.js` içindeki `DEFINITION_CHANGED` istisnasını silebilirsin. Not: FLAME ortalama kafada bu açı 155,8° (referans 115-130°); ortalama kafanın nasion'u sığ.
 - **Herkes:** mock kafa yeniden üretildi (aynı şema, landmark'lar biraz değişti).
 - **Talha:** `tip_rotation:15` katlanması düzeldi (`RADII_MM`: tip_rotation 12→36, columella_show 6→12, nasal_length 14→20 mm; bölgeler burun maskesinde kalıyor). `noseTools.test.js` içindeki `KNOWN_FOLDS` satırını testin kendi notuna uyarak sildim. Python'da aynı ölçüt: `pipeline.tools.extreme_flips` (mock, FLAME şablonu ve 4 kişide 0 ters üçgen).

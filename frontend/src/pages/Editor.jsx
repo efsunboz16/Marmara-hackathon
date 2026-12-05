@@ -1,10 +1,11 @@
 // Düzenleme ekranı: görüntüleyici + 12 araç + karşılaştırma + teslim (F5-F12).
-// Düzen ve görüntüleyici: Üye3. Araç mantığı (tools/, features/): Üye4.
+// Sahip: Talha (GOREVLER §6.2; görüntüleyici, düzen, araç mantığı).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { exportPackage, fetchArrayBuffer, fetchJson, resolveUrl, USE_MOCK } from '../api'
 import { buildChanges, downloadJson, sha256Hex } from '../features/exportPackage'
+import { createMeasureOverlay } from '../features/measureOverlay'
 import { createHistory } from '../tools/history'
-import { MEASUREMENT_LABELS, measurements } from '../tools/measure'
+import { MEASUREMENT_LABELS, MEASUREMENT_REFS, measurements, measurementStatus } from '../tools/measure'
 import { applyTools, maxDisplacement } from '../tools/noseTools'
 import { VIEW_LABELS } from '../viewer/cameras'
 import { Viewer } from '../viewer/Viewer'
@@ -12,6 +13,7 @@ import { Viewer } from '../viewer/Viewer'
 export default function Editor({ job, elapsedS, onBack }) {
   const box = useRef(null)
   const viewer = useRef(null)
+  const overlay = useRef(null)
   const glbBuf = useRef(null)
   const history = useMemo(() => createHistory(), [])
   const dragFrom = useRef({})
@@ -22,6 +24,7 @@ export default function Editor({ job, elapsedS, onBack }) {
   const [view, setView] = useState('front')
   const [mode, setMode] = useState('single')
   const [curtain, setCurtain] = useState(0.5)
+  const [showMeas, setShowMeas] = useState(false)
   const [exportInfo, setExportInfo] = useState(null)
   const [error, setError] = useState(null)
   const [, bump] = useState(0) // geri al düğmelerinin durumu için
@@ -40,6 +43,8 @@ export default function Editor({ job, elapsedS, onBack }) {
         if (cancelled) return
         glbBuf.current = buf
         const b = await v.load(buf.slice(0), m)
+        if (cancelled) return
+        overlay.current = createMeasureOverlay(v)
         setMeta(m)
         setBase(b)
       } catch (e) {
@@ -48,6 +53,8 @@ export default function Editor({ job, elapsedS, onBack }) {
     })()
     return () => {
       cancelled = true
+      overlay.current?.dispose()
+      overlay.current = null
       v.dispose()
     }
   }, [job])
@@ -61,6 +68,19 @@ export default function Editor({ job, elapsedS, onBack }) {
 
   const measBefore = useMemo(() => (meta && base ? measurements(base, meta) : null), [meta, base])
   const measAfter = useMemo(() => (meta && edited ? measurements(edited, meta) : null), [meta, edited])
+
+  // Ölçüm çizgileri (F15): kaydırıcıyla birlikte güncellenir; yalnız açıkken hesaplanır.
+  useEffect(() => {
+    overlay.current?.setVisible(showMeas)
+    if (showMeas && meta && base) {
+      overlay.current?.update(base, edited, meta)
+      overlay.current?.setView(view)
+    }
+  }, [showMeas, meta, base, edited, view])
+  const toggleMeas = () => {
+    if (!showMeas && !['right90', 'left90'].includes(view)) goView('right90') // çizgiler profilde okunur
+    setShowMeas((s) => !s)
+  }
 
   const goView = (id) => {
     setView(id)
@@ -129,6 +149,8 @@ export default function Editor({ job, elapsedS, onBack }) {
           {[['single', 'Tek'], ['side', 'Yan yana'], ['curtain', 'Perde']].map(([id, label]) => (
             <button key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{label}</button>
           ))}
+          <span className="sep" />
+          <button className={showMeas ? 'on' : ''} onClick={toggleMeas} disabled={!meta}>Ölçüm çizgileri</button>
         </div>
       </div>
 
@@ -166,14 +188,25 @@ export default function Editor({ job, elapsedS, onBack }) {
         </div>
 
         {measBefore && (
-          <table className="meas">
-            <thead><tr><th /><th>Öncesi</th><th>Sonrası</th></tr></thead>
-            <tbody>
-              {Object.entries(MEASUREMENT_LABELS).map(([k, label]) => (
-                <tr key={k}><td>{label}</td><td>{measBefore[k]}</td><td>{measAfter?.[k]}</td></tr>
-              ))}
-            </tbody>
-          </table>
+          <>
+            <table className="meas">
+              <thead><tr><th /><th>Öncesi</th><th>Sonrası</th><th>Referans</th></tr></thead>
+              <tbody>
+                {Object.entries(MEASUREMENT_LABELS).map(([k, label]) => {
+                  const ref = MEASUREMENT_REFS[k]
+                  return (
+                    <tr key={k}>
+                      <td>{label}</td>
+                      <td className={measurementStatus(k, measBefore[k]) ?? ''}>{measBefore[k]}</td>
+                      <td className={measurementStatus(k, measAfter?.[k]) ?? ''}>{measAfter?.[k]}</td>
+                      <td className="ref" title={ref?.note}>{ref ? `${ref.min}–${ref.max}` : '—'}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+            <p className="hint small">Yeşil: referans aralığında, turuncu: dışında. Bilgi amaçlıdır, klinik tavsiye değildir.</p>
+          </>
         )}
 
         <div className="row">
