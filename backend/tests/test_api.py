@@ -86,3 +86,18 @@ def test_check_photo_shape():
 def test_check_photo_corrupt_jpg_is_415():
     r = client.post("/api/check-photo", files={"file": ("a.jpg", JPG, "image/jpeg")}, data={"slot": "front"})
     assert r.status_code == 415 and r.json()["error"]["code"] == "BAD_FILE_TYPE"
+
+
+def test_check_photo_without_slot():
+    """§9.1: yuva isteğe bağlı; yüzsüz fotoğraf engellenmez, siluet olarak döner."""
+    r = client.post("/api/check-photo", files={"file": ("a.jpg", _gray_jpg(), "image/jpeg")})
+    assert r.status_code == 200, r.json()
+    body = r.json()
+    assert body["slot"] is None and body["ok"] is True
+    assert body["face_found"] is False and body["kind"] == "silhouette"
+    assert all(w["severity"] != "block" for w in body["warnings"])
+
+
+def test_check_photo_bad_slot_is_422():
+    r = client.post("/api/check-photo", files={"file": ("a.jpg", _gray_jpg(), "image/jpeg")}, data={"slot": "back"})
+    assert r.status_code == 422 and r.json()["error"]["field"] == "slot"

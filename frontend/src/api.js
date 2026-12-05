@@ -43,15 +43,16 @@ export async function getHealth() {
   return (await request('/health')).json()
 }
 
-/** §12.2 — tek fotoğraf ön kontrolü. */
-export async function checkPhoto(file, slot) {
+/** §12.2 — tek fotoğraf ön kontrolü. slot verilmezse (§9.1 açısız yükleme) açıyı sunucu bulur:
+ *  detected_slot front|right45|left45|right90|left90|top|bottom|back|null, face_found, kind face|silhouette. */
+export async function checkPhoto(file, slot = null) {
   if (USE_MOCK) {
-    return { slot, ok: true, detected_slot: slot, yaw_deg: null, pitch_deg: null, roll_deg: null,
-      blur: null, brightness: null, face_ratio: null, neutral: true, warnings: [] }
+    return { slot, ok: true, face_found: true, kind: 'face', detected_slot: slot ?? 'front', yaw_deg: null,
+      pitch_deg: null, roll_deg: null, blur: null, brightness: null, face_ratio: null, neutral: true, warnings: [] }
   }
   const fd = new FormData()
   fd.append('file', file)
-  fd.append('slot', slot)
+  if (slot) fd.append('slot', slot)
   return (await request('/api/check-photo', { method: 'POST', body: fd })).json()
 }
 

@@ -59,8 +59,8 @@ def _right_sign() -> float:
     return float(RIGHT_YAW_SIGN)
 
 
-def silhouette_side(rgb: np.ndarray) -> tuple[str | None, float, float]:
-    """Yüzsüz fotoğraf → (yön, sağ yarıdaki ten payı, baş bandındaki ten oranı).
+def silhouette_side(rgb: np.ndarray) -> tuple[str | None, float, float | None]:
+    """Yüzsüz fotoğraf → (yön, sağ yarıdaki ten payı, baş bandındaki ten oranı; kişi yoksa None).
     yön: "right" (kişinin sağ yanı görünür), "left", ya da None (arka/üst ya da belirsiz)."""
     import cv2   # noqa: PLC0415
 
@@ -70,8 +70,8 @@ def silhouette_side(rgb: np.ndarray) -> tuple[str | None, float, float]:
         conf = _segmenter().person_mask(rgb)
     m = largest_component(conf > 0.5)
     rows = np.flatnonzero(m.any(1))
-    if len(rows) < 20:
-        return None, 0.5, 0.0
+    if len(rows) < 20:                                   # kişi yok: arka da sayılmaz
+        return None, 0.5, None
     top = int(rows[0])
     widths = m.sum(1)
     w_head = float(np.median(widths[top + 5: top + max(10, int(0.15 * (rows[-1] - top)))]))
@@ -112,8 +112,26 @@ def measure_photo(path: Path) -> dict:
     if det is not None:
         return {"kind": "face", "yaw_deg": round(det.yaw_deg, 1), "pitch_deg": round(det.pitch_deg, 1),
                 "roll_deg": round(det.roll_deg, 1), "side": None}
-    side, _, _ = silhouette_side(rgb)
-    return {"kind": "silhouette", "yaw_deg": None, "pitch_deg": None, "roll_deg": None, "side": side}
+    side, _, frac = silhouette_side(rgb)
+    return {"kind": "silhouette", "yaw_deg": None, "pitch_deg": None, "roll_deg": None, "side": side,
+            "skin_frac": frac}
+
+
+def label(m: dict, right_sign: float | None = None) -> str | None:
+    """Ölçüm → en yakın adlandırılmış açı (§9.1): front, right45, left45, right90, left90, top, bottom, back;
+    belirlenemezse None. Eşikler assign_slots ile aynı: etiket, işin seçeceği yuvayla tutarlı."""
+    if m["kind"] == "face":
+        if m["pitch_deg"] > PITCH_MAX:                   # + pitch: üstten çekim
+            return "top"
+        if m["pitch_deg"] < -PITCH_MAX:                  # − pitch: alttan (çene altı)
+            return "bottom"
+        s = m["yaw_deg"] * (_right_sign() if right_sign is None else right_sign)
+        a, side = abs(s), ("right" if s > 0 else "left")
+        return "front" if a <= FRONT_MAX else f"{side}45" if a < PROFILE_MIN else f"{side}90"
+    if m.get("side") in ("right", "left"):
+        return f"{m['side']}90"
+    frac = m.get("skin_frac")
+    return "back" if frac is not None and frac < SKIN_MIN else None    # ten az: arka/üst; çok ama yönsüz: belirsiz
 
 
 def assign_slots(views: list[dict], taken: set[str], right_sign: float = 1.0) -> dict[str, str]:

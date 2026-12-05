@@ -574,7 +574,7 @@ Taban adres: `http://localhost:8000`. Tüm JSON alanları `snake_case`. Hata gö
 | Method | Path | İstek | Yanıt | Sahip |
 |---|---|---|---|---|
 | GET | `/health` | — | `{"status":"ok","gpu":true,"models_loaded":true,"version":"0.1.0"}` | Üye2 |
-| POST | `/api/check-photo` | multipart: `file`, `slot` (`front`, `right45`, `left45`, `right90`, `left90`) | §12.2 | Üye2 |
+| POST | `/api/check-photo` | multipart: `file`; isteğe bağlı `slot` (`front`, `right45`, `left45`, `right90`, `left90`) | §12.2 | Üye2 |
 | POST | `/api/jobs` | multipart: `photos` (tekrarlı, 1-24, açısız) ve/veya `front`, `right45`, `left45`, `right90`, `left90`; `photos` yoksa `front`, `right45`, `left45` zorunlu; `video`, `known_ipd_mm`, `subject_label` (isteğe bağlı) | 202 + §12.3 | Üye2 |
 | GET | `/api/jobs/{job_id}` | — | §12.4 (500 ms aralıkla yoklanır) | Üye2 |
 | GET | `/api/jobs/{job_id}/model.glb` | — | `model/gltf-binary`, düzenlenmemiş | Üye2 |
@@ -600,6 +600,8 @@ Hata kodları ve HTTP durumları: `NO_FACE` 422, `MISSING_FILE` 422, `BAD_FILE_T
 {
   "slot": "right45",
   "ok": true,
+  "face_found": true,
+  "kind": "face",
   "detected_slot": "right45",
   "yaw_deg": 43.8,
   "pitch_deg": -3.1,
@@ -614,6 +616,7 @@ Hata kodları ve HTTP durumları: `NO_FACE` 422, `MISSING_FILE` 422, `BAD_FILE_T
 }
 ```
 `severity`: `info` | `warn` | `block`. Yalnız `block` olan yuva "Oluştur"u engeller.
+**Yuvasız kullanım (§9.1, açısız yükleme):** `slot` gönderilmezse `slot: null` döner ve açıyı sunucu bulur. `detected_slot` en yakın adlandırılmış açıdır: `front`, `right45`, `left45`, `right90`, `left90`, `top` (pitch > 25°, üstten), `bottom` (pitch < −25°, çene altı), `back` (yüz yok, baş bandında ten az: arka/üst) ya da `null` (yüz yok, yön çıkarılamadı). Eşikler `POST /api/jobs`'taki yuva atamasıyla aynıdır (`backend/views.py`: ön |yaw| ≤ 20°, 45'ler 20-58°, profil ≥ 58°), yani etiket işin seçeceği yuvayı gösterir. Yüz bulunamazsa `face_found: false`, `kind: "silhouette"`; profil yönü kişi maskesinde ten payından çıkar. Yuvasız modda hiçbir fotoğraf `block` almaz: yüzsüz fotoğraf `NO_FACE` `info` (profil/arka) ya da `warn` (açı belirsiz) olur. Açı uyarıları (`WRONG_ANGLE`, `SWAPPED`) yalnız yuva verilince; `top`/`bottom` fotoğrafına `TILT` verilmez. Geliştirme seti + Talha'nın 10 açısı: 35/35 doğru etiket, ~0,2 sn/fotoğraf.
 
 ### 12.3 `POST /api/jobs` yanıtı (202)
 

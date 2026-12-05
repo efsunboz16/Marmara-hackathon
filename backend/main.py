@@ -16,6 +16,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -102,10 +103,12 @@ def health():
 
 
 @app.post("/api/check-photo")
-async def api_check_photo(file: UploadFile = File(...), slot: str = Form(...)):
-    if slot not in PHOTO_SLOTS:
+async def api_check_photo(file: UploadFile = File(...), slot: str | None = Form(None)):
+    slot = slot or None                                   # boş/yok = yuvasız (§9.1): açıyı sunucu bulur
+    if slot is not None and slot not in PHOTO_SLOTS:
         raise ApiError("BAD_REQUEST", "Geçersiz yuva.", "slot")
-    return check_photo(await file.read(), slot)
+    data = await file.read()
+    return await run_in_threadpool(check_photo, data, slot)   # MediaPipe: toplu yüklemede olay döngüsü kilitlenmesin
 
 
 @app.post("/api/jobs", status_code=202)

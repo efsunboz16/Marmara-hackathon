@@ -159,11 +159,25 @@ def _measure(rgb, det, f35):
     }
 
 
-def check_photo(data: bytes, slot: str) -> dict:
-    """§12.2 yanıtı. Uyarılar akışı durdurmaz; yalnız ön/45° yuvada yüz yoksa `block`."""
+SILHOUETTE_MSG = {   # yuva verilmeden (§9.1, açısız yükleme) yüz bulunamayınca; anahtar views.label
+    "right90": ("info", "Yüz noktaları bulunamadı; sağ profil olarak siluetiyle kullanılacak."),
+    "left90": ("info", "Yüz noktaları bulunamadı; sol profil olarak siluetiyle kullanılacak."),
+    "back": ("info", "Yüz görünmüyor (arka ya da üst). Şimdilik modelde kullanılmıyor; en az bir fotoğraf yüzü "
+                     "önden göstermeli."),
+    None: ("warn", "Bu fotoğrafta yüz bulamadık ve açısını çıkaramadık. Yüzünüz açıkta ve kadrajda olsun."),
+}
+
+
+def check_photo(data: bytes, slot: str | None = None) -> dict:
+    """§12.2 yanıtı. Uyarılar akışı durdurmaz; yalnız ön/45° yuvada yüz yoksa `block`.
+    slot yoksa (§9.1 açısız yükleme) açıyı bulur, hiçbir fotoğrafı engellemez; detected_slot views.label ile
+    işin yuva atamasıyla aynı eşiklerden gelir (top/bottom/back dahil)."""
+    import views   # noqa: PLC0415 — views quality'yi içe aktarır
+
     kind = validate_photo(data, "file")
-    out = {"slot": slot, "ok": True, "detected_slot": None, "yaw_deg": None, "pitch_deg": None, "roll_deg": None,
-           "blur": None, "brightness": None, "face_ratio": None, "neutral": None, "warnings": []}
+    out = {"slot": slot, "ok": True, "face_found": False, "kind": None, "detected_slot": None, "yaw_deg": None,
+           "pitch_deg": None, "roll_deg": None, "blur": None, "brightness": None, "face_ratio": None,
+           "neutral": None, "warnings": []}
     warns = out["warnings"]
     if kind == "heic":
         warns.append(_w("HEIC", "info", "HEIC fotoğraf sunucuda kontrol edilemedi; JPG olarak çekmeniz önerilir."))
@@ -181,7 +195,13 @@ def check_photo(data: bytes, slot: str) -> dict:
     with _LMK_LOCK:
         det = _landmarker().detect(rgb)
     if det is None:
-        if slot.endswith("90"):
+        side, _, frac = views.silhouette_side(rgb)
+        detected = views.label({"kind": "silhouette", "side": side, "skin_frac": frac})
+        out |= {"kind": "silhouette", "detected_slot": detected}
+        if slot is None:
+            sev, msg = SILHOUETTE_MSG[detected]
+            warns.append(_w("NO_FACE", sev, msg))
+        elif slot.endswith("90"):
             warns.append(_w("NO_FACE", "info", MSG["NO_FACE_PROFILE"]))
         else:
             warns.append(_w("NO_FACE", "block"))
@@ -189,12 +209,15 @@ def check_photo(data: bytes, slot: str) -> dict:
         return out
 
     m = _measure(rgb, det, f35)
-    detected = detect_slot(det.yaw_deg)
-    out |= {"detected_slot": detected, "yaw_deg": round(det.yaw_deg, 1), "pitch_deg": round(det.pitch_deg, 1),
-            "roll_deg": round(det.roll_deg, 1), "blur": round(m["blur"], 1), "brightness": round(m["brightness"], 1),
-            "face_ratio": round(m["face_ratio"], 3)}
-    warns += _angle_warnings(slot, det.yaw_deg, detected)
-    if abs(det.pitch_deg) > TH["pitch"] or abs(det.roll_deg) > TH["roll"]:
+    detected = views.label({"kind": "face", "yaw_deg": det.yaw_deg, "pitch_deg": det.pitch_deg})
+    out |= {"face_found": True, "kind": "face", "detected_slot": detected, "yaw_deg": round(det.yaw_deg, 1),
+            "pitch_deg": round(det.pitch_deg, 1), "roll_deg": round(det.roll_deg, 1), "blur": round(m["blur"], 1),
+            "brightness": round(m["brightness"], 1), "face_ratio": round(m["face_ratio"], 3)}
+    if slot is not None:                               # elle seçilen yuva: açı ona uyuyor mu (eski eşikler, §8.4)
+        warns += _angle_warnings(slot, det.yaw_deg, detect_slot(det.yaw_deg))
+    slot = slot or detected                            # aşağıdaki kurallar için yuva yerine bulunan açı
+    tilted_on_purpose = slot in ("top", "bottom")      # açısız yüklemede üst/alt fotoğrafı bilerek eğik
+    if not tilted_on_purpose and (abs(det.pitch_deg) > TH["pitch"] or abs(det.roll_deg) > TH["roll"]):
         warns.append(_w("TILT"))
     if m["blur"] < TH["blur"]:
         warns.append(_w("BLUR"))
