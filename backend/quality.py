@@ -162,8 +162,8 @@ def _measure(rgb, det, f35):
 SILHOUETTE_MSG = {   # yuva verilmeden (§9.1, açısız yükleme) yüz bulunamayınca; anahtar views.label
     "right90": ("info", "Yüz noktaları bulunamadı; sağ profil olarak siluetiyle kullanılacak."),
     "left90": ("info", "Yüz noktaları bulunamadı; sol profil olarak siluetiyle kullanılacak."),
-    "back": ("info", "Yüz görünmüyor (arka ya da üst). Şimdilik modelde kullanılmıyor; en az bir fotoğraf yüzü "
-                     "önden göstermeli."),
+    "back": ("info", "Yüz görünmüyor (arka ya da üst); siluetiyle ek görünüm olarak kullanılacak. En az bir "
+                     "fotoğraf yüzü önden göstermeli."),
     None: ("warn", "Bu fotoğrafta yüz bulamadık ve açısını çıkaramadık. Yüzünüz açıkta ve kadrajda olsun."),
 }
 
