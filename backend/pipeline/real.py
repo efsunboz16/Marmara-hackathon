@@ -274,7 +274,8 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     uv = glb_to_topo = glb_faces = texture = None
     if bake_texture is not None:
         try:
-            tex = bake_texture(V_mm, faces, images, res)          # sözleşme Muharrem ile netleşecek
+            pc = {"profile_cams": prof.cams} if prof is not None and prof.accepted else {}
+            tex = bake_texture(V_mm, faces, images, res, **pc)   # ±90° kameraları: kulak/kafa yanı dokusu
             uv, glb_to_topo, glb_faces, texture = tex["uv"], tex["glb_to_topo"], tex["glb_faces"], tex["image"]
         except Exception as exc:  # noqa: BLE001
             warnings.append(_warn("TEXTURE_FAILED", f"Doku üretilemedi ({type(exc).__name__}); düz renk.", "warn"))

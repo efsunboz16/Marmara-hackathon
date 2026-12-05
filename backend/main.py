@@ -10,7 +10,8 @@ import base64
 import json
 import os
 import zipfile
-from functools import lru_cache
+from contextlib import asynccontextmanager
+from functools import lru_cache, partial
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -25,6 +26,7 @@ from fallback import CANONICAL_PATH, LANDMARKER_PATH, NoFace, run_level0
 from jobs import JobManager
 from pipeline import run_pipeline
 from quality import PHOTO_SLOTS, REQUIRED_SLOTS, check_photo, validate_photo, validate_video
+from texture.bake import bake_texture
 
 load_dotenv()
 
@@ -33,7 +35,18 @@ BASE = Path(__file__).resolve().parent
 DATA_DIR = Path(os.getenv("DATA_DIR", BASE / "data"))
 FRONTEND_DIST = BASE.parent / "frontend" / "dist"
 
-app = FastAPI(title="Pro Sicht burun simülasyonu API", version=VERSION)
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Gerçek hatta açılışta ısınma (pipeline.real.warmup): FLAME, MediaPipe, segmenter yüklenir,
+    PyTorch'un ilk çağrı maliyeti ödenir → ilk iş ~5 sn kısalır. Hata vermez; mock modda atlanır."""
+    if os.getenv("PIPELINE_MODE", "mock") == "real":
+        from pipeline.real import warmup
+
+        print("warmup:", warmup(), flush=True)
+    yield
+
+
+app = FastAPI(title="Pro Sicht burun simülasyonu API", version=VERSION, lifespan=lifespan)
 
 origins = [
     o.strip()
@@ -48,7 +61,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-manager = JobManager(run_pipeline, DATA_DIR, fallback=run_level0, no_face_types=(NoFace,))
+def _runner(inputs, out_dir, options, on_stage):
+    """Doku, iş başına yüklenen dosyaların tam çözünürlüğünden örneklenir (paths)."""
+    return run_pipeline(inputs=inputs, out_dir=out_dir, options=options, on_stage=on_stage,
+                        bake_texture=partial(bake_texture, paths=inputs))
+
+
+manager = JobManager(_runner, DATA_DIR, fallback=run_level0, no_face_types=(NoFace,))
 
 
 @app.exception_handler(ApiError)
