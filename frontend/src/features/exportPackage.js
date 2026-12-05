@@ -1,6 +1,6 @@
 // changes.json üretimi (ARCHITECTURE §12.7). Sahip: Üye4.
 // TODO(Üye4): pafta.js (jsPDF, 6 görünüm × öncesi/sonrası) → pafta_pdf_base64.
-import { measureProbe, toolById } from '../tools/noseTools'
+import { clampToolValue, measureProbe, toolById } from '../tools/noseTools'
 
 export async function sha256Hex(arrayBuffer) {
   const h = await crypto.subtle.digest('SHA-256', arrayBuffer)
@@ -23,15 +23,17 @@ const r = (x, d = 2) => Math.round(x * 10 ** d) / 10 ** d
  */
 export function buildChanges({ meta, job, values, history, base, edited, measBefore, measAfter, glbSha256,
   maxDisplacementMm, subject = 'kisi1' }) {
+  // applyTools ile aynı sınırlama: JSON'daki değer geometriye uygulanan değerle aynı olsun.
   const final = Object.entries(values)
-    .filter(([, v]) => v)
-    .map(([id, v]) => {
+    .map(([id, raw]) => {
       const t = toolById(meta, id)
-      return {
-        tool: id, label: t.label, value: v, unit: t.unit, range: [t.min, t.max],
-        measured: r(measureProbe(edited, meta, id) - measureProbe(base, meta, id)),
-      }
+      return { id, t, v: clampToolValue(t, raw) }
     })
+    .filter(({ v }) => v)
+    .map(({ id, t, v }) => ({
+      tool: id, label: t.label, value: v, unit: t.unit, range: [t.min, t.max],
+      measured: r(measureProbe(edited, meta, id) - measureProbe(base, meta, id)),
+    }))
   return {
     schema: 'prosicht.changes/1',
     subject,
