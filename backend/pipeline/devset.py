@@ -58,6 +58,8 @@ def main() -> None:
         if rep.get("profile_err_mm"):
             print(f"{'':10s} profil {tm.get('profile_s', 0):4.1f}s  hata mm {rep['profile_err_mm']}  IoU {rep['silhouette_iou']}"
                   f"  kabul {rep['profile_accepted']}")
+        if rep.get("nose_profile_err_mm") or "nose_refine_s" in tm:
+            print(f"{'':10s} burun  {tm.get('nose_refine_s', 0):4.1f}s  {rep['nose_profile_err_mm']}  kabul {rep['nose_refine_accepted']}")
 
 
 if __name__ == "__main__":

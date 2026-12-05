@@ -16,6 +16,12 @@
   - Geliştirme seti (4 kişi, 8 profil): 8/8 kabul, profil hatası 0,53–0,74 mm, bantta IoU 0,99. Profil kameraları `input_cameras`'a giriyor (örtüşme 90°'de de çalışır). Süre kişi başı ~9–11 sn (profil ~6 sn).
   - **Saklı profil testi** (`python -m pipeline.heldout`): fit'te hiç kullanılmayan profilde siluet hatası profilsiz 1,67 mm → öteki profille 0,95 mm (−%43, 8/8 iyileşme). Profil hizalaması genelliyor; fotoğrafa uydurma değil.
 
+- **Burun inceltme (K4, dal `feat/ai-burun-inceltme`):** `pipeline/nose_refine.py`. FLAME fit'inin üstüne yalnız burun bölgesinde (15 mm jeodezik, ~120 köşe) serbest ofset; kameralar sabit. Kayıplar: profil siluet + burun noktaları + Laplacian + simetri + ters üçgen. Kabul testi işte her seferinde; reddedilirse inceltmesiz kafa (level `flame`) birebir geri gelir (doğrulandı). Süre ~2,5 sn; toplam 13-16 sn.
+  - **Saklı profil (K4 kararı):** burun penceresi (nasion-subnasale) hatası profil hizalamalı fit'te 0,60 mm → inceltmeyle 0,52 mm (−%13); 4/4 kişi, 8/8 yön iyileşti. Bayrak açık (`NOSE_REFINE_DEFAULT = True`).
+  - **Sunum ablasyonu** (saklı profil, burun penceresi / tüm zincir, mm): profilsiz 0,71 / 1,67 → + profil 0,60 / 0,95 → + burun inceltme 0,52 / 0,93.
+  - Denenip bırakılanlar: bölge 22 mm (0,53 mm, 3/4); Laplacian 0,5 (2 kişide araç uçlarında 1-2 ters üçgen) → 5,0'da 0.
+  - Dürüst not: kazanç mutlak olarak küçük (~0,1 mm); FLAME + profil zaten yarım mm'nin altında. DAViD normalleri gelince (c) kaybı eklenebilir.
+
 ## Yarım kalan iş
 - Gerçek hat gerçek fotoğrafla HİÇ çalıştırılmadı (fotoğraf yok). İlk iş: 3 test fotoğrafıyla `python -m pipeline.run ... --mode real`.
 
@@ -53,5 +59,7 @@
 - **Talha (glabella, PR #25):** glabella artık nasion'ın 12-25 mm üstündeki en çıkık orta hat köşesi (FLAME köşe 3555 → 3495). Alın-burun açısı: FLAME ortalama 155,8° → 149,0°; 4 kişide 143-150°. **Önemli:** açıyı profil fotoğrafının gerçek silüetinde de ölçtüm (aynı tanım, glabella nasion+15 mm): foto ortalaması ~149°, model ~146°. Yani model yanlış değil; bu kişilerde burun kökü gerçekten sığ (alın, nasion'dan yalnız 0-2 mm önde). 115-130° bandında herkes turuncu görünecek: bant başka bir ölçüm yöntemine (sert doku ya da nasion-uç teğeti) ait olabilir, kaynağını bir kez daha kontrol et. Mock ve FLAME örnek kafa yeniden üretildi.
 - **Talha (gerçek GLB):** `C:\Users\efsun\Desktop\data\out\talha_teslim\` içinde yalnız `model.glb` + `meta.json` + `report.json` (profil hizalamalı, yeni glabella; 5023 köşe = `glb_to_topo`; dokusuz). USB ile `C:\pro-sicht-dev\fits\talha\` klasörüne. Aynı fit'in `out\talha\` klasöründeki `overlay_*.jpg` dosyaları yüz fotoğrafı içerir: onları kopyalama.
 - **Muharrem (perspektif deneyi):** gerçek hat (level flame) perspektifi zaten modelliyor: EXIF odak + iris ölçeğiyle perspektif kamera, FLAME 3 görünüme birlikte uyuyor. %8'lik yakın çekim genişlemesi level 0'ın (MediaPipe önseli) sorunu. Gerçek hatta 43 cm ile telefoto karşılaştırmasını `efsun_honor_*` setiyle ben ölçebilirim. Not: `feat/backend-level0` dalındaki son commit'in (772a65f) PR'ı yok, main'e girmedi.
+- **Talha:** burun inceltme açık: gerçek işlerde `level: "refined"` gelir; `report.nose_profile_err_mm` dolu (`flame_only`, `refined`, `view: "right90+left90"`, `held_out: false`) ve `nose_refine_accepted: true`. Benzerlik karnesinde gösterilebilir. Yeni teslim dosyaları (incelmiş) `C:\Users\efsun\Desktop\data\out\talha_teslim\` içinde; öncekinin yerine bunları ver. Araç uçlarında ters üçgen 4 kişide 0.
+- **Muharrem:** `nose_refine` aşaması artık ~2,5 sn sürüyor (toplam 13-16 sn). Yeni uyarı kodları: `NOSE_REFINE_REJECTED` (info), `NOSE_REFINE_FAILED` (warn); hat düşmez. `options["nose_refine"] = False` ile kapatılır.
 - **Herkes:** mock kafa yeniden üretildi (aynı şema, landmark'lar biraz değişti).
 - **Talha:** `tip_rotation:15` katlanması düzeldi (`RADII_MM`: tip_rotation 12→36, columella_show 6→12, nasal_length 14→20 mm; bölgeler burun maskesinde kalıyor). `noseTools.test.js` içindeki `KNOWN_FOLDS` satırını testin kendi notuna uyarak sildim. Python'da aynı ölçüt: `pipeline.tools.extreme_flips` (mock, FLAME şablonu ve 4 kişide 0 ters üçgen).

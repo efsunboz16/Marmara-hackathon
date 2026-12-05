@@ -1,7 +1,7 @@
 """Gerçek hat: fotoğraflar → FLAME fit → ölçek/çerçeve → GLB + meta + report. Sahip: Efsun.
 
 Şu anki kapsam (level "flame", dokusuz):
-  quality ✓  video ✗  david ✗  fit ✓  profile ✓ (±90° siluet)  nose_refine ✗  scale ✓  texture (bake_texture varsa)  export ✓
+  quality ✓  video ✗  david ✗  fit ✓  profile ✓ (±90° siluet)  nose_refine ✓  scale ✓  texture (bake_texture varsa)  export ✓
 Eksik aşamalar on_stage ile işaretlenir ve atlanır; level düşüşü jobs.py'de (Muharrem).
 """
 
@@ -55,6 +55,19 @@ def _template_landmarks(n_vertices: int) -> dict | None:
         if d.get("n_vertices") == n_vertices:
             return d
     return None
+
+
+NOSE_REFINE_DEFAULT = True          # K4 kararı: saklı profil testi (python -m pipeline.heldout)
+
+
+def _nose_report(nr) -> dict | None:
+    """report.json nose_profile_err_mm: fit'e giren profillerin burun penceresinde (saklı değil)."""
+    if nr is None or not nr.nose_err_mm:
+        return None
+    before = float(np.mean([b for b, _ in nr.nose_err_mm.values()]))
+    after = float(np.mean([a for _, a in nr.nose_err_mm.values()]))
+    return {"flame_only": round(before, 2), "refined": round(after if nr.accepted else before, 2),
+            "view": "+".join(nr.nose_err_mm), "held_out": False}
 
 
 def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, bake_texture=None) -> dict:
@@ -125,11 +138,11 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     done("fit")
 
     stage("profile", 0.45)
-    prof = None
-    if profiles and options.get("profile", True):
-        from .profile import ProfileView, Segmenter, fit_profiles, load_chain
+    from .profile import ProfileView, Segmenter, fit_profiles, load_chain
 
-        chain = load_chain(flame.n_vertices)
+    prof, pvs = None, []
+    chain = load_chain(flame.n_vertices)
+    if profiles and options.get("profile", True):
         try:
             if chain is None:
                 raise FileNotFoundError("assets/profile_chain.json yok (python -m pipeline.make_assets)")
@@ -148,8 +161,28 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
             warnings.append(_warn("PROFILE_FAILED", f"Profil fotoğrafı kullanılamadı ({type(exc).__name__}: {exc}).", "warn"))
     done("profile")
     stage("nose_refine", 0.55)
-    done("nose_refine")                               # TODO(Efsun, K4): serbest ofset + kabul testi
-    level = "flame"
+    level, nr = "flame", None
+    tl = _template_landmarks(flame.n_vertices)
+    if options.get("nose_refine", NOSE_REFINE_DEFAULT) and tl and chain is not None:
+        from dataclasses import replace
+
+        from .nose_refine import refine_nose
+        from .tools import flame_mirror
+
+        try:
+            use_prof = prof if prof is not None and prof.accepted else None
+            nr = refine_nose(res.vertices, flame.a.faces, emb, views, nose, res, use_prof,
+                             pvs if use_prof else [], chain, tl, flame_mirror(flame.n_vertices), device=flame.device)
+            if nr.accepted:
+                res_unrefined = res
+                res = replace(res, vertices=nr.vertices)
+                level = "refined"
+            else:
+                warnings.append(_warn("NOSE_REFINE_REJECTED", f"Burun inceltmesi kullanılmadı ({nr.reason}).", "info"))
+        except Exception as exc:  # noqa: BLE001 — inceltme isteğe bağlı; hat düşmez (level flame)
+            nr = None
+            warnings.append(_warn("NOSE_REFINE_FAILED", f"Burun inceltmesi çalışmadı ({type(exc).__name__}: {exc}).", "warn"))
+    done("nose_refine")
 
     # ---------------------------------------------------------------- 6 ölçek + çerçeve
     stage("scale", 0.7)
@@ -171,7 +204,6 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
             s = 1.0
     V_mm = V * 1000.0 * s
 
-    tl = _template_landmarks(flame.n_vertices)
     Rf, o = np.eye(3), np.zeros(3)                     # kafa çerçevesi: X_head = Rf (1000 s X − o) − sh
     if tl and all(k in tl for k in ("tragion_l", "tragion_r", "orbitale_l", "orbitale_r")):
         Rf, o = head_frame(*(V_mm[tl[k]] for k in ("tragion_l", "tragion_r", "orbitale_l", "orbitale_r")))
@@ -189,6 +221,15 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
         "labrale_superius", "alar_crease_l", "alar_crease_r")}
     if len(L) < 10:
         L = find_landmarks(V_mm, faces)
+    if level == "refined":                            # kabul testinin son adımı: araçlar inceltilmiş burnu katlamasın
+        from .tools import extreme_flips, make_tools
+
+        bad = extreme_flips(V_mm, faces, make_tools(V_mm, faces, L, mirror=mirror)[0], mirror)
+        if bad:
+            res, level = res_unrefined, "flame"
+            V_mm = apply_frame(res.vertices.astype(np.float64) * 1000.0 * s, Rf, o) - sh
+            nr.accepted, nr.reason = False, f"araç uçlarında ters üçgen {bad}"
+            warnings.append(_warn("NOSE_REFINE_REJECTED", f"Burun inceltmesi kullanılmadı ({nr.reason}).", "info"))
     done("scale")
 
     # ---------------------------------------------------------------- 7 doku
@@ -235,9 +276,9 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
         "silhouette_iou": prof.iou if prof else None,
         "profile_err_mm": prof.err_mm if prof else None,
         "profile_accepted": prof.accepted if prof else None,
-        "nose_profile_err_mm": None,
+        "nose_profile_err_mm": _nose_report(nr),
         "scale_uncertainty_pct": 5.5,
-        "nose_refine_accepted": False,
+        "nose_refine_accepted": bool(nr and nr.accepted),
     }
     write_json(out_dir / "report.json", report)
     done("export")
