@@ -16,7 +16,7 @@ Ayrıntı ve sahiplik: `docs/ARCHITECTURE.md` §13.1.
 - `backend/`: FastAPI. `main.py` (rotalar), `jobs.py` (iş kuyruğu), `quality.py` (fotoğraf uyarıları), `video.py`, `david.py`, `texture/`, `export/` → Üye2
 - `backend/pipeline/`: FLAME fit, profil hizalama, burun inceltme, ölçek, `meta.json`/`report.json`; `pipeline/assets/tool_regions.json` → Efsun
 - `backend/models/` (FLAME, DAViD, MediaPipe ağırlıkları) ve `backend/data/` (yüklemeler, çıktılar; kişisel veri) git'e girmez
-- `frontend/src/`: `api.js` (tüm backend çağrıları, `VITE_USE_MOCK`), `pages/`, `viewer/` → Üye3; `tools/` (noseTools, measure, history + Vitest), `features/` (fark haritası, pafta, dışa aktarma) → Üye4
+- `frontend/src/`: `api.js` (tüm backend çağrıları, `VITE_USE_MOCK`), `pages/Upload.jsx`, `App.jsx` → Üye2; `pages/Editor.jsx`, `viewer/` → Üye4 (`viewer/overlay.js` → Efsun); `tools/` (noseTools, measure, history + Vitest), `features/` (fark haritası, pafta, dışa aktarma) → Üye4
 - `shared/mock/`: gerçek yüz içermeyen mock GLB ve JSON'lar (herkes bunlarla bağımsız başlar)
 - Kurulum ve çalıştırma adımları: `README.md`
 
@@ -56,7 +56,7 @@ Tam sözleşme, JSON örnekleri ve şemalar: `docs/ARCHITECTURE.md` §12. Deği�
 - Hata gövdesi: `{"error": {"code", "message", "field"}}`. Kodlar: `NO_FACE`, `MISSING_FILE`, `BAD_FILE_TYPE`, `FILE_TOO_LARGE`, `JOB_NOT_FOUND`, `JOB_NOT_READY`, `PIPELINE_FAILED`, `BUSY`.
 - Dışa aktarılan `changes.json`: `schema: "prosicht.changes/1"`, `model{file, sha256, job_id, level}`, `final[{tool, label, value, unit, range, measured}]`, `history[{seq, tool, from, to, t}]`, `measurements{before, after}`.
 - Python iç sözleşmesi (Efsun ↔ Üye2): `run_pipeline(inputs, out_dir, options, on_stage, david, bake_texture) -> {level, glb, meta, report, timings, warnings}`.
-- JS iç sözleşmesi (Üye3 ↔ Üye4): `applyTools(basePositions, meta, values)`, `measureProbe(positions, meta, toolId)`, `scatterToGlb(...)`, `measurements(positions, meta)`.
+- JS iç sözleşmesi (`tools/` ↔ `Editor.jsx`/`viewer/`, ikisi de Üye4): `applyTools(basePositions, meta, values)`, `measureProbe(positions, meta, toolId)`, `scatterToGlb(...)`, `measurements(positions, meta)`.
 
 ## Öğrenilen dersler
 <AI aracı aynı hatayı iki kez yaparsa kural buraya eklenir>
