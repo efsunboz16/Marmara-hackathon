@@ -2,7 +2,14 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { createHistory } from './history'
-import { measurements } from './measure'
+import {
+  angle,
+  MEASUREMENT_LABELS,
+  MEASUREMENT_REFS,
+  measurementLines,
+  measurements,
+  measurementStatus,
+} from './measure'
 import {
   applyTools,
   clampToolValue,
@@ -215,9 +222,116 @@ describe('scatterToGlb', () => {
 })
 
 describe('measurements', () => {
+  // nasofrontal tanımı §8.7'ye göre değişti (nasion-rhinion; önce nasion-pronasale). Efsun
+  // make_mock.py ve tools.py'yi aynı tanıma çekip mock'u yeniden üretince bu istisna silinir.
+  const DEFINITION_CHANGED = new Set(['nasofrontal_deg'])
+
   it('mock meta measurements_before ile aynı', () => {
     const m = measurements(base, meta)
-    for (const [k, v] of Object.entries(meta.measurements_before)) expect(m[k]).toBeCloseTo(v, 0)
+    for (const [k, v] of Object.entries(meta.measurements_before)) {
+      if (!DEFINITION_CHANGED.has(k)) expect(m[k]).toBeCloseTo(v, 0)
+    }
+  })
+
+  it('alın-burun açısı glabella-nasion-rhinion üçlüsünden', () => {
+    const P = (n) => Array.from(base.subarray(3 * meta.landmarks[n].v, 3 * meta.landmarks[n].v + 3))
+    expect(measurements(base, meta).nasofrontal_deg).toBeCloseTo(angle(P('glabella'), P('nasion'), P('rhinion')), 1)
+  })
+
+  it('kemer aracı alın-burun açısını değiştirir, burun-dudak açısını değiştirmez', () => {
+    const before = measurements(base, meta)
+    const after = measurements(applyTools(base, meta, { dorsal_hump: 2 }), meta)
+    expect(Math.abs(after.nasofrontal_deg - before.nasofrontal_deg)).toBeGreaterThan(0.5)
+    expect(after.nasolabial_deg).toBeCloseTo(before.nasolabial_deg, 1)
+  })
+
+  it('uç kalkıklığı burun-dudak açısını artırır', () => {
+    const before = measurements(base, meta).nasolabial_deg
+    const after = measurements(applyTools(base, meta, { tip_rotation: 10 }), meta).nasolabial_deg
+    expect(after).toBeGreaterThan(before)
+  })
+
+  it('her ölçümün etiketi var; referans bandı ya var ya bilinçli olarak null', () => {
+    for (const k of Object.keys(measurements(base, meta))) {
+      expect(MEASUREMENT_LABELS[k]).toBeTruthy()
+      expect(k in MEASUREMENT_REFS).toBe(true)
+    }
+  })
+
+  it('measurementStatus: bant içi in, dışı out, bant yoksa null', () => {
+    expect(measurementStatus('nasolabial_deg', 95)).toBe('in')
+    expect(measurementStatus('nasolabial_deg', 90)).toBe('in')
+    expect(measurementStatus('nasolabial_deg', 120)).toBe('out')
+    expect(measurementStatus('goode_ratio', 0.5)).toBe('out')
+    expect(measurementStatus('nasal_length_mm', 50)).toBe(null)
+    expect(measurementStatus('nasolabial_deg', Number.NaN)).toBe(null)
+  })
+
+  it('measurementStatus: bant sınırları dahil (min/max, goode 0.6)', () => {
+    for (const [k, r] of Object.entries(MEASUREMENT_REFS)) {
+      if (!r) continue
+      expect(measurementStatus(k, r.min)).toBe('in')
+      expect(measurementStatus(k, r.max)).toBe('in')
+      expect(measurementStatus(k, r.max + 0.001)).toBe('out')
+      expect(measurementStatus(k, r.min - 0.001)).toBe('out')
+    }
+    expect(measurementStatus('goode_ratio', 0.6)).toBe('in')
+    expect(measurementStatus('goode_ratio', Infinity)).toBe(null)
+  })
+
+  it('columella landmark yoksa pronasale yedeği: değerler sonlu', () => {
+    const noCol = { ...meta, landmarks: { ...meta.landmarks } }
+    delete noCol.landmarks.columella
+    const m = measurements(base, noCol)
+    for (const v of Object.values(m)) expect(Number.isFinite(v)).toBe(true)
+    for (const l of measurementLines(base, noCol)) for (const pt of [...l.segments.flat(), l.anchor]) for (const x of pt) expect(Number.isFinite(x)).toBe(true)
+  })
+
+  it('uç kanat tabanının gerisindeyse goode negatif', () => {
+    const moved = Float32Array.from(base)
+    moved[3 * meta.landmarks.pronasale.v + 2] -= 100 // araç aralığı yetmez; ucu doğrudan geri çek
+    const g = measurements(moved, meta).goode_ratio
+    expect(g).toBeLessThan(measurements(base, meta).goode_ratio)
+    expect(g).toBeLessThan(0)
+  })
+
+  it('tüm araçlar 0 iken ölçümler değişmez', () => {
+    const zero = Object.fromEntries(meta.tools.map((t) => [t.id ?? t.name, 0]))
+    expect(measurements(applyTools(base, meta, zero), meta)).toEqual(measurements(base, meta))
+  })
+})
+
+describe('measurementLines', () => {
+  const lines = measurementLines(base, meta)
+
+  it('dört ölçümün çizgisi var, değerleri measurements ile aynı', () => {
+    const m = measurements(base, meta)
+    expect(lines.map((l) => l.id).sort()).toEqual(Object.keys(m).sort())
+    for (const l of lines) {
+      expect(l.value).toBe(m[l.id])
+      expect(l.status).toBe(measurementStatus(l.id, m[l.id]))
+    }
+  })
+
+  it('bütün noktalar sonlu, segmentler sıfır uzunlukta değil', () => {
+    for (const l of lines) {
+      expect(l.segments.length).toBeGreaterThan(0)
+      for (const p of [...l.segments.flat(), l.anchor]) for (const x of p) expect(Number.isFinite(x)).toBe(true)
+      for (const [a, b] of l.segments) expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeGreaterThan(0.5)
+    }
+  })
+
+  it('çizgilerden geri hesaplanan açılar ölçümle aynı', () => {
+    for (const id of ['nasofrontal_deg', 'nasolabial_deg']) {
+      const [[a, o], [, b]] = lines.find((l) => l.id === id).segments
+      expect(angle(a, o, b)).toBeCloseTo(lines.find((l) => l.id === id).value, 0)
+    }
+  })
+
+  it('çizgiler araçla birlikte hareket eder', () => {
+    const moved = measurementLines(applyTools(base, meta, { tip_projection: 3 }), meta)
+    const tipZ = (ls) => ls.find((l) => l.id === 'goode_ratio').anchor[2]
+    expect(tipZ(moved) - tipZ(lines)).toBeCloseTo(3, 1)
   })
 })
 
