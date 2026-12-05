@@ -150,7 +150,7 @@ Not: Bu genel tabloda Efsun öne çıkıyor çünkü yenilik ve derinlik ağırl
 | R2 | "Gizli sette profil fotoğrafı olmayabilir." | Gizli sette **video verileceği** brief'te yazıyor; videonun uç kareleri profil siluetini verir. Video da yoksa: ±45° burun penceresinde kenar kaybı + DAViD normali + noktalar (§5.3). Uyarı: arayüz "profil fotoğrafı eklerseniz burun profili daha doğru olur" der. |
 | R3 | "MediaPipe profilde nokta vermez; profil karesi hizalanamaz." | Profil karelerinde şekil sabit tutulup yalnız R, t siluet chamfer ile çözülür; başlangıç yaw = ±90° ve ön fit'in ölçeği. Video karelerinde komşu karelerin pozundan başlatılır. |
 | R4 | "±45° fotoğrafta burun konturu arka plana değil yanağa karşı; maske yetmez." | ±45° için siluet kaybı **kullanılmaz**; burun penceresinde DAViD normal haritasının süreksizliğinden (normal açısı farkı > eşik) çıkarılan kenar ile mesh'in örtme konturu arasında zayıf ağırlıklı chamfer + normal kaybı. Kenar güvenilmezse (az piksel) kayıp kapanır. |
-| R5 | "mm değeri kurgu; ölçek yanlışsa her şey yanlış." | İki ayrı iddia ayrılır: (1) **Model içi doğruluk**: kaydırıcı 2 mm ise model koordinatlarında tam 2 mm (birim testi ±0,05 mm + arayüzde geometriden ölçülen değer). (2) **Gerçek kişiye ölçek**: iris (±%4), tutarlılık kontrolleri, isteğe bağlı elle girilen bilinen ölçü ve cetvelle doğrulama (§8.2). |
+| R5 | "mm değeri kurgu; ölçek yanlışsa her şey yanlış." | İki ayrı iddia ayrılır: (1) **Model içi doğruluk**: kaydırıcı 2 mm ise model koordinatlarında tam 2 mm (birim testi ±0,05 mm + arayüzde geometriden ölçülen değer). (2) **Gerçek kişiye ölçek**: iris (±%5-6), tutarlılık kontrolleri, isteğe bağlı elle girilen bilinen ölçü ve cetvelle doğrulama (§8.2). |
 | R6 | "RTX 5060 (Blackwell) + Windows'ta CUDA çalışmaz." | Çekirdekte derleme gerektiren paket yok. PyTorch cu128 tekerleği ilk saatte test edilir; olmazsa **tüm hat CPU'da** çalışır (5023 köşe, 300 iterasyon CPU'da saniyeler; DAViD ONNX CPU'da kare başına ~1 sn). Bütçe CPU'da da <60 sn hedefli. |
 | R7 | "Doku dikişleri ve renk farkı görünür (A2)." | Görünüm başına kanal kazancı eşitleme, çok bantlı harmanlama, kenar uzaklığı ağırlığı, UV ada kenarı dolgusu (padding), göz bölgesi tek görünümden. §8.3. |
 | R8 | "Kişi 1 modeli 10 dk'da çıkmazsa sıfır puan." | Level 2 → 1 → 0 düşüşü, aşama başına zaman sınırı, toplam 120 sn tavan, ısınmış sunucu, iki tam ekran kaydı provası, uyarılar akışı asla durdurmaz. |
@@ -322,7 +322,7 @@ Süre tanımı (organizatöre sorulacak; varsayım): "Oluştur" düğmesine bas�
 - **Değer = tepe yer değiştirmesi.** Her araçta "probe" (ölçüm) tanımı vardır; w = 1 olan köşede ölçülen nicelik kaydırıcı değerine eşittir. Arayüzde kaydırıcının yanında **geometriden ölçülen** değer gösterilir (kaydırıcının yankısı değil).
 - **Simetri:** yanal araçlarda `d_i = (sign(x_i) · 0,5, 0, 0)`, yani her taraf Δ/2, toplam genişlik değişimi Δ. Ayna çiftleri `meta.mirror` ile.
 - **Sınırlama:** değerler brief aralığına clamp. Her değişimden sonra ters dönmüş üçgen kontrolü (yüz normali işaret değişimi); varsa son geçerli değerde kalınır ve küçük bir uyarı gösterilir (Ramazan'ın D dalı).
-- **Normaller** her değişimde yeniden hesaplanır (`computeVertexNormals`); UV değişmez, doku bozulmaz.
+- **Normaller** her değişimde yeniden hesaplanır, ama `computeVertexNormals` **kullanılmaz**: UV dikişinde bölünmüş köşelerde kırık üretir. Normal topo (FLAME) yüzleri üzerinden topo köşelerine biriktirilir, normalize edilir ve `n[g] = topoN[glb_to_topo[g]]` ile GLB köşelerine dağıtılır (§18.4). UV değişmez, doku bozulmaz.
 - **Yerel burun çerçevesi** (backend hesaplar, `meta.nose_frame`): X = kafa çerçevesinin X'i (kişinin solu); sırt ekseni s = normalize(pronasale − nasion); sagital normal n_s = normalize(X × s) yönü öne bakacak şekilde.
 
 ### 7.2 Araç tablosu
@@ -375,11 +375,11 @@ Kesme kriteri: K4'te (05:00) burun inceltmesi geliştirme setinin en az 3/4 kiş
 
 ### 8.2 Ölçek kalibrasyonu
 
-- **Birincil:** MediaPipe iris noktaları (her gözde 5) → iris çapı piksel. Yalnız ön fotoğraf ve ±45°'de kameraya yakın göz kullanılır (eğik göz elips olur). Görünür iris çapı (HVID) ≈ 11,7 mm (yetişkinlerin büyük kısmı 11,0-12,5 mm) → tek ölçümde ~±%4 belirsizlik.
+- **Birincil:** MediaPipe iris noktaları (her gözde 5) → iris çapı piksel. Yalnız ön fotoğraf ve ±45°'de kameraya yakın göz kullanılır (eğik göz elips olur). Görünür iris çapı (HVID) ≈ 11,7 mm, SS ≈ 0,5-0,6 mm (Martin & Holden 1982: 11,64 ± 0,49; yetişkinlerin büyük kısmı 11,0-12,5 mm; etnik fark ~%2; bkz. §18) → tek ölçümde ~±%5-6 belirsizlik.
 - **Derinlik:** iris ölçeği yalnız göz derinliğinde geçerlidir; tam perspektif fit ile kamera-göz uzaklığı birlikte çözülür. Zayıf perspektif kullanılmaz (Efsun'un uyarısı: 30 cm'den çekimde burun ~%30 büyük görünür).
 - **Tutarlılık kontrolleri** (uyarı verir, durdurmaz): iç kantuslar arası 26-38 mm, dış kantuslar arası 80-105 mm, FLAME fit'inin kendi metrik ölçeği ile iris ölçeği farkı < %10. Fark büyükse iki ölçeğin ters-varyans ağırlıklı ortalaması alınır.
 - **İsteğe bağlı elle ölçü:** yükleme ekranında "bilinen ölçü (isteğe bağlı): göz bebekleri arası mm" alanı. Girilirse iris ölçeğinin önüne geçer.
-- **Belirsizlik** `meta.scale.uncertainty_pct` olarak yazılır ve arayüzde gösterilir ("ölçek ±%4").
+- **Belirsizlik** `meta.scale.uncertainty_pct` olarak yazılır ve arayüzde gösterilir ("ölçek ±%5-6").
 - Ramazan'ın sabit IPD = 63 mm kabulü reddedildi: kişiler arası standart sapma ~3,5 mm, yani ~%6 sistematik hata.
 
 ### 8.3 Doku dikişleri
@@ -432,8 +432,10 @@ FLAME UV'sinde dikişler var; glTF köşe başına tek UV tuttuğu için dikişt
 
 Orta hat profil eğrisi: X≈0 düzlemine en yakın köşe zinciri (şablonda önceden seçilmiş).
 - **Alın-burun açısı (nasofrontal):** glabella-nasion doğrusu ile nasion-rhinion (sırt teğeti) arasındaki açı. Referans 115-130°.
-- **Burun-dudak açısı (nasolabial):** kolumella teğeti (subnasale→kolumella noktası) ile subnasale→labrale superius arasındaki açı. Referans erkek 90-95°, kadın 95-110° (Talha'nın verdiği kaynaklar; sunumdan önce doğrulanır).
-- **Uç çıkıklığı (Goode oranı):** alar crease → pronasale (Frankfort'a paralel) / nasion → pronasale. Referans 0,55-0,60.
+- **Burun-dudak açısı (nasolabial):** kolumella teğeti (subnasale→kolumella noktası) ile subnasale→labrale superius arasındaki açı. Estetik ideal erkek 90-95°, kadın 100-105° (Zojaji 2019 Tablo 1 / Kalantar-Hormozi 2013). Türk nüfus bandı: K 98,9 ± 10,0°, E 97,9 ± 8,8° (Uzun & Özdemir, BJORL 2014, n = 59 K / 56 E).
+- **Alın-burun açısı (nasofrontal) bantları:** estetik ideal E 120-130°, K 115-125° (aynı kaynak). Türk nüfus bandı: K 133,2 ± 8,9°, E 123,9 ± 13,2° (BJORL 2014).
+- **Uç çıkıklığı (Goode oranı):** alar crease → pronasale (Frankfort'a paralel) / nasion → pronasale. Referans 0,55-0,60, "literatürde yaygın referans" diye etiketlenir (birincil kaynak doğrulanmadı, §18). Cinsiyet ayrımı yok.
+- **Burun uzunluğu ölçüm çizgisi:** nasion → subnasale (n-sn) olarak tanımlanır. Goode paydası (nasion → pronasale) ondan ayrıdır. Not: "Burun uzunluğu" **aracı** (#8) brief'teki "kökten uca" tanımına uyar ve nasion → pronasale ile ölçülür; ölçüm çizgisi ile aracın ölçtüğü şey arayüzde farklı adlandırılır ("burun boyu (n-sn)" ve "kök-uç uzunluğu").
 - **Burun uzunluğu:** nasion → pronasale, mm.
 Görüntü: profil görünümünde 3D çizgi + etiket; değer referans aralıktaysa yeşil, değilse turuncu. Klinik tavsiye değildir; arayüzde "bilgi amaçlı" notu.
 
@@ -656,7 +658,7 @@ Uzunluklar mm, açılar derece, koordinatlar kafa çerçevesinde (§8.11). Köş
   "level": "refined",
   "units": { "glb": "m", "meta": "mm" },
   "frame": { "axes": "+X kişinin solu, +Y yukarı, +Z ileri", "aligned_to": "frankfort", "origin": "tragion_mid" },
-  "scale": { "method": "iris", "iris_mm": 11.7, "uncertainty_pct": 4.0,
+  "scale": { "method": "iris", "iris_mm": 11.7, "uncertainty_pct": 5.5,
              "checks": { "intercanthal_mm": 31.8, "outer_canthal_mm": 92.4, "flame_vs_iris_pct": 3.1 } },
   "topology": { "name": "flame2023_open", "n_vertices": 5023, "glb_to_topo": [0, 1, 2, 2, 3] },
   "mirror": [0, 1, 2],
@@ -727,7 +729,7 @@ Sayılar yer tutucudur. `probe.kind` değerleri: `displacement_along` (`vertex`,
   "model": { "file": "kisi1_original.glb", "sha256": "9f2c...", "job_id": "j_20261206_123901_c3d4", "level": "refined" },
   "units": { "length": "mm", "angle": "deg", "model": "m" },
   "frame": "+X kişinin solu, +Y yukarı, +Z ileri; Frankfort",
-  "scale": { "method": "iris", "uncertainty_pct": 4.0 },
+  "scale": { "method": "iris", "uncertainty_pct": 5.5 },
   "final": [
     { "tool": "dorsal_hump",  "label": "Burun sırtı kemeri", "value": -2.0, "unit": "mm",  "range": [-4, 2],   "measured": -2.00 },
     { "tool": "tip_rotation", "label": "Burun ucu kalkıklığı", "value": 10.0, "unit": "deg", "range": [-15, 15], "measured": 10.0 },
@@ -756,7 +758,7 @@ Kurallar: `final` yalnız değeri 0 olmayan araçları içerir (değişiklik yok
   "landmark_err_px": { "front": 2.1, "right45": 2.8, "left45": 2.6 },
   "silhouette_iou": { "right90": 0.962, "left90": 0.958 },
   "nose_profile_err_mm": { "flame_only": 2.4, "refined": 1.1, "view": "right90", "held_out": true },
-  "scale_uncertainty_pct": 4.0,
+  "scale_uncertainty_pct": 5.5,
   "nose_refine_accepted": true
 }
 ```
@@ -945,8 +947,8 @@ Demo, onay vermiş bir takım üyesinin yüzüyle yapılır (gönüllü/gizli se
 2. **Neden bu model, başka ne denediniz?** 3 fotoğraf + 1 dk + GLB/doku + sabit burun bölgesi + 8 GB + ticari lisans kısıtlarını birlikte karşılayan tek yol şablon fit'i + hedefli burun inceltmesi. Elenenler ve nedenleri: Gaussian splatting (dakikalar, mesh yok), görselden 3D (TRELLIS, Hunyuan: ayrıntı uyduruyor, topoloji sabit değil), MICA/DECA (NC, burun ortalamada), nvdiffrast (NC + Windows derlemesi), Pixel3DMM (NC, yavaş). Ablasyon tablosu slaytta.
 3. **Hazır modelin üstüne ne eklediniz?** Çok görünümlü tam perspektif fit, profil siluet hizalama (MediaPipe profilde çalışmadığı için), FLAME uzayı dışında burun inceltme ve kabul testi, iris ölçeği, Frankfort hizası, dikişsiz doku, 12 araçlı jeodezik deformasyon motoru ve birim testleri, benzerlik karnesi.
 4. **Burnun ortalama değil kişinin kendisi olmasını nasıl sağladınız?** Burun köşeleri FLAME'in istatistiksel uzayından çıkıp profil siluetine ve yüzey normallerine serbestçe oturuyor. Kanıt: fit'e girmeyen saklı profilde burun konturu hatası, FLAME ortalaması {x} mm → bizim {y} mm (geliştirme setinde ölçülen gerçek değerler sunumdan önce yazılır).
-5. **Kaydırıcıdaki mm değerinin doğru uygulandığını nasıl kontrol ettiniz?** Her aracın tanımlı bir ölçüm noktası var; 12 araç × 4 değer otomatik testte < 0,05 mm hata. Arayüzdeki "ölçülen" değer kaydırıcıdan değil geometriden hesaplanıyor. Gerçek kişiye ölçek iris çapıyla (±%4) ve cetvelle ölçülen burun genişliğiyle doğrulandı.
-6. **Nerede yetersiz kaldınız?** Saç hacmi yok (kafa derisine boyalı); burun altı yalnız kısmen görünür, simetrik tamamlanıyor; araçlar geometrik, doku/kıkırdak biyomekaniği yok; ölçek iris varsayımına bağlı (±%4). Daha fazla sürede: veriden öğrenilmiş ayrıştırılmış araç yönleri, ışık ayrıştırma, saç modeli, alt görünüm fotoğrafı.
+5. **Kaydırıcıdaki mm değerinin doğru uygulandığını nasıl kontrol ettiniz?** Her aracın tanımlı bir ölçüm noktası var; 12 araç × 4 değer otomatik testte < 0,05 mm hata. Arayüzdeki "ölçülen" değer kaydırıcıdan değil geometriden hesaplanıyor. Gerçek kişiye ölçek iris çapıyla (±%5-6) ve cetvelle ölçülen burun genişliğiyle doğrulandı.
+6. **Nerede yetersiz kaldınız?** Saç hacmi yok (kafa derisine boyalı); burun altı yalnız kısmen görünür, simetrik tamamlanıyor; araçlar geometrik, doku/kıkırdak biyomekaniği yok; ölçek iris varsayımına bağlı (±%5-6). Daha fazla sürede: veriden öğrenilmiş ayrıştırılmış araç yönleri, ışık ayrıştırma, saç modeli, alt görünüm fotoğrafı.
 7. **En çok süre hangi adımda, hangi donanım?** RTX 5060 Laptop 8 GB, 31 GB RAM, Windows. En uzun adımlar burun inceltme ve doku (~5 sn civarı); aşama süreleri her işte ekranda ve `timings` alanında (ölçülen değerler sunumdan önce yazılır).
 8. **Lisanslar ve yüz fotoğraflarını nasıl korudunuz?** Çekirdek yığın Apache-2.0 / CC-BY-4.0 / MIT / BSD; NC model yok. Fotoğraflar yalnız bu makinede, iş bitince siliniyor; hiçbir bulut servisine veya LLM'e gitmiyor; repoda yüz verisi yok; etkinlik sonunda `purge_data.ps1` ile tüm çıktılar silinir.
 
@@ -993,7 +995,7 @@ Hakem kararından sonra eklenen 5. belge bir mimari önerisi değil. Beş komşu
 | 4 | Türk nüfus normu bantları ve hazır ayar | **Kısmen**: nasolabial referansı tek aralık (§8.7) | **Alınır (Should).** Ölçüm çizgilerinde iki bant gösterilir: "Türk nüfusu ort. ± SS" ve "estetik ideal". Cinsiyet seçilebilir. Değerler `frontend/src/tools/norms.json` sabitinde tutulur. "Tipik Türk erkek rinoplastisi" hazır ayarı: uç kalkıklığı +10°, uç çıkıklığı +1 mm. Kaynak doğrulaması 17.3'te. | §8.7, F15 | Üye4 | K4 sonrası (04:00-06:00) |
 | 5 | Cerrahi eşlik önerisi | **Yok** | **Alınır (Nice, "gösterge").** Burun sırtı kemeri ≤ −2 mm olunca bilgi balonu çıkar: "Gerçek ameliyatta bu kadar kemer alımı sırtı açar; genellikle sırt daraltılır. Sırt genişliği aracını deneyin." Araçlar birbirine **bağlanmaz**, çünkü şartname her aracın yalnız kendi bölgesini değiştirmesini istiyor. Kemik taban/interkantal eşiği kaynakta yok; sadece gösterge olarak sunulur. | §7, F15 | Üye4 | Vakit kalırsa |
 | 6 | Gaussian süreç (GP) burun önseli | **Yok**: inceltme serbest ofset + Laplacian (§5.3) | **Deneysel, bayrak arkasında (`NOSE_PRIOR=gp`). Varsayılan Laplacian kalır.** GP'nin faydası (az parametre, kararlı yakınsama, belirsizlik) gerçek. Ama 24 saatte inceltme aşamasının yeniden yazılması riskli. Koşul: Laplacian sürümü K3'te (02:00) çalışıyor olmalı. GP 02:00-04:00 arasında denenir. K4'te (05:00) saklı profil hatasını Laplacian'a göre düşürmüyorsa kapatılır. Fizibilite araştırması 17.3'te. | §5.3 aşama 4, §9 | Efsun | 02:00-05:00 |
-| 7 | Güven haritası | **Kısmen**: yalnız ölçek belirsizliği var | **Alınır, iki katmanlı.** (a) **Kapsama tabanlı (Must, ucuz, GP'den bağımsız):** her köşe için kaç görünümde göründüğü ve en iyi görünüş açısının kosinüsü `meta.vertex_confidence` (0-1) olarak yazılır. Arayüzde açılır kapanır renk katmanı olur. Burun altı düşük çıkar ve bu dürüstçe gösterilir. (b) GP açıksa sonsal kovaryanstan köşe başına ±mm hesaplanır. | §8.1, §12.5 `meta.json` | Efsun (hesap), Üye3 (katman) | 03:00-05:00 |
+| 7 | Güven haritası | **Kısmen**: yalnız ölçek belirsizliği var | **Alınır, iki katmanlı.** (a) **Kapsama tabanlı (Must, ucuz, GP'den bağımsız):** her köşe için kaç görünümde göründüğü ve en iyi görünüş açısının kosinüsü `meta.vertex_confidence` (0-1) olarak yazılır. Arayüzde açılır kapanır renk katmanı olur. Burun altı düşük çıkar ve bu dürüstçe gösterilir. ~~(b) GP sonsal kovaryansından ±mm~~ **Kaldırıldı (§18.1):** rasterleştiricisiz Jacobian'lar güvenilir değil, kapalı form pratik değil. | §8.1, §12.5 `meta.json` | Efsun (hesap), Üye3 (katman) | 03:00-05:00 |
 | 8 | Deri kalınlığı önseli ve bilgi katmanı | **Yok** | **Kısmen alınır.** Araç düşüş yarıçapı bölgeye göre ölçeklenir: sellion ×1,3, uç ×1,1, rhinion/kolumella ×0,8. Bu `tool_regions.json` hazırlanırken bir kez uygulanır, çalışma zamanına maliyeti yok. Bilgi katmanı Nice. Kalınlık sayıları 17.3'te doğrulanır. | §7.1, `tool_regions.json` | Efsun | Araç bölgeleri yazılırken |
 | 9 | HEIC yardımcı görüntüleri (derinlik, ten/gözlük matte) | **Kısmen**: HEIC çözme var | **Yalnız geliştirme setinde HEIC Portre varsa.** Varsa derinlik burun penceresinde zayıf metrik kısıt olur. Yoksa sessizce atlanır. Kesinlik ilk saat kontrolünden sonra. `pillow-heif` ile okunabilirliği 17.3'te. | §5.3 aşama 0 | Üye2 | K1 kararı |
 | 10 | Video karelerine dokuda düşük öncelik | **Kısmen**: ağırlıklı harmanlama var | **Alınır (bir satır).** Video karesinden gelen texel ağırlığı ×0,3. Sadece fotoğrafın görmediği bölgede (yanak arkası, kulak) etkin olur. | §8.3 doku | Üye2 | 23:00-00:00 |
@@ -1012,3 +1014,74 @@ Hakem kararından sonra eklenen 5. belge bir mimari önerisi değil. Beş komşu
 - D kriteri (alan bilgisi): "Ölçümlerimiz Türk nüfusu normlarıyla karşılaştırılıyor" ve "Modelimiz burun altını görmediği yerde emin olmadığını gösteriyor" (güven haritası).
 - Jüri sorusu 3'e ek cevap, ancak GP K4'ü geçerse kullanılır: "FLAME'i tıbbi görüntülemede kullanılan Gaussian süreç modeliyle buruna özel genişlettik."
 - "Simülasyon sonuç garantisi değildir" notu: VECTRA çalışmasında gerçek sonuçta uç, simülasyondan daha çıkık çıkmış. Bu kanıta dayanarak arayüzde gösterilir.
+
+---
+
+## 18. Araştırma bulguları (5 Aralık, 4 araştırma ajanı)
+
+Dört ajan, mimaride doğrulanmamış kalan noktaları araştırdı. Bu bölüm yalnız sonuçları ve mimariye etkisini yazar. "Doğrulanamadı" yazan her madde ilk saatte gerçek makinede ya da dosyada denenir; sonuç `docs/progress/` notuna yazılır.
+
+### 18.1 FLAME 2023 Open ve GP burun önseli
+| Konu | Bulgu | Durum | Mimariye etkisi |
+|---|---|---|---|
+| Lisans | [Open Model License](https://flame.is.tue.mpg.de/modellicense.html): yalnız FLAME 2023 Open için CC-BY-4.0, ticari dahil. Atıf + lisans linki + değişiklik notu gerekir. | Doğrulandı | Değişmez. README'ye atıf metni eklenir (Üye4). |
+| Köşe/bileşen sayısı | 5023 köşe, 9976 yüz, 300 şekil, 100 ifade (bilgi birikiminden) | Doğrulanamadı | K0'da `generic_model.pkl` içindeki `shapedirs.shape` ile kontrol edilir. |
+| UV ve doku | Doku modeli ayrı paket ve [ayrı lisans](https://flame.is.tue.mpg.de/texturelicense.html) | Doğrulanamadı | §9 #4 B planı (xatlas) geçerli. |
+| `FLAME_masks.pkl`, landmark embedding | FLAME 2020 sayfasında var. 2023 Open paketinde olup olmadıkları ve lisansları belirsiz. Hugging Face yansılarının lisansı belirsiz. | Doğrulanamadı | **Değişti:** burun maskesine güvenilmez. Burun köşeleri şablonda pronasale'den jeodezik yarıçapla seçilir (~10 dk, Efsun). MediaPipe→FLAME eşlemesi §9 #5 B planındaki gibi elle yapılır; burun için ~10 nokta yeterli. Hazır embedding ancak lisansı açıkça CC-BY ise kullanılır. Yansılardan indirilmez. |
+| GP önseli fizibilitesi | Burun ~250-400 köşe; 3N ≈ 750-1200 boyutlu `eigh` 1 saniyenin altında. Hazır Python GPMM yok, Scalismo Scala. NumPy ile ~40 satır. Risk: çekirdek uzunluk ölçeği ve genliğin ayarı. | Tahmin | §17 #6 kararı değişmez: 2 saatlik zaman kutusu, bayrak arkasında. Sıra: PCA alt uzayı + jeodezik çekirdek, simetri en son. |
+| GP sonsal kovaryansı | Rasterleştirici yok, Jacobian'lar güvenilir değil, pratik değil | Değerlendirme | **Değişti:** §17 #7(b) kaldırıldı. Güven haritası yalnız kapsama tabanlı. |
+| Jeodezik mesafe | `potpourri3d` MIT, ama 1.4.0 için Windows wheel doğrulanamadı. `scipy.sparse.csgraph.dijkstra` ek bağımlılık istemez ve 5023 köşede anlık. | Kısmen | Değişmez. §7.1 zaten Dijkstra diyor. potpourri3d isteğe bağlı. |
+
+### 18.2 Çalışma ortamı: RTX 5060 (sm_120) + Windows
+| Bileşen | Bulgu | Durum | Karar / komut |
+|---|---|---|---|
+| Python | `backend/.venv` = 3.12.10. pillow-heif 3.11+ istiyor. | Doğrulandı (makinede) | 3.12 kalır. |
+| PyTorch | sm_120 için cu128 tekerleği gerekir (2.7.0'dan beri) | Kısmen | `pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128`, ardından `torch.cuda.get_arch_list()` içinde `sm_120` olmalı. Yoksa nightly cu128. |
+| onnxruntime-gpu | 1.21-1.26 CUDA 12.x + cuDNN 9. 1.27+ PyPI'da varsayılan CUDA 13. Stok tekerlekte sm_120 çekirdeği doğrulanamadı. | Kısmen | `onnxruntime-gpu==1.23.*` sabitlenir ve gerçek bir çıkarım denenir. "no kernel image" hatası verirse sırayla 1.27+ (CUDA 13), sonra `onnxruntime-directml`, sonra CPU. `onnxruntime` ve `onnxruntime-gpu` aynı venv'e **birlikte kurulmaz**. Sağlayıcı sırası: CUDA → DML → CPU. |
+| DAViD | [microsoft/DAViD](https://github.com/microsoft/DAViD), MIT. ONNX'ler: foreground, depth, normal (ViT-B ve ViT-L, `_384`) ve `multi-task-model-vitl16_384` | Doğrulandı (dosya adları) | Önce **ViT-B foreground + normal** (daha küçük, hızlı); bellek elverirse multi-task ViT-L. Girdi boyutu (dosya adında 384, kodda `roi_size=512`) ve normal ekseni/işareti **doğrulanmalı**: K0'da sentetik küre ya da yüz fotoğrafıyla işaret testi (Efsun). Modeller `backend/models/`'a indirilir; git dışı. |
+| MediaPipe | `mediapipe` 1.3.0 (3 Aralık 2026), Windows x64, Python 3.9-3.14 | Doğrulandı (PyPI) | İris noktaları 468-477; ±90°'de tespit düşer. Bu §5.3 aşama 1 varsayımıyla uyumlu (profil adayı yaw takibinden). Tasks API davranışı K0'da denenir. |
+| pillow-heif | 1.9.0. Derinlik `im.info["depth_images"]`. Matte okuma "beta", doğrulanamadı. Eski libheif'te heap taşması açığı var. | Kısmen | `pillow-heif==1.9.*` sabitlenir. Matte'e güvenilmez; §17 #9 yalnız derinlik için, o da HEIC Portre varsa. |
+| Süre bütçesi (~18 sn GPU) | Benchmark bulunamadı. MediaPipe ve DAViD birkaç saniyeyi geçmez; bütçeyi fit belirler. | Doğrulanamadı | Her aşama `time.perf_counter()` ile ölçülür ve `timings`'e yazılır (zaten API'de var). |
+
+### 18.3 Klinik ve antropometrik sayılar
+Sunumda söylenecek sayılar bunlardır. "Doğrulanamadı" olanlar jüriye söylenmeden önce makaleden bir kez daha okunur (Üye4, sunum hazırlığında).
+
+| Ölçüm | Değer | n | Kaynak | Durum |
+|---|---|---|---|---|
+| Nasofrontal, genç Türk | K 133,16 ± 8,88°; E 123,85 ± 13,23° | 59 K / 56 E | [BJORL 2014](https://scielo.br/j/bjorl/a/mLHSJNXFW6KzdPT3SFhgScG/?lang=en) | Doğrulandı |
+| Nasolabial, genç Türk | K 98,91 ± 10,01°; E 97,91 ± 8,78° (cinsiyet farkı anlamsız) | aynı | aynı | Doğrulandı |
+| Burun ucu / alar eğim | K 77,91 / 80,89°; E 82,16 / 85,98° | aynı | aynı | Doğrulandı |
+| Türk erkek, ayrı çalışma | Nasofrontal 134,96°, nasolabial 90,32°, burun uzunluğu 56,92 mm, alar genişlik 23,14 mm | 108 E | [Uzun 2006](https://avesis.omu.edu.tr/yayin/13b01360-a59b-4404-8f17-1c254778588b/the-average-values-of-the-nasal-anthropometric-measurements-in-108-young-turkish-males) | Doğrulandı. BJORL 2014 ile çelişir; bant olarak BJORL 2014 kullanılır (iki cinsiyet + SS var). |
+| Estetik ideal, nasolabial | E 90-95°, **K 100-105°** | – | [Zojaji 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6505355) | **Düzeltildi** (eski metin "K 95-110°" diyordu; §8.7 güncellendi) |
+| Estetik ideal, nasofrontal | E 120-130°, K 115-125° | – | aynı | Doğrulandı; §8.7'ye eklendi |
+| Goode oranı | 0,55-0,60 | – | Birincil kaynak bulunamadı | Doğrulanamadı; "literatürde yaygın referans" etiketiyle |
+| Deri kalınlığı (BT) | sellion 6,7 ± 1,7; rhinion 2,1 ± 0,7; supratip 4,8 ± 1,0; uç 3,1 ± 0,6; kolumella 2,6 ± 0,4 mm | 190 | [JAMA FPS 2019](https://iro.uiowa.edu/esploro/outputs/journalArticle/Assessing-Nasal-Soft-Tissue-Envelope-Thickness-for/9984697725102771) | Doğrulandı (özet) |
+| İris çapı (HVID) | 11,64 ± 0,49 mm; etnik fark ~0,26 mm | 50 göz | [Martin & Holden 1982 (tez içinde)](https://wiredspace.wits.ac.za/bitstreams/5d7bc863-8a82-4553-8651-abcf250ccff3/download) | **Düzeltildi:** ölçek belirsizliği ±%4 → **±%5-6** (§8.2 ve JSON örnekleri güncellendi). Türk verisi yok. |
+| Kemer azaltma | 4,4 ± 1,4 mm | 113 | [PMC10521777](https://pmc.ncbi.nlm.nih.gov/articles/PMC10521777) | Doğrulandı. Koruyucu teknik (subdorsal şerit); sunumda belirtilir. |
+| Türk erkek rinoplastisi | Nasolabial 87,6 ± 14,0° → 98,5 ± 9,7°; Goode 0,56 → 0,60 | 28 E | [Braz J ORL 2018](https://www.redalyc.org/journal/3924/392456394005/html) | Doğrulandı. Hazır ayar (+10° uç kalkıklığı) buna dayanır; sunumda "n = 28, geniş yayılım" denir. |
+| VECTRA simülasyonu ve gerçek | Gerçekte uç daha çıkık; rotasyon farkı anlamsız | 40 | [Persing 2018](https://www.springermedizin.de/three-dimensional-imaging-in-rhinoplasty-a-comparison-of-the-sim/15781524) | Yön doğrulandı, mm farkı doğrulanamadı |
+| Burun uzunluğu tanımı | n-sn (ölçüm çizgisi) ve n-prn (Goode paydası ve #8 aracı) ayrı | – | Farkas birincil tanımı açılamadı | §8.7'de ayrıldı |
+
+Deri kalınlığı önseli (§17 #8) bu sayılarla uyumlu: sellion en kalın, rhinion en ince. Çarpanlar (×1,3 / ×1,1 / ×0,8) sezgisel; ölçülmüş bir ilişki değildir, sunumda öyle söylenmez.
+
+### 18.4 GLB, three.js ve dışa aktarma
+| Konu | Bulgu | Karar |
+|---|---|---|
+| GLB yazımı | trimesh `process=False` köşeleri olduğu gibi yazar; dikişte kendisi bölmez | Hazırlıkta her yüz köşesi için `(topo_v, uv_idx)` çiftleri `np.unique` ile tekilleştirilir → GLB köşe sırası; `glb_to_topo = topo_v[unique]`. xatlas kullanılırsa `vmapping` doğrudan `glb_to_topo` olur. **Birim testi (Üye2):** GLB geri okunur, `np.allclose(glb.vertices, topo.vertices[glb_to_topo])`. |
+| Unlit malzeme | trimesh `KHR_materials_unlit` yazmaz | Frontend'de `MeshBasicMaterial` (zaten §8.9). GLB'ye eklenti yalnız gerekirse pygltflib ile yamanır. |
+| OBJ + MTL + doku | trimesh `TextureVisuals` ile yanına `.mtl` ve PNG yazar; OBJ'de `vt` ayrı olduğu için dikiş sorunu yok | `/model_obj.zip` için yeterli; çıktı K2'de bir kez elle açılıp kontrol edilir. |
+| GLTFLoader | Accessor sırasını korur. Draco/meshopt sırayı değiştirebilir. | **Draco ve meshopt kullanılmaz.** Interleaved gelirse `attr.data.needsUpdate`. |
+| Anlık deformasyon | 5-10k köşe 60 fps'te sorun değil | Yalnız etkilenen köşeler döngüye alınır (seyrek ağırlık); karede tek `needsUpdate`; baz konumlar `Float32Array`'de önbellekte; `computeBoundingSphere` sürükleme bitince. |
+| Normaller | `computeVertexNormals` dikişte kırık üretir | §7.1 güncellendi: topo üzerinden hesapla, `glb_to_topo` ile dağıt. Oran tabanlı gölgeleme (§8.9) `n_eski`/`n_yeni`'yi böyle alır. |
+| Dışa aktarma | Düzenlenmemiş GLB backend'deki dosyanın aynısıdır. Düzenlenmiş GLB `GLTFExporter().parseAsync(mesh, {binary: true})` ile alınır. | Brief'in istediği "düzenlenmemiş model" yeniden dışa aktarılmaz; sha256 `changes.json`'daki ile aynı kalır. |
+| Perde | Tek renderer, iki mesh (layers 1/2), `setScissorTest` + `setScissor` | Üye3 bu deseni kullanır. |
+| Ağırlık boyutu | 12 araç × 5023 × float32 ≈ 240 KB yoğun; seyrek (indeks + float16) ~30-60 KB | `meta.json` içinde seyrek; sorun değil. |
+| Pafta | Ayrı ekran dışı renderer (800×800, `setPixelRatio(1)`), her görünümde `render` → hemen `toDataURL`. Tuzaklar: JPEG'de şeffaf arka plan siyah çıkar (`scene.background` ver); bitince `dispose()` + `forceContextLoss()`. | jsPDF A4 yatay, 6 sütun × 2 satır. |
+
+### 18.5 İlk saatte denenecekler (K0'a eklenir, sonuçlar `docs/progress/`'e)
+1. `torch.cuda.get_arch_list()` içinde `sm_120` var mı? Basit bir matmul GPU'da çalışıyor mu? (Üye2)
+2. `onnxruntime-gpu==1.23.*` ile DAViD ViT-B normal modelinde gerçek çıkarım. Hangi sağlayıcı çalıştı? (Üye2)
+3. DAViD girdi boyutu ve normal ekseni/işareti (sentetik küre testi). (Efsun)
+4. FLAME 2023 Open paketinin içeriği: `shapedirs.shape`, UV var mı, maske ve embedding var mı, lisans metinleri. (Efsun)
+5. MediaPipe 1.3.0 Tasks API: ±45° ve ±90°'de tespit oranı (geliştirme setinde). (Efsun)
+6. `potpourri3d` Windows wheel'i var mı? Yoksa Dijkstra'da kalınır, kimse beklemez. (Efsun, 2 dk)
