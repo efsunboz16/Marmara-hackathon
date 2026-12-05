@@ -6,6 +6,8 @@
 
 const VIEW = { front: 'ön', right45: 'sağ 45°', left45: 'sol 45°', right90: 'sağ', left90: 'sol' }
 const n1 = (v) => v.toFixed(1).replace('.', ',')
+// 1 mm altındaki hatalar iki ondalıkla: 0,34 → 0,25 tek ondalıkta "0,3 → 0,3" görünür, iyileşme kaybolur.
+const mm = (v) => v.toFixed(Math.abs(v) < 1 ? 2 : 1).replace('.', ',')
 
 export const THRESHOLDS = {
   landmark_px: { good: 3, ok: 6 }, // küçük daha iyi
@@ -65,7 +67,7 @@ export function scorecardRows(report) {
   if (prof.length) {
     const rejected = report.profile_accepted === false
     rows.push({ id: 'profile', label: 'Profil çizgisi hatası',
-      value: `${prof.map(([, x]) => n1(x)).join(' · ')} mm (${prof.map(([k]) => VIEW[k]).join(' · ')})${rejected ? ' — kabul edilmedi' : ''}`,
+      value: `${prof.map(([, x]) => mm(x)).join(' · ')} mm (${prof.map(([k]) => VIEW[k]).join(' · ')})${rejected ? ' — kabul edilmedi' : ''}`,
       status: rejected ? 'weak' : lowerBetter(Math.max(...prof.map(([, x]) => x)), THRESHOLDS.profile_mm),
       help: rejected
         ? 'Profil hizalaması kabul testini geçemedi; model profilsiz fit ile üretildi.'
@@ -76,7 +78,7 @@ export function scorecardRows(report) {
   if (nose && Number.isFinite(nose.flame_only) && Number.isFinite(nose.refined)) {
     const gain = nose.flame_only > 0 ? Math.round((1 - nose.refined / nose.flame_only) * 100) : 0
     rows.push({ id: 'nose', label: 'Burun profili hatası',
-      value: `yalnız FLAME ${n1(nose.flame_only)} → bizim ${n1(nose.refined)} mm${gain > 0 ? ` (−%${gain})` : ''}`,
+      value: `yalnız FLAME ${mm(nose.flame_only)} → bizim ${mm(nose.refined)} mm${gain > 0 ? ` (−%${gain})` : ''}`,
       status: nose.refined < nose.flame_only ? 'good' : 'ok',
       help: `Burun penceresinde (kök → burun altı) siluet hatası; hazır yüz şablonuna göre iyileşme. ${nose.held_out ? 'Fit\'e girmeyen (saklı) profilde ölçüldü.' : 'Fit\'e giren profilde ölçüldü.'}` })
   }

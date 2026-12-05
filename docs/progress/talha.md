@@ -1,7 +1,7 @@
 # Talha ilerleme notu
 
 ## Son güncelleme
-2026-12-05 22:40
+2026-12-05 23:00
 
 ## Biten işler
 - K0: Geliştirme seti fotoğrafları çekildi (repo dışı), Efsun'da.
@@ -65,6 +65,13 @@
   - Testler: patlama koruması (hiçbir araç > 65°), eğrilik düzeltme pürüzsüz, asimetri ölçümü ağırlıklı.
   - `measureProbe('asymmetry')` ağırlıklı ortalama Σw·a/Σw (Efsun'un önerisi). Python'da karşılığı yok, değişiklik yalnız JS. Talha fit'inde %100 eğrilik düzeltme: −%19 → −%49 (eski ağırlıklarla).
   - Teslim zip'i doğrudan iniyor (Muharrem'in notu); zip adresi artık backend'e çözülüyor (önce geliştirme modunda yanlış sunucuya gidiyordu). Gerçek backend'le tarayıcıda denenmedi; demo makinesinde bir kez denenmeli.
+
+- **Yeni teslim kafa (Talha, dokulu + inceltmeli) doğrulandı** (21:15). Dosyalar `C:/pro-sicht-dev/fits/talha/` klasöründe; eskisi `C:/pro-sicht-dev/arsiv/talha_eski/` klasöründe. OneDrive masaüstünden taşındı, bulutta kopya yok.
+  - GLB 6195 köşe = `glb_to_topo` (doku dikişleri). JPEG doku var. `level: refined`, inceltme kabul. Süre 43,5 sn (hız bonusu sınırı 60 sn).
+  - Ölçümler: alın-burun 145,3° ve burun-dudak 118,6° (ikisi de tipik aralıkta), Goode 0,615.
+  - `TEST_FITS_DIR` ile 422 test geçti. Keskinlik bu kafada 17/24 hedefte. Kalan sertler: tip_projection ±4 (17-18°), radix +3 (19,6°), supratip_break +2 (18,7°), nasal_length (12-16°), dorsal_hump −4 (14,2°).
+  - Editor (12 araç min/max, ölçümler), karne ve pafta bu kafayla hatasız; görüntü alınmadı, görsel kontrol Talha'da.
+  - Karnede düzeltme: 1 mm altındaki değerler iki ondalıkla ("0,3 → 0,3" yerine "0,34 → 0,25 mm").
 
 ## Yarım kalan iş
 - Yok.
