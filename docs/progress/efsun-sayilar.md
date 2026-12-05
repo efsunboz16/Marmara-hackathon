@@ -21,6 +21,17 @@ Modeli bir profille kur, **öteki profil fotoğrafında** (fit'e hiç girmedi) s
 - Önceki ayar (100 şekil bileşeni) 0,93 / 0,53 mm idi; 300 bileşen bu akşam devreye girdi.
 - Dürüst not: tek kişiden 2 yön, 4 kişi; küçük set. "Klinik doğruluk" değil, "fotoğrafa uyum".
 
+## 1b. Çok açılı veri (jüri güncellemesi, 6 Aralık 01:00)
+Talha, 10 açı (ön, sağ 20/45/90, sol 15/30/90, arka, üst, alt), etiketsiz verildi.
+- Hat 10 fotoğrafın 10'unu doğru sınıflıyor: 7 yüz, 2 profil, 1 arka (siluet + WHENet); üst/alt yüz noktası var ama
+  şekle girmiyor (PnP kamera).
+- Saklı görünüm testi (`python -m pipeline.heldout_views`): her fotoğraf saklanıp kafa onsuz kuruldu. 9 fotoğraflı
+  kafa ile klasik 5 fotoğraflı kafa saklı fotoğraflarda eşit: nokta 2,7-7,5 px, siluet IoU 0,90-0,95. Fotoğraf eklemek
+  zarar vermiyor; şekilde ölçülebilir kazanç da yok (tek kişi). Kazanç: doku kapsaması (arka/üst) ve eksik/rastgele
+  açıya dayanıklılık.
+- Siluet fit'i (görev 4), 4 kişi saklı profil: tüm profil 0,88 → 0,83 mm, burun penceresi 0,49 → 0,50 mm (eşit).
+  Saklı arka görünüm IoU'su 0,945 → 0,955.
+
 ## 2. Hız (CPU, ısınmış sunucu, API üzerinden 5 fotoğraf)
 | Aşama | Demo makinesi (Muharrem, Ryzen 9 8940HX) | Geliştirme dizüstü (Efsun) |
 |---|---|---|
