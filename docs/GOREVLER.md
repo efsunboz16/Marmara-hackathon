@@ -36,6 +36,17 @@ npm run dev                              # http://localhost:5173
 backend\.venv\Scripts\python.exe shared\mock\make_mock.py
 ```
 
+## 1.1 Nereden başlanır (kişi başına okunacak ve yazılacak dosyalar)
+
+Herkes önce: bu belgede kendi bölümü + §0 tablosu, `AGENTS.md`, `ARCHITECTURE.md` §12-13. Sonra `git pull` ve `git switch -c feat/<alan>-<iş>`.
+
+| Kişi | Önce oku | Yaz | Bağımsız deneme |
+|---|---|---|---|
+| **Efsun** | `backend/pipeline/run.py` (sözleşme; gerçek hat `NotImplementedError` satırına), `shared/mock/make_mock.py` (`make_tools` = araç bölgesi üreticisinin taslağı), `shared/mock/mock_meta.json` (hedef çıktı), ARCH §5.3, §8.11, §12.5, §12.8 | `backend/pipeline/` altında `flame.py`, `landmarks.py`, `fit.py`, `tools.py`, `profile.py`, `nose_refine.py`, `scale.py`, `report.py` | `python -m pipeline.run --front a.jpg --right45 b.jpg --left45 c.jpg --out out/ --mode real`; çıkan `meta.json` ile Talha'nın Vitest testleri de geçmeli |
+| **Muharrem** | `backend/main.py`, `backend/jobs.py` (iki `TODO(Üye2)`: level 0 düşüşü, GLB geri okuma), `backend/quality.py`, `backend/errors.py`, `backend/tests/test_api.py`, ARCH §8.4, §12, §13.3 | `backend/fallback.py` (level 0), `video.py`, `david.py`, `texture/`, `export/`, `scripts/`, `tests/` | `uvicorn main:app --reload --host 127.0.0.1` → `http://127.0.0.1:8000/docs`; `PIPELINE_MODE=real` şu an hata verdiği için level 0 düşüşü hemen denenebilir |
+| **Ramazan** | `frontend/src/api.js` (tek `fetch` noktası + mock), `pages/Upload.jsx`, `pages/Editor.jsx`, `viewer/Viewer.js`, `viewer/cameras.js`, `App.jsx`, `App.css` | `pages/`, `viewer/`, `api.js`, stiller | `frontend/.env` içine `VITE_USE_MOCK=1`, sonra `npm run dev`. İlk iş: tarayıcıda görsel kontrol (henüz yapılmadı) |
+| **Talha** | `frontend/src/tools/noseTools.js`, `tools/noseTools.test.js`, `tools/measure.js`, `tools/history.js`, `features/exportPackage.js`, ARCH §6, §12.7, §12.9 | `features/diffmap.js`, `features/pafta.js`, ölçüm çizgileri, `README.md`, sunum | `npm test` (saf fonksiyonlar); görmek için `VITE_USE_MOCK=1 npm run dev` |
+
 ## 2. Dal ve birleştirme düzeni
 
 - Her kişi kendi dalında çalışır: `feat/ai-*` (Efsun), `feat/backend-*` (Muharrem), `feat/frontend-*` (Ramazan), `feat/tools-*` (Talha).
