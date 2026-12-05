@@ -43,23 +43,29 @@ export async function getHealth() {
   return (await request('/health')).json()
 }
 
-/** §12.2 — tek fotoğraf ön kontrolü. */
-export async function checkPhoto(file, slot) {
+/** §12.2 — tek fotoğraf ön kontrolü. slot verilmezse (§9.1 açısız yükleme) açıyı sunucu bulur:
+ *  detected_slot front|right45|left45|right90|left90|top|bottom|back|null, face_found, kind face|silhouette. */
+export async function checkPhoto(file, slot = null) {
   if (USE_MOCK) {
-    return { slot, ok: true, detected_slot: slot, yaw_deg: null, pitch_deg: null, roll_deg: null,
-      blur: null, brightness: null, face_ratio: null, neutral: true, warnings: [] }
+    return { slot, ok: true, face_found: true, kind: 'face', detected_slot: slot ?? 'front', yaw_deg: null,
+      pitch_deg: null, roll_deg: null, blur: null, brightness: null, face_ratio: null, neutral: true, warnings: [] }
   }
   const fd = new FormData()
   fd.append('file', file)
-  fd.append('slot', slot)
+  if (slot) fd.append('slot', slot)
   return (await request('/api/check-photo', { method: 'POST', body: fd })).json()
 }
 
-/** §12.3 — files: {front, right45, left45, right90?, left90?, video?}; options: {known_ipd_mm?, subject_label?} */
+/** §12.3 + §9.1 — files: {photos?: File[] (açısız, 1-24; açıyı sunucu bulur), front?, right45?, left45?,
+ *  right90?, left90?, video?}. photos yoksa front/right45/left45 zorunlu. options: {known_ipd_mm?, subject_label?}
+ *  İş durumunda views_used: [{name, file, kind, yaw_deg, pitch_deg, side, slot, used, reason}]. */
 export async function createJob(files, options = {}) {
   if (USE_MOCK) return mockCreate()
   const fd = new FormData()
-  for (const [k, v] of Object.entries(files)) if (v) fd.append(k, v)
+  for (const [k, v] of Object.entries(files)) {
+    if (Array.isArray(v)) for (const f of v) { if (f) fd.append(k, f) }
+    else if (v) fd.append(k, v)
+  }
   for (const [k, v] of Object.entries(options)) if (v != null && v !== '') fd.append(k, String(v))
   return (await request('/api/jobs', { method: 'POST', body: fd })).json()
 }

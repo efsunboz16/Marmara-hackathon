@@ -58,3 +58,96 @@ def test_exif_and_resolution_warnings():
     assert "NO_EXIF" in codes(q.check_photo(jpg(), "left45")["warnings"])
     assert "NO_EXIF" not in codes(q.check_photo(jpg(exif_f35=26), "left45")["warnings"])
     assert "LOW_RES" in codes(q.check_photo(jpg((480, 640), 26), "left45")["warnings"])
+
+
+# ---------------------------------------------------------------- §9.1: yuvasız (açısız) check-photo
+import views  # noqa: E402
+
+
+@pytest.mark.parametrize("m,want", [
+    ({"kind": "face", "yaw_deg": 2, "pitch_deg": -3}, "front"),
+    ({"kind": "face", "yaw_deg": 44, "pitch_deg": 0}, "right45"),
+    ({"kind": "face", "yaw_deg": -30, "pitch_deg": 5}, "left45"),
+    ({"kind": "face", "yaw_deg": 61, "pitch_deg": 0}, "right90"),       # gerçek 90° MediaPipe'ta ~61°
+    ({"kind": "face", "yaw_deg": 0, "pitch_deg": 41}, "top"),           # + pitch: üstten
+    ({"kind": "face", "yaw_deg": 0, "pitch_deg": -49}, "bottom"),       # − pitch: çene altı
+    ({"kind": "silhouette", "side": "left", "skin_frac": 0.6}, "left90"),
+    ({"kind": "silhouette", "side": None, "skin_frac": 0.1}, "back"),
+    ({"kind": "silhouette", "side": None, "skin_frac": 0.6}, None),     # ten çok ama yön yok: belirsiz
+    ({"kind": "silhouette", "side": None, "skin_frac": None}, None),    # kişi yok
+])
+def test_label(m, want):
+    assert views.label(m, right_sign=1.0) == want
+
+
+def test_label_matches_assign_slots():
+    """Yükleme ekranındaki etiket, işin seçeceği yuvayla aynı olmalı."""
+    for yaw in range(-89, 90, 3):
+        v = {"name": "a", "kind": "face", "yaw_deg": float(yaw), "pitch_deg": 0.0, "side": None}
+        got = views.assign_slots([v], set(), right_sign=1.0)
+        assert got.get(views.label(v, right_sign=1.0)) == "a", yaw
+
+
+class FakeDet:
+    def __init__(self, yaw, pitch=0.0, roll=0.0):
+        self.yaw_deg, self.pitch_deg, self.roll_deg = yaw, pitch, roll
+
+
+class FakeLmk:
+    def __init__(self, det):
+        self.det = det
+
+    def detect(self, rgb):
+        return self.det
+
+
+MEASURE = {"blur": 150.0, "brightness": 128.0, "overexposed": 0.0, "face_ratio": 0.5, "cheeks": (120.0, 125.0),
+           "dist_cm": 120.0, "smile": 0.0, "blink": 0.0, "jaw": 0.0}
+
+
+@pytest.fixture
+def fake_face(monkeypatch):
+    monkeypatch.setattr("pipeline.real.RIGHT_YAW_SIGN", 1.0)
+    monkeypatch.setattr(q, "_measure", lambda rgb, det, f35: MEASURE)
+
+    def use(det):
+        monkeypatch.setattr(q, "_landmarker", lambda: FakeLmk(det))
+    return use
+
+
+def test_no_slot_face(fake_face):
+    fake_face(FakeDet(44.0))
+    r = q.check_photo(jpg(exif_f35=26))
+    assert r["slot"] is None and r["face_found"] is True and r["kind"] == "face"
+    assert r["detected_slot"] == "right45" and r["ok"] is True and r["warnings"] == []
+
+
+def test_no_slot_top_photo_is_not_tilt(fake_face):
+    fake_face(FakeDet(0.0, pitch=41.0))
+    r = q.check_photo(jpg(exif_f35=26))
+    assert r["detected_slot"] == "top" and "TILT" not in codes(r["warnings"])
+    assert "TILT" in codes(q.check_photo(jpg(exif_f35=26), "front")["warnings"])   # ön yuvasında hâlâ uyarır
+
+
+def test_slot_mode_keeps_angle_rules(fake_face):
+    fake_face(FakeDet(-44.0))
+    r = q.check_photo(jpg(exif_f35=26), "right45")
+    assert codes(r["warnings"]) == ["SWAPPED"] and r["detected_slot"] == "left45"
+
+
+@pytest.mark.parametrize("sil,det,sev", [(("right", 0.8, 0.6), "right90", "info"), ((None, 0.5, 0.1), "back", "info"),
+                                         ((None, 0.5, 0.7), None, "warn"), ((None, 0.5, None), None, "warn")])
+def test_no_slot_no_face_is_silhouette_not_block(monkeypatch, sil, det, sev):
+    monkeypatch.setattr(q, "_landmarker", lambda: FakeLmk(None))
+    monkeypatch.setattr(views, "silhouette_side", lambda rgb: sil)
+    r = q.check_photo(jpg(exif_f35=26))
+    assert r["ok"] is True and r["face_found"] is False and r["kind"] == "silhouette"
+    assert r["detected_slot"] == det and r["warnings"][-1]["code"] == "NO_FACE"
+    assert r["warnings"][-1]["severity"] == sev
+
+
+def test_front_slot_back_photo_still_blocks(monkeypatch):
+    monkeypatch.setattr(q, "_landmarker", lambda: FakeLmk(None))
+    monkeypatch.setattr(views, "silhouette_side", lambda rgb: (None, 0.5, 0.1))
+    r = q.check_photo(jpg(exif_f35=26), "front")
+    assert r["ok"] is False and r["warnings"][-1]["severity"] == "block" and r["detected_slot"] == "back"
