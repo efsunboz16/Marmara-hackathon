@@ -55,6 +55,9 @@ def main() -> None:
               f"{e['front']:4.1f}/{e['right45']:4.1f}/{e['left45']:4.1f}     "
               f"{en['front']:4.1f}/{en['right45']:4.1f}/{en['left45']:4.1f}  ×{sc['factor']:.3f}  "
               f"NF {m['nasofrontal_deg']:.0f}° NL {m['nasolabial_deg']:.0f}° uzunluk {m['nasal_length_mm']:.0f}mm  {w}")
+        if rep.get("profile_err_mm"):
+            print(f"{'':10s} profil {tm.get('profile_s', 0):4.1f}s  hata mm {rep['profile_err_mm']}  IoU {rep['silhouette_iou']}"
+                  f"  kabul {rep['profile_accepted']}")
 
 
 if __name__ == "__main__":
