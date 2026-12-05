@@ -5,7 +5,7 @@ PIPELINE_MODE=mock (varsayılan) iken shared/mock dosyalarını aşama aşama "�
 böylece backend ve frontend gerçek model hazır olmadan uçtan uca çalışır.
 
 CLI (API'siz deneme):
-    python -m pipeline.run --front a.jpg --right45 b.jpg --left45 c.jpg --out out/
+    python -m pipeline.run --front a.jpg --right90 b.jpg --left90 c.jpg --out out/
 """
 
 from __future__ import annotations
@@ -78,9 +78,9 @@ def _cli() -> None:
 
     sys.stdout.reconfigure(encoding="utf-8")  # Windows konsolu (cp1252) Türkçe karakterde düşmesin
     ap = argparse.ArgumentParser(description="run_pipeline'ı API'siz çalıştırır.")
-    for s in ("front", "right45", "left45"):
+    for s in ("front", "right90", "left90"):
         ap.add_argument(f"--{s}", required=True, type=Path)
-    for s in ("right90", "left90", "video"):
+    for s in ("right45", "left45", "video"):
         ap.add_argument(f"--{s}", type=Path)
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--mode", default=None, help="mock | real")

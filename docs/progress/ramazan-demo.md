@@ -7,7 +7,7 @@ Bu doküman, 3 dakikalık mock demo akışını, sunum iskeletini ve jüri soru-
 | Süre | Ekran / işlem | Konuşma |
 |---|---|---|
 | 0:00–0:20 | Yeni karşılama ekranı; `Örnek önizleme` durumunu göster | “Pro Sicht, çok açılı fotoğraflardan burun simülasyonunu keşfetmek için geliştirdiğimiz prototip. Bu tarayıcı turunda arayüz ve düzenleyiciyi mock veriyle gösteriyoruz.” |
-| 0:20–0:35 | CTA ile fotoğraf alanına git; zorunlu/isteğe bağlı yuvaları ve çekim ipuçlarını göster | “Ön ve iki 45° açı zorunlu; iki profil ve kısa video isteğe bağlı. Seçilen dosyalar, gerçek modda kalite kontrolünden geçer.” |
+| 0:20–0:35 | CTA ile fotoğraf alanına git; zorunlu/isteğe bağlı yuvaları ve çekim ipuçlarını göster | “Ön, sağ profil ve sol profil zorunlu; sağ/sol 45° ve kısa video isteğe bağlı. Seçilen dosyalar, gerçek modda kalite kontrolünden geçer.” |
 | 0:35–0:50 | Mock modda `3B önizlememi oluştur` | “Bu tur örnek model kullanıyor; ekrandaki süre gerçek üretim performansı değil.” İlerleme aşamalarını göster. |
 | 0:50–1:20 | 3B görünümde Ön, Sağ 45°, Sağ profil, Sol 45°, Sol profil ve Alttan düğmelerini göster | Kamerayı birkaç açıya geçir; örnek mesh’in kaba olduğunu açıkça söyle. |
 | 1:20–1:45 | `Yan yana`, sonra `Perde`; perde tutamacını iki konuma al | “Düzenleme öncesi/sonrası karşılaştırması için iki görünüm sağlıyoruz.” |
@@ -18,7 +18,7 @@ Bu doküman, 3 dakikalık mock demo akışını, sunum iskeletini ve jüri soru-
 ## Slayt iskeleti
 
 1. **Problem ve ürün:** Çok açılı fotoğraflardan kişiye özel 3B burun simülasyonunu kontrollü biçimde keşfetme.
-2. **Kullanıcı akışı:** Karşılama → fotoğraf yönergeleri → kalite kontrolü → model üretimi → editör → teslim. Bu sunumdaki yerel tarayıcı turunun mock olduğunu açıkça göster.
+2. **Kullanıcı akışı:** Karşılama → ön + sağ/sol profil fotoğrafları → isteğe bağlı 45° görünümler → kalite kontrolü → model üretimi → editör → teslim. Bu sunumdaki yerel tarayıcı turunun mock olduğunu açıkça göster.
 3. **Mimari ve modlar:** React/Three.js istemcisi, FastAPI işleri, mock akış ve MediaPipe + FLAME gerçek hattı. Beş ön fotoğrafta bu klonda Level 0 fallback doğrulandı; FLAME testi Efsun'un ayrı takım ortamında yapıldı.
 4. **Düzenleme:** Altı görünüm, tek/yan yana/perde, 12 araç, undo/redo, ölçüm overlay'i.
 5. **Takım test kanıtı:** Efsun'un 4 kişilik geliştirme setinde 8/8 profil kabulü, 4/4 burun inceltme kabulü ve gizli profilde 0,83 mm tüm profil / 0,47 mm burun penceresi sonucu. Kendi tarayıcı turumuzdaki mock süreyi gerçek pipeline süresiyle karıştırma.

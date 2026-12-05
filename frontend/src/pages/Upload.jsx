@@ -5,11 +5,35 @@ import { checkPhoto, createJob, pollJob, STAGES, USE_MOCK } from '../api'
 
 const SLOTS = [
   { id: 'front', label: 'Ön görünüm', caption: 'Kameraya doğrudan bakın', number: '01', required: true },
-  { id: 'right45', label: 'Sağ 45°', caption: 'Sağ yanağınız görünsün', number: '02', required: true },
-  { id: 'left45', label: 'Sol 45°', caption: 'Sol yanağınız görünsün', number: '03', required: true },
-  { id: 'right90', label: 'Sağ profil', caption: 'Yandan görünüm', number: '04', required: false },
-  { id: 'left90', label: 'Sol profil', caption: 'Yandan görünüm', number: '05', required: false },
+  { id: 'right90', label: 'Sağ profil', caption: 'Yüzünüzün sağ tarafı görünsün', number: '02', required: true },
+  { id: 'left90', label: 'Sol profil', caption: 'Yüzünüzün sol tarafı görünsün', number: '03', required: true },
+  { id: 'right45', label: 'Sağ 45°', caption: 'Sağ yanağınız görünsün', number: '04', required: false },
+  { id: 'left45', label: 'Sol 45°', caption: 'Sol yanağınız görünsün', number: '05', required: false },
 ]
+
+const PROFILE_PATH = `
+  M 310 52
+  C 238 50 182 100 161 164
+  C 154 184 152 198 157 211
+  C 159 218 168 222 171 226
+  C 171 230 163 232 154 237
+  C 151 239 152 243 160 245
+  C 169 247 174 248 175 251
+  C 174 255 166 257 162 261
+  C 161 264 168 268 178 270
+  C 181 271 183 276 181 281
+  C 177 291 177 300 180 309
+  C 184 320 194 325 205 330
+  C 212 333 215 340 216 350
+  C 217 374 230 392 253 403
+  C 272 412 284 419 283 436
+  C 282 465 263 491 245 518
+  L 442 518
+  C 421 483 405 451 405 423
+  C 405 395 415 357 418 311
+  C 425 218 418 135 385 87
+  C 368 63 340 52 310 52 Z
+`
 
 const STAGE_LABELS = {
   quality: 'Fotoğraflar kontrol ediliyor',
@@ -82,22 +106,22 @@ export default function Upload({ onDone }) {
     <main className="landing-page">
       <section className="welcome-hero" id="welcome">
         <div className="hero-copy">
-          <p className="eyebrow"><span /> KİŞİYE ÖZEL 3B SİMÜLASYON</p>
+          <p className="eyebrow"><span /> TIBBİ ESTETİK · 3B ÖNİZLEME</p>
           <h1>
             Hoş geldiniz.
             <span>Yeni bir açıdan</span>
             kendinizi keşfedin.
           </h1>
           <p className="hero-description">
-            Fotoğraflarınızdan bir 3B önizleme oluşturun; farklı burun düzenleme seçeneklerinin
-            yüzünüzde nasıl görünebileceğini güvenle keşfedin.
+            Fotoğraflarınızla kişiye özel bir 3B önizleme oluşturun; farklı burun düzenleme
+            seçeneklerini klinik değerlendirme sürecini desteklemek için keşfedin.
           </p>
           <div className="hero-actions">
             <a className="hero-cta" href="#upload">
               Önizlemeni oluşturmaya başla
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
             </a>
-            <span className="hero-note">3 temel fotoğraf · Profil görünümleri isteğe bağlı</span>
+            <span className="hero-note">Ön görünüm + sağ/sol profil · 45° görünümler isteğe bağlı</span>
           </div>
           <div className="hero-facts" aria-label="Simülasyon özellikleri">
             <div><strong>6</strong><span>görünüm</span></div>
@@ -114,11 +138,11 @@ export default function Upload({ onDone }) {
           <div className="visual-glow" />
           <div className="portrait-card">
             <div className="portrait-topline">
-              <span><i /> SİMÜLASYON ALANI</span>
+              <span><i /> DİJİTAL YÜZ ÖNİZLEMESİ</span>
               <span>01 / 03</span>
             </div>
             <svg className="portrait-art" viewBox="0 0 520 520" role="img" aria-labelledby="portrait-title">
-              <title id="portrait-title">Yüz profilini gösteren soyut 3B illüstrasyon</title>
+              <title id="portrait-title">İnsan başının sağa bakan 3B profil silüeti</title>
               <defs>
                 <linearGradient id="portrait-fill" x1="0" x2="1" y1="0" y2="1">
                   <stop offset="0" stopColor="#f4e7d6" />
@@ -129,27 +153,28 @@ export default function Upload({ onDone }) {
                   <stop offset="1" stopColor="#263f39" />
                 </linearGradient>
                 <clipPath id="portrait-clip">
-                  <path d="M315 66c-85 0-151 58-163 143-7 47 7 76 27 96 10 10 10 17-3 27-11 8-11 14 2 21 12 7 15 13 6 22-8 9-4 16 11 19 11 2 15 9 14 20-2 23 14 40 39 45 14 3 19 13 17 29-3 21-14 40-30 61h172c-4-25-3-47 8-69 27-55 38-126 31-212C439 137 387 66 315 66Z" />
+                  <path d={PROFILE_PATH} />
                 </clipPath>
               </defs>
               <circle cx="286" cy="260" r="205" fill="#e9eee7" />
               <circle cx="286" cy="260" r="174" fill="none" stroke="#b7c8bb" strokeDasharray="2 8" />
-              <path className="portrait-shadow" d="M315 66c-85 0-151 58-163 143-7 47 7 76 27 96 10 10 10 17-3 27-11 8-11 14 2 21 12 7 15 13 6 22-8 9-4 16 11 19 11 2 15 9 14 20-2 23 14 40 39 45 14 3 19 13 17 29-3 21-14 40-30 61h172c-4-25-3-47 8-69 27-55 38-126 31-212C439 137 387 66 315 66Z" />
-              <path className="portrait-fill" d="M315 66c-85 0-151 58-163 143-7 47 7 76 27 96 10 10 10 17-3 27-11 8-11 14 2 21 12 7 15 13 6 22-8 9-4 16 11 19 11 2 15 9 14 20-2 23 14 40 39 45 14 3 19 13 17 29-3 21-14 40-30 61h172c-4-25-3-47 8-69 27-55 38-126 31-212C439 137 387 66 315 66Z" />
+              <path className="portrait-shadow" d={PROFILE_PATH} />
+              <path className="portrait-fill" d={PROFILE_PATH} />
               <g clipPath="url(#portrait-clip)" className="portrait-mesh">
-                <path d="M160 148c83 25 166 32 268 10M145 190c97 23 192 30 302 12M143 232c102 22 205 27 305 13M151 273c98 17 201 25 293 18M169 314c86 13 179 20 263 18M190 355c79 10 161 17 230 19M214 396c70 9 138 17 193 21" />
-                <path d="M190 72c-9 112 4 222 29 340M238 63c-3 124 8 247 26 371M286 61c4 130 14 257 24 390M334 70c12 123 20 250 20 383M382 96c20 111 27 226 18 347" />
+                <path d="M166 168c60-27 145-33 233-13M161 211c72 14 163 17 254 3M177 306c65 17 148 18 237 5M211 380c63 14 128 15 196 6" />
+                <path d="M235 78c-23 110-22 228 8 358M310 52c-4 126 7 258 26 380M372 78c28 101 37 210 29 327" />
               </g>
-              <path className="portrait-contour" d="M315 66c-85 0-151 58-163 143-7 47 7 76 27 96 10 10 10 17-3 27-11 8-11 14 2 21 12 7 15 13 6 22-8 9-4 16 11 19 11 2 15 9 14 20-2 23 14 40 39 45 14 3 19 13 17 29-3 21-14 40-30 61" />
-              <path className="portrait-detail" d="M232 256c13-8 26-9 40-3m-24 13c8 2 16 2 23 0m-20 65c10 6 21 6 31 1" />
-              <circle className="portrait-point" cx="230" cy="276" r="4" />
-              <circle className="portrait-point" cx="174" cy="306" r="4" />
-              <circle className="portrait-point" cx="212" cy="374" r="4" />
-              <path className="scan-line" d="M105 214h340" />
+              <path className="portrait-contour" d={PROFILE_PATH} />
+              <path className="portrait-ear" d="M242 225c-18-14-35-5-37 14-2 17 7 32 22 34 14 1 24-10 24-24 0-10-3-18-9-24Zm-15 4c-9 8-10 20-2 29m5-18c7 1 10 6 9 12" />
+              <path className="portrait-detail" d="M176 202c8-6 18-7 27-3m-20 7c5 3 10 3 15 1m-39 29c4-3 9-3 14-1m-14 13c6-2 12-1 17 2m-16 7c5 3 11 4 17 2m-8 19c4 2 8 3 12 2" />
+              <circle className="portrait-point" cx="179" cy="232" r="3.5" />
+              <circle className="portrait-point" cx="158" cy="239" r="3.5" />
+              <circle className="portrait-point" cx="184" cy="305" r="3.5" />
+              <path className="scan-line" d="M118 218h302" />
             </svg>
             <div className="portrait-caption">
               <span className="caption-orb">✳</span>
-              <span><strong>Yüzünüze özel</strong><small>3B simülasyon önizlemesi</small></span>
+              <span><strong>Klinik önizleme</strong><small>Kişiye özel 3B yüz profili</small></span>
             </div>
           </div>
           <div className="floating-badge badge-top"><span>✦</span> Kişiye özel</div>
@@ -165,7 +190,7 @@ export default function Upload({ onDone }) {
         <div className="journey-steps">
           <article className="journey-step">
             <span className="step-number">01</span>
-            <div><h3>Fotoğraflarını ekle</h3><p>Önden ve iki 45° açıdan çekilmiş fotoğrafları yükle.</p></div>
+            <div><h3>Fotoğraflarını ekle</h3><p>Ön görünümle birlikte sağ ve sol profil fotoğrafını yükle.</p></div>
           </article>
           <article className="journey-step">
             <span className="step-number">02</span>
@@ -185,10 +210,10 @@ export default function Upload({ onDone }) {
             <h2>Fotoğraflarınızı ekleyin</h2>
             <p className="upload-intro">
               En iyi sonuç için doğal ışıkta, göz hizasında ve nötr ifadeyle çekilmiş fotoğraflar kullanın.
-              Ön ve iki 45° görünüm gereklidir.
+              Ön görünüm, sağ profil ve sol profil gereklidir; 45° görünümler isteğe bağlıdır.
             </p>
           </div>
-          <span className="required-note"><i /> Zorunlu görünüm</span>
+          <span className="required-note"><i /> Gerekli çekim açıları</span>
         </div>
 
         {USE_MOCK && (

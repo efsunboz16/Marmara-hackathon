@@ -8,7 +8,7 @@ from main import app
 
 client = TestClient(app)
 JPG = b"\xff\xd8\xff\xe0" + b"\x00" * 64          # içerik imzası yeterli
-PHOTOS = {s: (f"{s}.jpg", JPG, "image/jpeg") for s in ("front", "right45", "left45")}
+PHOTOS = {s: (f"{s}.jpg", JPG, "image/jpeg") for s in ("front", "right90", "left90")}
 
 
 def wait_done(job_id, timeout=10):
@@ -47,10 +47,10 @@ def test_job_end_to_end():
 
 
 def test_missing_photo_is_422():
-    r = client.post("/api/jobs", files={k: v for k, v in PHOTOS.items() if k != "left45"})
+    r = client.post("/api/jobs", files={k: v for k, v in PHOTOS.items() if k != "left90"})
     assert r.status_code == 422
     assert r.json()["error"]["code"] == "MISSING_FILE"
-    assert r.json()["error"]["field"] == "left45"
+    assert r.json()["error"]["field"] == "left90"
 
 
 def test_bad_file_type_is_415():

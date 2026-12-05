@@ -110,17 +110,17 @@ async def api_check_photo(file: UploadFile = File(...), slot: str = Form(...)):
 @app.post("/api/jobs", status_code=202)
 async def api_create_job(
     front: UploadFile = File(...),
-    right45: UploadFile = File(...),
-    left45: UploadFile = File(...),
-    right90: UploadFile | None = File(None),
-    left90: UploadFile | None = File(None),
+    right90: UploadFile = File(...),
+    left90: UploadFile = File(...),
+    right45: UploadFile | None = File(None),
+    left45: UploadFile | None = File(None),
     video: UploadFile | None = File(None),
     known_ipd_mm: float | None = Form(None),
     subject_label: str | None = Form(None),
 ):
     files: dict[str, bytes] = {}
-    for slot, up in (("front", front), ("right45", right45), ("left45", left45),
-                     ("right90", right90), ("left90", left90)):
+    for slot, up in (("front", front), ("right90", right90), ("left90", left90),
+                     ("right45", right45), ("left45", left45)):
         if up is None:
             continue
         data = await up.read()

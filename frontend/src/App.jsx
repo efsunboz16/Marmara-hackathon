@@ -20,7 +20,7 @@ function App() {
           <span className="brand-mark" aria-hidden="true">P</span>
           <span className="brand-copy">
             <strong>PRO SICHT</strong>
-            <small>3B burun simülasyonu</small>
+            <small>Dijital estetik planlama</small>
           </span>
         </a>
         <div className="header-status">

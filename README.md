@@ -1,6 +1,6 @@
 # Fotoğraftan 3D Burun Simülasyonu (Pro Sicht, Marmara Bölgesi Yapay Zeka Hackathonu)
 
-Telefonla çekilmiş 3 fotoğraftan (ön, sağ ~45°, sol ~45°; isteğe bağlı ±90° profiller) kişiye özgü, **dokulu** bir 3D kafa üretir. Burnu 12 araçla **mm/derece** cinsinden düzenler, öncesi/sonrası karşılaştırır ve teslim paketi indirir.
+Telefonla çekilmiş 3 temel fotoğraftan (ön, sağ profil, sol profil; isteğe bağlı sağ/sol 45° görünümler) kişiye özgü, **dokulu** bir 3D kafa üretir. Burnu 12 araçla **mm/derece** cinsinden düzenler, öncesi/sonrası karşılaştırır ve teslim paketi indirir.
 
 - **Akış:** fotoğraf yükleme → poz/kalite kontrolü → FLAME kafa şablonunu çok görünümlü fotoğraflara oturtma → profil siluetine hizalama → burun inceltme → iris çapıyla mm ölçeği → fotoğraflardan doku → GLB.
 - **Düzenleme ekranı:**

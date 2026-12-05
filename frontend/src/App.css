@@ -76,6 +76,7 @@ button.primary:hover:not(:disabled) { background: #19372e; box-shadow: 0 10px 24
 .portrait-fill { fill: url(#portrait-fill); }
 .portrait-mesh { fill: none; stroke: rgba(69,102,83,0.17); stroke-width: 0.8; }
 .portrait-contour { fill: none; stroke: url(#portrait-line); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.portrait-ear { fill: none; stroke: #71897b; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .portrait-detail { fill: none; stroke: #617c6e; stroke-width: 1.7; stroke-linecap: round; }
 .portrait-point { fill: #b4875c; stroke: #faf8f0; stroke-width: 2; }
 .scan-line { fill: none; stroke: rgba(189,145,97,0.45); stroke-width: 1; stroke-dasharray: 4 5; animation: scan-dash 5s linear infinite; }
