@@ -1,7 +1,7 @@
 # Talha ilerleme notu
 
 ## Son güncelleme
-2026-12-05 21:15
+2026-12-05 21:45
 
 ## Biten işler
 - K0: Geliştirme seti fotoğrafları çekildi (repo dışı), Efsun'da.
@@ -39,11 +39,21 @@
   - Lejant: renk çubuğu, ±max, "içeri/dışarı" yazısı, en çok içeri ve en çok dışarı değerleri. Tek görünümde sol altta, yan yana/perde modunda sonrası tarafında.
   - 279 test (8 yeni). Tarayıcıda FLAME kafasıyla denendi (kemer −2 → mavi, uç +3 → kırmızı, uç daraltma → mavi); konsolda hata yok.
 
+- Dal `feat/pafta` (K3, F17): PDF pafta.
+  - `features/pafta.js`, 2 sayfa A4 yatay.
+    - Sayfa 1: 6 görünüm × öncesi/sonrası, yapılan değişiklikler (ölçülen değerle), ölçüm tablosu (tipik ve estetik).
+    - Sayfa 2: sağ profilde öncesi/sonrası ölçüm çizgileri, önden ve sağ 45°'den fark haritası, lejant ve en çok içeri/dışarı değeri.
+  - jsPDF fontlarında Türkçe karakter yok: sayfalar tuvale (sistem fontu) çiziliyor, PDF'e görüntü olarak giriyor. ~1 MB.
+  - "Teslim paketini indir" artık paftayı da üretip gönderiyor (backend zip'e `kisiN_pafta.pdf` ekliyor). Pafta üretilemezse paket paftasız gider, ekrana uyarı yazılır.
+  - Demo için ayrı "Pafta (PDF)" düğmesi. Pafta sonrası ekrandaki çizgi ve fark haritası durumu geri yükleniyor.
+  - `Viewer.renderView` artık tek bir ekran dışı WebGL bağlamını yeniden kullanıyor. Önceden her görüntüde yeni bağlam açılıyordu; 16 görüntüde tarayıcı sınırı ana görüntüleyiciyi düşürebilirdi.
+  - Tarayıcıda FLAME kafasıyla PDF üretilip sayfalar kontrol edildi. Talha'nın gerçek fit'iyle de hatasız üretildi; dosya repo dışında (`C:\pro-sicht-dev\fits\talha\talha_ornek_pafta.pdf`), Claude açmadı.
+
 ## Yarım kalan iş
 - Yok.
 
 ## Sıradaki işler
-1. PDF pafta (`features/pafta.js`, →02:00, K3): 6 görünüm × öncesi/sonrası tek sayfa. Ölçüm çizgileri ve fark haritası paftaya girsin mi, karar verilecek.
+1. Benzerlik karnesi paneli (`report.json`, →05:00, K4) ve README lisans tablosu.
 2. Kaynak doğrulama (sunumdan önce): BJORL 2014 (Türk) çalışmasının ölçüm yöntemi; ikinci bir nokta yöntemi normu (tercihen 3D, Türk ya da Avrupa).
 3. Gerçek dokulu model gelince (Muharrem) yeniden gölgelemenin gücünü ayarla (`ambient`, clamp 0,7-1,3).
 4. Cetvel ölçümlerini (kanat tabanı genişliği, kök-uç uzunluğu; kişi başı) bu nota metin olarak yaz.
