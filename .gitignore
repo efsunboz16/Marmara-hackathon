@@ -4,3 +4,23 @@
 node_modules/
 __pycache__/
 .venv/
+
+# Yüz fotoğrafları ve videolar (kişisel veri; repoya ve internete asla yüklenmez)
+data/
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.mp4
+*.mov
+!frontend/public/**/*.png
+!docs/**/*.png
+
+# Gönüllülerden üretilen modeller (kişisel veri sayılır)
+backend/outputs/
+*.glb
+*.obj
+*.mtl
+
+# FLAME model dosyaları (büyük; masks/embedding lisansı netleşene kadar elden paylaşılır)
+backend/assets/flame/
