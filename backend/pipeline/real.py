@@ -94,6 +94,7 @@ def warmup() -> dict:
     return out
 
 
+CONTOUR_DEFAULT = True              # ön foto çene/yanak konturu fit + profil aşamasında (options["contour"])
 NOSE_REFINE_DEFAULT = True          # K4 kararı: saklı profil testi (python -m pipeline.heldout)
 
 
@@ -169,8 +170,19 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
             views.append(View(slot, d.pts2d[idx], view_weights(d)[idx], d.width, d.height, images[slot][1]))
     n_shape = min(int(options.get("n_shape", 300)), flame.n_shape)
     n_expr = min(int(options.get("n_expr", 20)), flame.n_expr)
+    ck = {}                                           # çene/yanak konturu (pipeline/contour.py)
+    if options.get("contour", CONTOUR_DEFAULT) and "front" in dets:
+        from .contour import Contour2D, candidates
+
+        if "contour_cand" not in _CACHE:
+            _CACHE["contour_cand"] = candidates(flame.a.v_template)
+        if _CACHE["contour_cand"] is not None:
+            fi0 = [v.name for v in views].index("front")
+            v0 = views[fi0]
+            scl = float(np.linalg.norm(np.ptp(v0.pts2d[v0.weights > 0], axis=0))) or 1.0
+            ck = {"contour": Contour2D(dets["front"].pts2d, fi0, scl), "contour_cand": _CACHE["contour_cand"]}
     res = fit_multiview(flame, flame.faces, emb, views, nose, n_shape=n_shape, n_expr=n_expr,
-                        use_jaw=True, device=flame.device,
+                        use_jaw=True, device=flame.device, **ck,
                         on_iter=lambda tag, it: on_stage("fit", 0.25 + (0.1 if tag == "full" else 0.0)))
     done("fit")
 
@@ -188,7 +200,7 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
             pvs = [ProfileView(slot, _CACHE["segmenter"].person_mask(img), f35, img.shape[1], img.shape[0])
                    for slot, (img, f35) in profiles.items()]
             prof = fit_profiles(flame, flame.faces, emb, views, nose, res, pvs, chain, n_shape=n_shape,
-                                n_expr=n_expr, use_jaw=True, device=flame.device)
+                                n_expr=n_expr, use_jaw=True, device=flame.device, **ck)
             if prof.accepted:
                 res = prof.fit
             else:

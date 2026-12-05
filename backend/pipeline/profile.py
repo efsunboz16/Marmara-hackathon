@@ -315,7 +315,8 @@ def fit_profiles(model_fn, faces, emb, views: list[View], nose_mask: np.ndarray,
                  profiles: list[ProfileView], chain: np.ndarray, n_shape: int, n_expr: int = 0,
                  use_jaw: bool = False, iters: int = 150, w_sil: float = 1.0, nose_weight: float = 3.0,
                  reg_beta: float = 1e-5, reg_psi: float = 1e-5, device: str = "cpu",
-                 max_lmk_worsen: float = 1.25, max_err_mm: float = 3.0) -> ProfileResult:
+                 max_lmk_worsen: float = 1.25, max_err_mm: float = 3.0,
+                 contour=None, contour_cand: np.ndarray | None = None, w_contour: float = 0.5) -> ProfileResult:
     import torch
 
     tt = lambda x: torch.tensor(np.asarray(x), dtype=torch.float32, device=device)  # noqa: E731
@@ -351,6 +352,8 @@ def fit_profiles(model_fn, faces, emb, views: list[View], nose_mask: np.ndarray,
     nose_t = torch.tensor(nose_mask, device=device)
     scl = [float(np.linalg.norm(np.ptp(v.pts2d[v.weights > 0], axis=0))) or 1.0 for v in views]
     chain_t = torch.as_tensor(chain, device=device)
+    use_c = contour is not None and contour_cand is not None and len(contour_cand) > 0
+    cand_t = torch.as_tensor(contour_cand, device=device) if use_c else None
 
     def lmk_loss(P):
         tot = 0.0
@@ -393,6 +396,9 @@ def fit_profiles(model_fn, faces, emb, views: list[View], nose_mask: np.ndarray,
         loss = lmk_loss(emb.points(V[None], faces)[0])
         loss = loss + w_sil * sum(s.loss(sil_uv(V, k)) for k, s in enumerate(sils)) / len(sils)
         loss = loss + reg_beta * (beta ** 2).mean() + (reg_psi * (psi ** 2).mean() if n_expr else 0.0)
+        if use_c:                                                   # çene/yanak çizgisi (pipeline.contour)
+            i, v = contour.view, views[contour.view]
+            loss = loss + w_contour * contour.loss(V, cand_t, rvec[i], tvec[i], focal[i], v.width / 2, v.height / 2)
         loss.backward()
         opt.step()
         sched.step()
