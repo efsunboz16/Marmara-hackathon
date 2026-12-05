@@ -29,7 +29,7 @@ from jobs import JobManager
 from pipeline import run_pipeline
 from quality import PHOTO_SLOTS, REQUIRED_SLOTS, check_photo, validate_photo, validate_video
 from texture.bake import bake_texture
-from views import MAX_PHOTOS, MAX_TOTAL_BYTES, resolve as resolve_views
+from views import MAX_PHOTOS, MAX_TOTAL_BYTES, headpose_available, resolve as resolve_views
 
 load_dotenv()
 
@@ -105,7 +105,8 @@ def _gpu() -> bool:
 def health():
     models_loaded = LANDMARKER_PATH.exists() and CANONICAL_PATH.exists()   # level 0 için gerekenler
     return {"status": "ok", "gpu": _gpu(), "models_loaded": models_loaded, "version": VERSION,
-            "pipeline_mode": os.getenv("PIPELINE_MODE", "mock")}
+            "pipeline_mode": os.getenv("PIPELINE_MODE", "mock"),
+            "headpose": headpose_available()}   # WHENet: açısız yüklemede yüzsüz fotoğrafların pozu için
 
 
 @app.post("/api/check-photo")
