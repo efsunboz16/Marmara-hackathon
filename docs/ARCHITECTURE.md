@@ -22,6 +22,7 @@ Bu dosya projenin tek mimari kaynağıdır. API sözleşmesinin özeti `AGENTS.m
 16. Bonus fırsatları
 17. Ek girdi: komşu alanlar taraması (alınanlar)
 18. Araştırma bulguları (doğrulamalar)
+19. Yeni girdiler: PR #9 (ortam), PR #10 (açık kaynak), Codex önerisi
 
 ---
 
@@ -151,7 +152,7 @@ Not: Bu genel tabloda Efsun öne çıkıyor çünkü yenilik ve derinlik ağırl
 | R3 | "MediaPipe profilde nokta vermez; profil karesi hizalanamaz." | Profil karelerinde şekil sabit tutulup yalnız R, t siluet chamfer ile çözülür; başlangıç yaw = ±90° ve ön fit'in ölçeği. Video karelerinde komşu karelerin pozundan başlatılır. |
 | R4 | "±45° fotoğrafta burun konturu arka plana değil yanağa karşı; maske yetmez." | ±45° için siluet kaybı **kullanılmaz**; burun penceresinde DAViD normal haritasının süreksizliğinden (normal açısı farkı > eşik) çıkarılan kenar ile mesh'in örtme konturu arasında zayıf ağırlıklı chamfer + normal kaybı. Kenar güvenilmezse (az piksel) kayıp kapanır. |
 | R5 | "mm değeri kurgu; ölçek yanlışsa her şey yanlış." | İki ayrı iddia ayrılır: (1) **Model içi doğruluk**: kaydırıcı 2 mm ise model koordinatlarında tam 2 mm (birim testi ±0,05 mm + arayüzde geometriden ölçülen değer). (2) **Gerçek kişiye ölçek**: iris (±%5-6), tutarlılık kontrolleri, isteğe bağlı elle girilen bilinen ölçü ve cetvelle doğrulama (§8.2). |
-| R6 | "RTX 5060 (Blackwell) + Windows'ta CUDA çalışmaz." | Çekirdekte derleme gerektiren paket yok. PyTorch cu128 tekerleği ilk saatte test edilir; olmazsa **tüm hat CPU'da** çalışır (5023 köşe, 300 iterasyon CPU'da saniyeler; DAViD ONNX CPU'da kare başına ~1 sn). Bütçe CPU'da da <60 sn hedefli. |
+| R6 | "RTX 5060 (Blackwell) + Windows'ta CUDA çalışmaz." | Çekirdekte derleme gerektiren paket yok. PyTorch cu130 tekerleği RTX 5060'ta çalıştı (PR #9); olmazsa **tüm hat CPU'da** çalışır (5023 köşe, 300 iterasyon CPU'da saniyeler; DAViD ONNX CPU'da kare başına ~1 sn). Bütçe CPU'da da <60 sn hedefli. |
 | R7 | "Doku dikişleri ve renk farkı görünür (A2)." | Görünüm başına kanal kazancı eşitleme, çok bantlı harmanlama, kenar uzaklığı ağırlığı, UV ada kenarı dolgusu (padding), göz bölgesi tek görünümden. §8.3. |
 | R8 | "Kişi 1 modeli 10 dk'da çıkmazsa sıfır puan." | Level 2 → 1 → 0 düşüşü, aşama başına zaman sınırı, toplam 120 sn tavan, ısınmış sunucu, iki tam ekran kaydı provası, uyarılar akışı asla durdurmaz. |
 | R9 | "Lisans: ürün Pro Sicht'in; NC parça sorun." | Çekirdek yığında NC parça yok (§10). MediaPipe→FLAME eşlemesinin lisansı belirsizse kendi eşlememiz üretilir. |
@@ -215,11 +216,11 @@ flowchart LR
 | Yüz noktaları, poz, iris, ifade | MediaPipe Face Landmarker (Python `mediapipe`, tarayıcıda `@mediapipe/tasks-vision`) | 478 nokta + iris + 52 blendshape + dönüşüm matrisi; ms düzeyinde | Apache-2.0 |
 | Kafa şablonu | FLAME 2023 Open (5023 köşe) | Sabit topoloji: araç bölgeleri, ayna çiftleri ve ölçüm köşeleri bir kez tanımlanır; metrik | CC-BY-4.0 (kayıt + atıf) |
 | Maske + yüzey normali | DAViD (Microsoft) ONNX, `onnxruntime-gpu` (yedek: CPU) | Tek modelde yumuşak ön plan maskesi + normal + göreli derinlik | MIT (kod + model) |
-| Fit ve inceltme | PyTorch (CUDA cu128 tekerleği; yedek CPU), Adam | Nokta, chamfer ve normal kayıpları rasterleştiricisiz yazılır → Windows'ta derleme yok | BSD-3 |
+| Fit ve inceltme | PyTorch `2.14.1+cu130` (RTX 5060'ta denendi, PR #9; yedek CPU), Adam; yavaş kalırsa Gauss-Newton (§19.3) | Nokta, chamfer ve normal kayıpları rasterleştiricisiz yazılır → Windows'ta derleme yok | BSD-3 |
 | Görünürlük | NumPy z-buffer (üçgen rasterleştirme, `cv2.fillConvexPoly` ile) veya Open3D raycast | Doku ve normal kaybı için görünür köşe/texel | Apache-2.0 / MIT |
 | Doku | OpenCV + NumPy: Laplacian piramidi, `cv2.inpaint` | Çok bantlı harmanlama, dikişsiz | Apache-2.0 |
 | GLB | `trimesh` (`process=False`) | Gömülü dokulu GLB; köşe sırası korunur | MIT |
-| Video çözme | OpenCV (`opencv-python`, FFmpeg gömülü); yedek `av` (PyAV) | MOV/MP4, HEVC | Apache-2.0 / BSD (FFmpeg LGPL) |
+| Video çözme | OpenCV (`opencv-contrib-python`, mediapipe ile gelir; `opencv-python` ayrıca kurulmaz; FFmpeg gömülü); yedek `av` (PyAV) | MOV/MP4, HEVC | Apache-2.0 / BSD (FFmpeg LGPL) |
 | HEIC | `pillow-heif` | iPhone fotoğrafları | BSD-3 (libheif LGPL) |
 | API | FastAPI + uvicorn (mevcut iskelet) | Hazır | MIT / BSD |
 | 3D görüntüleyici | three.js (vanilla, React bileşeni içinde): GLTFLoader, OrbitControls, `setScissor` | Çoklu görünüm, perde, ekran dışı pafta çizimi için en az soyutlama; R3F kullanılmaz | MIT |
@@ -242,8 +243,8 @@ Sunucu açılışında tüm modeller yüklenir ve boş bir iş çalıştırılı
 **Aşama 3: FLAME çok görünümlü fit (~2-4 sn).**
 - Değişkenler: ortak şekil β (ilk 100-300 bileşen), görünüm başına R, t, ortak odak f, görünüm başına küçük ifade ψ ve çene pozu.
 - Kamera: tam perspektif. f = EXIF'teki 35 mm eşdeğeri odaktan; EXIF yoksa 26 mm eşdeğeri önsel ve fit içinde zayıf düzenlileştirmeyle serbest.
-- Başlangıç: MediaPipe dönüşüm matrisinden R; t, FLAME ortalamasıyla PnP (`cv2.solvePnP`).
-- Kayıp: MediaPipe→FLAME eşlemeli noktaların izdüşüm hatası (burun noktaları ×3 ağırlık; yüz konturu noktaları yalnız görünür tarafta) + β, ψ düzenlileştirme. Sıra: 100 iterasyon poz, 200 iterasyon poz + şekil.
+- Başlangıç: MediaPipe dönüşüm matrisinden R; t, FLAME ortalamasıyla `cv2.solvePnPRansac`. **Poz yalnız burundan bağımsız çıpalarla çözülür** (göz köşeleri, alın, elmacık, çene; burun noktaları hariç). Böylece burun hatası hem kamerayı hem burnu aynı anda kaydırmaz (Codex önerisi, §19.3).
+- Kayıp: MediaPipe→FLAME eşlemeli noktaların izdüşüm hatası (Huber, §17 #3) + β, ψ düzenlileştirme. Sıra: 100 iterasyon **yalnız poz, burun noktaları ağırlık 0**; sonra 200 iterasyon poz + şekil, burun noktaları ×3 (yüz konturu noktaları yalnız görünür tarafta).
 
 **Aşama 4: Profil hizalama (~1-2 sn).** ±90° fotoğraflar ve video profil kareleri: şekil sabit, yalnız R, t optimize edilir. Kayıp: mesh örtme konturunun (komşu yüzlerin n·v işaret değiştirdiği kenarlar) izdüşümü ile DAViD maske sınırı arasında çift yönlü chamfer; burun-alın-dudak penceresi ×5 ağırlık; omuz/boyun hariç (çene seviyesinin altı kırpılır).
 
@@ -483,10 +484,10 @@ FLAME'de saç hacmi yok; A1 (tanınırlık) bundan etkilenir. Çekirdek: saç re
 
 | # | Risk | Olasılık / etki | Azaltma | B planı | Kontrol zamanı |
 |---|---|---|---|---|---|
-| 1 | RTX 5060 (Blackwell, sm_120) için PyTorch CUDA tekerleği çalışmaz | Orta / orta | İlk saatte `torch.cuda.is_available()` + küçük matmul testi; cu128 tekerleği | Tüm hat CPU'da (bütçe ~40 sn); DAViD CPU veya `onnxruntime-directml` | K0 14:30 |
+| 1 | RTX 5060 (Blackwell, sm_120) için PyTorch CUDA tekerleği çalışmaz | **Kapandı** (PR #9: cu130 çalışıyor) / orta | Temiz kurulumda `torch.cuda.is_available()` tekrar denenir | Tüm hat CPU'da (bütçe ~40 sn); DAViD CPU veya `onnxruntime-directml` | K0 14:30 |
 | 2 | `onnxruntime-gpu` CUDA/cuDNN DLL uyumsuzluğu | Orta / düşük | Önce CPU provider ile çalıştır, sonra GPU | CPU provider (DAViD 384² kare başına ~0,5-1 sn) | K0 |
 | 3 | FLAME kaydı/indirmesi gecikir | Düşük-orta / yüksek | 13:30'da kayıt; o sırada level 0 ile ilerle | Level 0 hattı + MediaPipe kanonik ağıyla tüm frontend | K0 |
-| 4 | FLAME 2023 Open paketinde UV yok | Düşük-orta / yüksek | Paket açılınca kontrol | FLAME 2020 UV dosyasının yalnız UV'si lisans açısından belirsiz → `xatlas` ile kendi UV'miz (MIT) | K0 |
+| 4 | FLAME 2023 Open paketinde UV yok | **Gerçekleşti** (PR #9: pakette UV yok) / yüksek | — | **Ana yol artık `xatlas` ile kendi UV'miz (MIT)**; `vmapping` doğrudan `glb_to_topo` olur (§18.4). photometric_optimization'daki `head_template_mesh.obj` UV'si FLAME 2020 türevi, lisansı belirsiz: kullanılmaz (§19.2) | K0 |
 | 5 | MediaPipe→FLAME eşlemesinin lisansı belirsiz/NC | Orta / orta | FLAME indirme sayfasındaki lisans okunur | Kendi eşlememiz: MediaPipe kanonik yüz modelini FLAME ortalamasına ICP + 20 elle seçilmiş nokta ile hizala, her MediaPipe noktası için en yakın üçgen + barisentrik (1 saat, Efsun) | K1 |
 | 6 | Burun inceltmesi burnu bozar veya iyileştirmez | Orta / yüksek | Kabul testi, ters üçgen cezası, Laplacian | Level 1 (bayrak kapalı) | K4 05:00 |
 | 7 | Profil karesi hizalaması yanlış yerel minimuma düşer | Orta / orta | Videoda komşu karenin pozundan başlat; birden fazla yaw başlangıcı (±80, ±90, ±100) dene, en düşük kayıp | Profil kareleri atlanır | K3 |
@@ -583,7 +584,14 @@ Taban adres: `http://localhost:8000`. Tüm JSON alanları `snake_case`. Hata gö
 | GET | `/api/jobs/{job_id}/export.zip` | — | zip | Üye2 |
 | DELETE | `/api/jobs/{job_id}` | — | `{"deleted":true}` | Üye2 |
 
-Hata kodları: `NO_FACE`, `MISSING_FILE`, `BAD_FILE_TYPE`, `FILE_TOO_LARGE`, `JOB_NOT_FOUND`, `JOB_NOT_READY`, `PIPELINE_FAILED`, `BUSY` (kuyruk dolu, 429).
+Hata kodları ve HTTP durumları: `NO_FACE` 422, `MISSING_FILE` 422, `BAD_FILE_TYPE` 415, `FILE_TOO_LARGE` 413, `JOB_NOT_FOUND` 404, `JOB_NOT_READY` 409, `PIPELINE_FAILED` 500, `BUSY` 429 (kuyruk dolu). `DELETE` başarılıysa 200 + `{deleted: true}`.
+
+İşletim kuralları (Codex önerisinden, §19.3):
+- Sunucu yalnız `127.0.0.1`'e bağlanır; ağdan erişilmez.
+- Demo sürümünde `vite build` çıktısı FastAPI'den aynı adresten sunulur (`StaticFiles`); tek süreç, CORS gerekmez. Geliştirmede Vite ve FastAPI ayrı kalır.
+- Çıktılar önce `{job_id}/.tmp/` altına yazılır; GLB geri okunup `glb_to_topo` testi geçince klasör atomik olarak yeniden adlandırılır. Yarım dosya hiçbir zaman `done` olarak görünmez.
+- Her iş bir iptal bayrağı taşır; işçi her aşama sınırında kontrol eder. `DELETE` gelen işin geç gelen sonucu yayımlanmaz.
+- Loglarda dosya adı, EXIF ve yüz noktası yazılmaz (§8.12).
 
 ### 12.2 `POST /api/check-photo` yanıtı
 
@@ -863,7 +871,7 @@ Kural: `run_pipeline` istisna fırlatırsa `jobs.py` level 0'ı çalıştırır.
 
 | Saat | Efsun (AI) | Üye2 (Backend) | Üye3 (Frontend) | Üye4 (Entegrasyon + sunum) |
 |---|---|---|---|---|
-| 13:30-14:30 | Brief + bu belge (15 dk, herkes). FLAME kaydı/indirme; FLAME'i torch'ta yükle; mock GLB + mock meta | Demo makinesinde ortam: torch cu128, onnxruntime-gpu, mediapipe, trimesh, opencv; model indirme betiği | three.js, jsPDF, vitest kur; `api.js` mock modu; boş Upload/Editor sayfaları | Geliştirme seti çekimi (4 kişi: 3 foto + 2 profil + video; repo dışı); cetvel ölçümleri; rol onayı |
+| 13:30-14:30 | Brief + bu belge (15 dk, herkes). FLAME kaydı/indirme; FLAME'i torch'ta yükle; mock GLB + mock meta | Demo makinesinde ortam (PR #9 ile yapıldı): torch cu130, onnxruntime-gpu, mediapipe, trimesh, opencv; model indirme betiği | three.js, jsPDF, vitest kur; `api.js` mock modu; boş Upload/Editor sayfaları | Geliştirme seti çekimi (4 kişi: 3 foto + 2 profil + video; repo dışı); cetvel ölçümleri; rol onayı |
 | 14:30-15:30 | MediaPipe→FLAME eşlemesi (lisans kontrolü; gerekirse kendi eşleme) | FastAPI: `jobs` kuyruğu, durum, dosya servis; `run_pipeline` taslağı | GLTFLoader + OrbitControls + 6 kamera (`cameras.js`) | `noseTools.js` iskeleti: `applyTools`, `measureProbe`, translate tipi + Vitest |
 | 15:30-16:30 | `tool_regions.json` üretici: anchor köşeleri, jeodezik ağırlık, 6 temel araç | Level 0 hattı: MediaPipe kanonik ağı + ön foto dokusu → GLB | Upload: 3 yuva + isteğe bağlı profil/video, tarayıcıda MediaPipe poz rehberi | Araç 1-3 (kemer, çıkıklık, kalkıklık: rotate tipi) + probe testleri |
 | 16:30-17:30 | Çok görünümlü FLAME fit (yalnız noktalar), geliştirme setinde | `check-photo` + `quality.py` (§8.4 tablosu) | Yan yana + perde (`setScissor`) | Araç 4-6 + `history.js` (geri al/sıfırla); araç seçiminde `setView` çağrısı |
@@ -1025,9 +1033,9 @@ Dört ajan, mimaride doğrulanmamış kalan noktaları araştırdı. Bu bölüm 
 | Konu | Bulgu | Durum | Mimariye etkisi |
 |---|---|---|---|
 | Lisans | [Open Model License](https://flame.is.tue.mpg.de/modellicense.html): yalnız FLAME 2023 Open için CC-BY-4.0, ticari dahil. Atıf + lisans linki + değişiklik notu gerekir. | Doğrulandı | Değişmez. README'ye atıf metni eklenir (Üye4). |
-| Köşe/bileşen sayısı | 5023 köşe, 9976 yüz, 300 şekil, 100 ifade (bilgi birikiminden) | Doğrulanamadı | K0'da `generic_model.pkl` içindeki `shapedirs.shape` ile kontrol edilir. |
-| UV ve doku | Doku modeli ayrı paket ve [ayrı lisans](https://flame.is.tue.mpg.de/texturelicense.html) | Doğrulanamadı | §9 #4 B planı (xatlas) geçerli. |
-| `FLAME_masks.pkl`, landmark embedding | FLAME 2020 sayfasında var. 2023 Open paketinde olup olmadıkları ve lisansları belirsiz. Hugging Face yansılarının lisansı belirsiz. | Doğrulanamadı | **Değişti:** burun maskesine güvenilmez. Burun köşeleri şablonda pronasale'den jeodezik yarıçapla seçilir (~10 dk, Efsun). MediaPipe→FLAME eşlemesi §9 #5 B planındaki gibi elle yapılır; burun için ~10 nokta yeterli. Hazır embedding ancak lisansı açıkça CC-BY ise kullanılır. Yansılardan indirilmez. |
+| Köşe/bileşen sayısı | 5023 köşe, 9976 yüz, `shapedirs` 300 şekil + 100 ifade | **Doğrulandı (PR #9, dosyadan)** | Değişmez. |
+| UV ve doku | 2023 Open paketinde **UV yok**. Doku modeli ayrı paket ve [ayrı lisans](https://flame.is.tue.mpg.de/texturelicense.html) | **Doğrulandı (PR #9)** | xatlas ana yol (§9 #4). |
+| `FLAME_masks.pkl`, landmark embedding | Resmi FLAME sitesinden indirildi (PR #9), ama readme'lerinde **lisans yazmıyor**. Hugging Face yansılarının lisansı belirsiz. | Kısmen (kaynak resmi, lisans yok) | **Değişti:** burun maskesine güvenilmez. Burun köşeleri şablonda pronasale'den jeodezik yarıçapla seçilir (~10 dk, Efsun). MediaPipe→FLAME eşlemesi §9 #5 B planındaki gibi elle yapılır; burun için ~10 nokta yeterli. Hazır embedding ancak lisansı açıkça CC-BY ise kullanılır. Yansılardan indirilmez. |
 | GP önseli fizibilitesi | Burun ~250-400 köşe; 3N ≈ 750-1200 boyutlu `eigh` 1 saniyenin altında. Hazır Python GPMM yok, Scalismo Scala. NumPy ile ~40 satır. Risk: çekirdek uzunluk ölçeği ve genliğin ayarı. | Tahmin | §17 #6 kararı değişmez: 2 saatlik zaman kutusu, bayrak arkasında. Sıra: PCA alt uzayı + jeodezik çekirdek, simetri en son. |
 | GP sonsal kovaryansı | Rasterleştirici yok, Jacobian'lar güvenilir değil, pratik değil | Değerlendirme | **Değişti:** §17 #7(b) kaldırıldı. Güven haritası yalnız kapsama tabanlı. |
 | Jeodezik mesafe | `potpourri3d` MIT, ama 1.4.0 için Windows wheel doğrulanamadı. `scipy.sparse.csgraph.dijkstra` ek bağımlılık istemez ve 5023 köşede anlık. | Kısmen | Değişmez. §7.1 zaten Dijkstra diyor. potpourri3d isteğe bağlı. |
@@ -1036,8 +1044,8 @@ Dört ajan, mimaride doğrulanmamış kalan noktaları araştırdı. Bu bölüm 
 | Bileşen | Bulgu | Durum | Karar / komut |
 |---|---|---|---|
 | Python | `backend/.venv` = 3.12.10. pillow-heif 3.11+ istiyor. | Doğrulandı (makinede) | 3.12 kalır. |
-| PyTorch | sm_120 için cu128 tekerleği gerekir (2.7.0'dan beri) | Kısmen | `pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128`, ardından `torch.cuda.get_arch_list()` içinde `sm_120` olmalı. Yoksa nightly cu128. |
-| onnxruntime-gpu | 1.21-1.26 CUDA 12.x + cuDNN 9. 1.27+ PyPI'da varsayılan CUDA 13. Stok tekerlekte sm_120 çekirdeği doğrulanamadı. | Kısmen | `onnxruntime-gpu==1.23.*` sabitlenir ve gerçek bir çıkarım denenir. "no kernel image" hatası verirse sırayla 1.27+ (CUDA 13), sonra `onnxruntime-directml`, sonra CPU. `onnxruntime` ve `onnxruntime-gpu` aynı venv'e **birlikte kurulmaz**. Sağlayıcı sırası: CUDA → DML → CPU. |
+| PyTorch | **Makinede doğrulandı (PR #9):** `torch==2.14.1+cu130` RTX 5060 Laptop'ta (sürücü 582.05) CUDA görüyor | Doğrulandı | `requirements.txt`'te `--extra-index-url https://download.pytorch.org/whl/cu130` ile sabit. Araştırmadaki cu128 önerisinin yerini aldı. |
+| onnxruntime-gpu | **Makinede doğrulandı (PR #9):** `onnxruntime-gpu==1.32.0` (CUDA 13) `CUDAExecutionProvider` ile çalıştı; torch çıktısıyla maks. fark 3e-7 | Doğrulandı | 1.32.0 sabit. Yedek sırası aynı: DirectML → CPU. `onnxruntime` ve `onnxruntime-gpu` aynı venv'e birlikte kurulmaz. DAViD'in kendisiyle gerçek çıkarım hâlâ denenmeli (§18.5 #2). |
 | DAViD | [microsoft/DAViD](https://github.com/microsoft/DAViD), MIT. ONNX'ler: foreground, depth, normal (ViT-B ve ViT-L, `_384`) ve `multi-task-model-vitl16_384` | Doğrulandı (dosya adları) | Önce **ViT-B foreground + normal** (daha küçük, hızlı); bellek elverirse multi-task ViT-L. Girdi boyutu (dosya adında 384, kodda `roi_size=512`) ve normal ekseni/işareti **doğrulanmalı**: K0'da sentetik küre ya da yüz fotoğrafıyla işaret testi (Efsun). Modeller `backend/models/`'a indirilir; git dışı. |
 | MediaPipe | `mediapipe` 1.3.0 (3 Aralık 2026), Windows x64, Python 3.9-3.14 | Doğrulandı (PyPI) | İris noktaları 468-477; ±90°'de tespit düşer. Bu §5.3 aşama 1 varsayımıyla uyumlu (profil adayı yaw takibinden). Tasks API davranışı K0'da denenir. |
 | pillow-heif | 1.9.0. Derinlik `im.info["depth_images"]`. Matte okuma "beta", doğrulanamadı. Eski libheif'te heap taşması açığı var. | Kısmen | `pillow-heif==1.9.*` sabitlenir. Matte'e güvenilmez; §17 #9 yalnız derinlik için, o da HEIC Portre varsa. |
@@ -1079,9 +1087,77 @@ Deri kalınlığı önseli (§17 #8) bu sayılarla uyumlu: sellion en kalın, rh
 | Pafta | Ayrı ekran dışı renderer (800×800, `setPixelRatio(1)`), her görünümde `render` → hemen `toDataURL`. Tuzaklar: JPEG'de şeffaf arka plan siyah çıkar (`scene.background` ver); bitince `dispose()` + `forceContextLoss()`. | jsPDF A4 yatay, 6 sütun × 2 satır. |
 
 ### 18.5 İlk saatte denenecekler (K0'a eklenir, sonuçlar `docs/progress/`'e)
-1. `torch.cuda.get_arch_list()` içinde `sm_120` var mı? Basit bir matmul GPU'da çalışıyor mu? (Üye2)
-2. `onnxruntime-gpu==1.23.*` ile DAViD ViT-B normal modelinde gerçek çıkarım. Hangi sağlayıcı çalıştı? (Üye2)
+1. ~~`torch.cuda.get_arch_list()` içinde `sm_120` var mı?~~ **Yapıldı (PR #9):** torch 2.14.1+cu130 CUDA görüyor.
+2. DAViD ViT-B normal modelinde gerçek çıkarım. ONNX Runtime CUDA sağlayıcısı küçük bir modelde çalıştı (PR #9, 1.32.0); **DAViD'in kendisi hâlâ denenmeli.** (Üye2)
 3. DAViD girdi boyutu ve normal ekseni/işareti (sentetik küre testi). (Efsun)
-4. FLAME 2023 Open paketinin içeriği: `shapedirs.shape`, UV var mı, maske ve embedding var mı, lisans metinleri. (Efsun)
-5. MediaPipe 1.3.0 Tasks API: ±45° ve ±90°'de tespit oranı (geliştirme setinde). (Efsun)
-6. `potpourri3d` Windows wheel'i var mı? Yoksa Dijkstra'da kalınır, kimse beklemez. (Efsun, 2 dk)
+4. ~~FLAME 2023 Open paketinin içeriği~~ **Yapıldı (PR #9):** 5023 köşe, 9976 yüz, 300 + 100 bileşen, UV yok; maske ve embedding resmi siteden indirildi, lisans metni yok (§19.1).
+5. MediaPipe 1.3.0 Tasks API: ±45° ve ±90°'de tespit oranı (geliştirme setinde). Yükleme ve tek görüntü süresi doğrulandı: 0,05 sn / 4 ms (PR #9, sentetik görüntü). (Efsun)
+6. `potpourri3d` Windows wheel'i var mı? Yoksa Dijkstra'da kalınır. libigl (`pip install libigl`) de alternatif (§19.2). (Efsun, 2 dk)
+
+---
+
+## 19. Yeni girdiler: PR #9, PR #10 ve Codex önerisi (5 Aralık)
+
+Hakem kararından sonra üç girdi geldi. Omurga değişmedi: FLAME 2023 Open, 12 araç, iris ölçeği, iş API'si aynen kalıyor. Bu bölüm, her girdiden neyin alındığını ve neyin neden alınmadığını yazar.
+
+### 19.1 PR #9 (Muharrem): backend GPU ortamı ve model indirme betiği
+Bu PR, mimarideki en büyük belirsizlikleri gerçek makinede kapattı.
+
+| Bulgu | Mimariye etkisi |
+|---|---|
+| torch 2.14.1+cu130 ve onnxruntime-gpu 1.32.0 (CUDA 13) RTX 5060'ta çalışıyor | §5.2, §9 #1 ve §18.2 güncellendi. Risk #1 kapandı. |
+| trimesh ile FLAME ortalama kafası GLB'ye yazılıp okununca 5023 köşe aynı sırada | §18.4'teki `glb_to_topo` yaklaşımı doğrulandı (UV dikişi yokken). xatlas UV'si gelince dikişte bölünen köşeler için birim testi yine şart. |
+| FLAME 2023 Open: 5023 / 9976, 300 + 100 bileşen, **UV yok** | §9 #4 gerçekleşti: xatlas ana yol. Doku pişirme (Üye2) xatlas UV'sini bekler; o gelene kadar mock UV ile çalışılır. |
+| `FLAME_masks.pkl` ve `mediapipe_landmark_embedding.npz` resmi siteden indirildi, lisans metni yok | **Karar (Efsun):** geliştirmede hız için kullanılabilir. Brief, ticari olmayan ya da lisansı belirsiz parçaya README'de işaretlemek şartıyla izin veriyor. Burun bölgesi yine kendimiz seçilir (§18.1, 10 dk). Kendi MediaPipe→FLAME eşlememiz (§9 #5) B planı olarak kalır; K3'e kadar lisans netleşmezse README'de "lisans belirtilmemiş" diye işaretlenir. |
+| `requirements.txt` cu130 indeksini `--extra-index-url` ile ekliyor | Kabul. Not: `+cu130` yerel sürüm etiketi PyPI'da olmadığı için yanlış paket inme riski düşük. |
+| `opencv-python` ayrıca kurulmamalı, mediapipe `opencv-contrib-python` getiriyor | §5.2'deki "`opencv-python`" ifadesi yerine `opencv-contrib-python` kullanılır. |
+| `download_models.ps1` maske ve embedding'i **zorunlu** sayıyor (eksikse çıkış kodu 1) | Küçük uyumsuzluk: mimaride bunlar isteğe bağlı. Üye2'ye not: eksikse uyarı verip devam etsin (`docs/progress/` notu). |
+| `anthropic` ve `openai` hâlâ `requirements.txt`'te | Ürün içinde LLM yok (§5.2); kaldırılabilir, acil değil. |
+
+### 19.2 PR #10 (Efsun): açık kaynak taraması
+Taramadaki parçalar aşağıdaki gibi değerlendirildi. Kural (brief): kütüphane ve varlık doğrudan kullanılabilir, başka projenin uçtan uca hattı kopyalanmaz, alınan her fonksiyon README'de kaynak gösterilir.
+
+| Parça | Lisans | Karar | Neden / nerede |
+|---|---|---|---|
+| **flame-head-tracker** (MediaPipe → FLAME oturtma, FOV optimizasyonu) | MIT | **Alınır, okuma + fonksiyon düzeyinde** | §5.3 aşama 3'ün en hızlı başlangıcı. Nokta eşlemesi ve FOV kodu okunur; DECA/MICA bağımlılıkları kullanılmaz. Efsun, 13:30-15:00. |
+| **MediaPipe `canonical_face_model.obj`** (468 köşe + UV) | Apache-2.0 | **Alınır: Level 0'ın temeli** | Level 0 "MediaPipe yüz ağı + ön foto dokusu" zaten mimaride; bu dosya ona UV'yi hazır verir. Codrops rehberindeki tuzak: UV'leri 468 köşe sırasına göre yeniden dizmek. Üye2 (level 0), Üye3 (mock). |
+| **libigl** çekirdek modülü (`cotmatrix`, `harmonic`, `heat_geodesic`) | MPL2 (çekirdek) | **İsteğe bağlı** | Araç ağırlıkları Dijkstra + Wendland ile yeterli (§7.1). libigl, düşüşte kıvrım görülürse biharmonik ağırlık için ve GP denemesinde jeodezik için yedek. `igl.copyleft` (GPL) **kullanılmaz**. |
+| RealDenseFace: Adam yerine Gauss-Newton | Makale | **Yedek optimizasyon** | Aşama 3 K2'de 3 sn bütçeyi aşarsa poz + şekil için Gauss-Newton/Levenberg-Marquardt (`scipy.optimize.least_squares`). |
+| photometric_optimization `head_template_mesh.obj` UV'si | Repo MIT, ama UV FLAME 2020 türevi | **Kullanılmaz** | FLAME 2020 ve doku uzayı ticari değil (§10); 2023 Open ile topoloji aynı olsa da UV'nin lisansı belirsiz. xatlas. |
+| face-parsing.PyTorch (`79999_iter.pth`) | Kod MIT, ağırlık CelebAMask-HQ (araştırma verisi) | **Kullanılmaz (çekirdekte)** | §10'da gri lisans olarak elenmişti; maskeyi DAViD veriyor. Gözlük/saç maskesi gerekirse yalnız geliştirmede denenebilir. |
+| MoGe-2 | Kod MIT, ağırlık doğrulanmadı | **Kullanılmaz** | §3'te elendi; normal DAViD'den. |
+| three.js morph target ile araç | MIT | **Kullanılmaz** | §11 #7 kararı: araçlar tarayıcıda `meta.json` ağırlıklarıyla deformasyon; GLB düzenlenmemiş kalır. |
+| video-head-tracker (SH ışık + kamera iç parametresi) | Kontrol edilmeli | Yalnız okuma | §8.9 oran tabanlı gölgeleme için referans; kod alınmaz. |
+| Spark + gsplat (Gaussian) | MIT / Apache-2.0 | **Kullanılmaz** | §11 #10: Gaussian katmanı yok. |
+| DECA, MICA, Pixel3DMM, VHAP | Ticari değil | **Kullanılmaz** | §10. VHAP'in maske editörü yalnız fikir. |
+| RhinOnBlender, OrtogOnBlender, imec NOSE | Yayın / ürün | **Sunuma girer** | "Önceki çalışmalar ve farkımız" slaytı (Üye4): onlar 26-40 fotoğraf ya da "ortalama Kafkas burnu"; biz 3 fotoğraf + kişiye özgü burun + Türk normları. |
+
+README'ye "Kullanılan açık kaynak parçalar" tablosu eklenir: repo, lisans, alınan fonksiyon (Üye4, K5'e kadar; §10'daki lisans tablosuyla birleştirilir).
+
+### 19.3 Codex önerisi (`03-arch-codex.md`): aşamalı yerel rekonstrüksiyon
+Codex'in önerisi FLAME'siz, CPU öncelikli, 6 araçlı ve morph target tabanlı bir hat öneriyor. Bunlar seçilen mimariyle çelişiyor ve alınmadı:
+- **FLAME'siz kanonik yüz ağı:** kafa bütünlüğü (A5) ve 6 görünümde profil (A3) zayıf kalır; Level 0 zaten bu yolu yedek olarak tutuyor.
+- **Yalnız 6 araç:** B'nin 6 puanlık ek araç kısmı kaybedilir.
+- **"Ölçülmemişse mm iddiası yok":** brief kaydırıcıların mm/derece olmasını şart koşuyor. Bizde iris ölçeği ±%5-6 belirsizlikle gösteriliyor; bu daha dürüst bir orta yol.
+- **DA3-Small ve Gaussian PLY eklentileri:** §11 #10 ve §3'teki kararlarla aynı gerekçeyle dışarıda.
+
+Ama öneri, mimarinin zayıf kaldığı **işletim ve güvenilirlik** tarafında somut katkılar içeriyor. Bunlar alındı:
+
+| Katkı | Nereye | Sahip |
+|---|---|---|
+| Kamera pozunu burundan bağımsız çıpalarla (`solvePnPRansac`) çözmek; burun noktaları ilk poz aşamasında ağırlık 0 | §5.3 aşama 3 (güncellendi) | Efsun |
+| Sunucu yalnız `127.0.0.1`; demoda Vite çıktısı FastAPI'den aynı adresten (tek süreç, CORS yok) | §12.1 işletim kuralları | Üye2 |
+| Atomik yayın: geçici klasöre yaz, GLB'yi geri oku ve test et, sonra yeniden adlandır | §12.1 | Üye2 |
+| İptal bayrağı: işçi her aşama sınırında kontrol eder; silinmiş işin geç sonucu yayımlanmaz | §12.1 | Üye2 |
+| HTTP durum kodları (422 / 413 / 415 / 404 / 409 / 429) | §12.1 | Üye2 |
+| Sert hata ile yumuşak uyarının ayrılması: kullanılabilir bir seti boş bırakmamak | §8.4 zaten böyle (yalnız `NO_FACE` engeller); korunur | Üye2 |
+| Geri alma geçmişine her fare hareketi değil, kaydırıcı bırakıldığında (commit) kayıt eklenir | §7.1 / `history.js` | Üye4 |
+| Doku kapsama maskesi: her texel için gözlendi / gözlenmedi; büyük gözlenmemiş alan kişiye ait gibi gösterilmez | §8.3 doku + §17 #7 güven haritası (aynı veri) | Üye2 + Efsun |
+| Saklı profil hatasını yalnız ortalama değil **medyan ve P90** ile raporlamak | §8.1 benzerlik karnesi, `report.json` | Efsun |
+| Önceden hazırlanmış model canlı üretim gibi sunulmaz; süre iddiası kesintisiz kayıttan | §15 demo kuralı | Üye4 |
+| Model ağırlıkları için SHA-256 envanteri (dosya, sürüm, lisans, özet) | README lisans tablosu | Üye4 |
+
+### 19.4 Bu turdan sonra açık kalan kararlar
+1. **FLAME maske/embedding kullanımı:** Önerilen yukarıda (geliştirmede kullan, README'de işaretle). Efsun onaylar.
+2. **FLAME klasörü:** PR #9 ile `backend/models/flame/` netleşti. `.gitignore`'daki eski `backend/assets/flame/` satırı artık gereksiz ama zararsız.
+3. **Roller:** Muharrem backend'i fiilen üstlendi (PR #9). Ramazan ve Talha'nın rolleri hâlâ onay bekliyor.

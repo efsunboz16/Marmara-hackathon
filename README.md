@@ -1,19 +1,13 @@
 # Marmara Bölgesi Yapay Zeka Hackathonu
 
-> ⚠️ **Bu iskelet konu açıklanmadan ÖNCE hazırlandı. Kesin kullanılacağı anlamına gelmez.**
-> Konu belli olunca `/mimari-kurulu` çalıştırın ve şunu karar verin:
-> - Konu bir **web uygulaması / demo** istiyorsa (girdi → AI → sonuç ekranı) → bu iskeleti kullanın, üzerine ekleyin.
-> - Konu **saf model yarışması** (veri seti + doğruluk skoru), **mobil uygulama**, **belirli bir platform** (bot vb.) ya da
->   daha hızlı bir yol (ör. sadece Streamlit) gerektiriyorsa → iskeleti kullanmayın; `backend/` ve `frontend/` silinebilir.
-> - Veritabanı (Supabase vb.) iskelette **yok**; yalnızca konu veri saklamayı gerektirirse eklenecek.
->
-> Karar verilince bu uyarıyı silin ve aşağıyı projeye göre güncelleyin.
+Proje: fotoğraftan 3D burun simülasyonu (Pro Sicht). Mimari ve API sözleşmesi: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-İskelet: **FastAPI** backend + **React (Vite)** frontend. Frontend açılınca backend'in `/health` adresini çağırıp bağlantı durumunu gösterir.
+**FastAPI** backend + **React (Vite)** frontend. Veritabanı yok (yüz verisi internete çıkmaz).
 
 ## Gereksinimler
-- Python 3.11+
+- Python 3.11+ (3.12 ile test edildi)
 - Node.js 20+
+- NVIDIA GPU ve CUDA 13 destekli güncel sürücü (RTX 5060 Laptop, sürücü 582.05 ile test edildi). `requirements.txt` torch'u PyTorch'un cu130 indeksinden kurar (~3 GB, ilk kurulum 15 dk'ya kadar sürebilir).
 
 ## Kurulum (ilk sefer)
 
@@ -24,7 +18,12 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1        # Mac/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 copy env.example .env               # Mac/Linux: cp env.example .env  → sonra .env'i doldur
+powershell -ExecutionPolicy Bypass -File scripts\download_models.ps1
 ```
+
+Model dosyaları `backend/models/` altına gider ve git'e girmez:
+- `models/mediapipe/face_landmarker.task`: betik indirir.
+- `models/flame/`: `flame2023_Open.pkl`, `FLAME_masks.pkl`, `mediapipe_landmark_embedding.npz`. Kayıt gerektirir, betik indirmez. [flame.is.tue.mpg.de](https://flame.is.tue.mpg.de) → Downloads'tan indirip zip içeriklerini bu klasöre koyun ya da takımdan elden alın. Hugging Face vb. resmi olmayan kopyaları kullanmayın.
 
 > PowerShell "running scripts is disabled" hatası verirse bir kez şunu çalıştırın:
 > `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
@@ -55,6 +54,8 @@ backend/
   main.py            FastAPI uygulaması (CORS ayarlı, /health)
   requirements.txt   Python bağımlılıkları
   env.example        .env şablonu (anahtar isimleri)
+  scripts/           download_models.ps1 (model indirme ve kontrol)
+  models/            FLAME, MediaPipe ağırlıkları (git dışı)
   tests/             pytest testleri
 frontend/
   src/App.jsx        Ana sayfa
