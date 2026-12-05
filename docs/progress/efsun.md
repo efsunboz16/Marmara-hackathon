@@ -45,6 +45,7 @@
 - `mediapipe_landmark_embedding.npz` ve `FLAME_masks.pkl` readme'lerinde lisans yazmıyor; geliştirmede kullanılıyor (§19 kararı), README'de işaretlenmeli.
 
 ## Başkalarından beklenenler / başkalarına söylenecekler
+- **Talha + Muharrem (örtüşme bağlandı, dal `feat/ortusme-baglama`, kullanıcı onayıyla senin dosyalarına dokundum):** `Upload.jsx` `onDone(job, elapsedS, files)`, `App.jsx` `photos` prop'u, `Editor.jsx` "Fotoğraf üstü" düğmesi + saydamlık + tel kafes, `App.css` `.photo-ov`. Görünüm düğmesi fotoğraf slotunu seçer (kamerası + fotoğrafı olanlar; yoksa ön). Level 0 ve mock'ta düğme kapalı. Ölçüm çizgileri için kullanılan `overlay` ref'ine dokunmadım (yeni ref `photoOv`). Beğenmediğiniz yeri değiştirin; yalnız `photos` akışını koruyun.
 - **Talha (istek):** `viewer/overlay.js` hazır ve testli ama `Editor.jsx`'te kullanılmıyor; örtüşme modu ekranda yok. Bir "Fotoğrafla karşılaştır" düğmesi + `new Overlay(...)` bağlaması gerekiyor (birlikte yapabiliriz).
 - **Muharrem (istek):** `Upload.jsx`'te fotoğraf önizlemesi ve sürükle-bırak ile yaw'dan otomatik yuva ataması yok (`TODO(Üye3)` duruyor). Örtüşme için seçilen fotoğraflar tarayıcı belleğinde Editor'e aktarılmalı.
 - **Ramazan:** gerçek hat artık çalışıyor; notundaki "FLAME yok, fotoğraf yok" engeli kalktı. Demo metnini gerçek sonuçlarla güncelle (sayılar "Sıradaki 3 iş" 3. maddede).
