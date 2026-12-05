@@ -74,6 +74,9 @@ def _run_mock(inputs, out_dir: Path, options: dict, on_stage) -> dict:
 
 
 def _cli() -> None:
+    import sys
+
+    sys.stdout.reconfigure(encoding="utf-8")  # Windows konsolu (cp1252) Türkçe karakterde düşmesin
     ap = argparse.ArgumentParser(description="run_pipeline'ı API'siz çalıştırır.")
     for s in ("front", "right45", "left45"):
         ap.add_argument(f"--{s}", required=True, type=Path)

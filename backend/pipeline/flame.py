@@ -25,11 +25,14 @@ DEFAULT_PKL = MODELS / "flame2023_Open.pkl"
 
 
 # ---------------------------------------------------------------- pkl okuma
-def _install_chumpy_stub() -> None:
-    """Eski FLAME pkl'leri chumpy nesnesi içerir; chumpy kurmadan okumak için sahte modül.
-    Ch nesnesinin dizisi `x` alanındadır."""
+STUB_NAMES = ("chumpy", "chumpy.ch", "chumpy.ch_ops", "chumpy.reordering", "chumpy.utils", "chumpy.logic")
+
+
+def _install_chumpy_stub() -> list[str]:
+    """Eski FLAME pkl'leri chumpy nesnesi içerir; chumpy kurmadan okumak için GEÇİCİ sahte modül.
+    Ch nesnesinin dizisi `x` alanındadır. Dönüş: eklenen modül adları (okuma bitince silinir)."""
     if "chumpy" in sys.modules:
-        return
+        return []
 
     class Ch:  # noqa: D401 — yalnız unpickle için
         def __new__(cls, *a, **k):
@@ -41,11 +44,17 @@ def _install_chumpy_stub() -> None:
         def __array__(self, dtype=None, copy=None):
             return np.asarray(self.__dict__.get("x"), dtype=dtype)
 
-    for name in ("chumpy", "chumpy.ch", "chumpy.ch_ops", "chumpy.reordering", "chumpy.utils", "chumpy.logic"):
+    def _getattr(attr, _Ch=Ch):
+        if attr.startswith("__"):          # inspect/torch modül sorgularına sahte sınıf dönmesin
+            raise AttributeError(attr)
+        return _Ch                         # bilinmeyen her chumpy sınıfı Ch olsun
+
+    for name in STUB_NAMES:
         mod = types.ModuleType(name)
         mod.__dict__.update(Ch=Ch, Select=Ch, add=Ch, subtract=Ch, multiply=Ch, transpose=Ch, dot=Ch)
-        mod.__getattr__ = lambda attr, _Ch=Ch: _Ch  # bilinmeyen her sınıf Ch olsun
+        mod.__getattr__ = _getattr
         sys.modules[name] = mod
+    return list(STUB_NAMES)
 
 
 def _dense(a) -> np.ndarray:
@@ -60,9 +69,13 @@ def load_flame_dict(path: Path = DEFAULT_PKL) -> dict:
         raise FileNotFoundError(
             f"FLAME bulunamadı: {path}. flame.is.tue.mpg.de → FLAME 2023 Open indirip bu klasöre koyun."
         )
-    _install_chumpy_stub()
-    with open(path, "rb") as fh:
-        d = pickle.load(fh, encoding="latin1")
+    added = _install_chumpy_stub()
+    try:
+        with open(path, "rb") as fh:
+            d = pickle.load(fh, encoding="latin1")
+    finally:
+        for name in added:
+            sys.modules.pop(name, None)
     return {k: (_dense(v) if k != "kintree_table" else np.asarray(v)) for k, v in d.items()
             if not isinstance(v, (str, bytes))}
 

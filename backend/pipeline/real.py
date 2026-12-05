@@ -19,8 +19,8 @@ from .output import build_meta, write_glb, write_json
 ASSETS = Path(__file__).resolve().parent / "assets"
 PHOTO_SLOTS = ("front", "right45", "left45", "right90", "left90")
 FIT_SLOTS = ("front", "right45", "left45")
-# TODO(Efsun, K0): geliştirme setinde doğrula. right45 = kişinin SAĞ yanı görünür.
-RIGHT_YAW_SIGN = -1.0
+# Geliştirme setinde doğrulandı (4 kişi): right45 (kişinin SAĞ yanı görünür) → yaw pozitif (+37..+49°).
+RIGHT_YAW_SIGN = 1.0
 
 _CACHE: dict = {}
 
@@ -40,7 +40,9 @@ def _models(device=None):
     if "flame" not in _CACHE:
         from .flame import FlameModel
 
-        _CACHE["flame"] = FlameModel.load(device=device)
+        # Fit CPU'da: küçük problem (105 nokta, 5023 köşe), GPU'da çekirdek ek yükü baskın.
+        # Ölçüm (efsun, ısınmış): CPU 2,0 sn, GPU 5,9 sn; sonuçlar aynı. GPU DAViD'e kalır.
+        _CACHE["flame"] = FlameModel.load(device=device or "cpu")
         _CACHE["emb"] = load_mp_embedding()
         _CACHE["landmarker"] = Landmarker()
     return _CACHE["flame"], _CACHE["emb"], _CACHE["landmarker"]
@@ -78,9 +80,13 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     stage("quality", 0.0)
     flame, emb, lmk = _models()
     images, dets = {}, {}
+    profiles = {}
     for slot in PHOTO_SLOTS:
         if slot in inputs:
             img, f35 = load_image(inputs[slot])
+            if slot in ("right90", "left90"):
+                profiles[slot] = (img, f35)       # MediaPipe ±90°'de yüz bulmaz; profil aşaması siluetle kullanır
+                continue
             det = lmk.detect(img)
             if det is None:
                 if slot == "front":
@@ -88,7 +94,7 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
                 warnings.append(_warn("NO_FACE_VIEW", f"{slot} fotoğrafında yüz bulunamadı; atlandı.", "warn"))
                 continue
             images[slot], dets[slot] = (img, f35), det
-    slots_used = {s: s for s in dets}
+    slots_used = {s: s for s in dets} | {s: s for s in profiles}
     r, l = dets.get("right45"), dets.get("left45")
     if r and l and np.sign(r.yaw_deg) != RIGHT_YAW_SIGN and np.sign(l.yaw_deg) == RIGHT_YAW_SIGN:
         dets["right45"], dets["left45"] = l, r
@@ -145,6 +151,7 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     V_mm = V * 1000.0 * s
 
     tl = _template_landmarks(flame.n_vertices)
+    Rf, o = np.eye(3), np.zeros(3)                     # kafa çerçevesi: X_head = Rf (1000 s X − o) − sh
     if tl and all(k in tl for k in ("tragion_l", "tragion_r", "orbitale_l", "orbitale_r")):
         Rf, o = head_frame(*(V_mm[tl[k]] for k in ("tragion_l", "tragion_r", "orbitale_l", "orbitale_r")))
         V_mm = apply_frame(V_mm, Rf, o)
@@ -152,7 +159,8 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
         warnings.append(_warn("FRAME_APPROX", "Frankfort noktaları tanımlı değil; FLAME çerçevesi kullanıldı."))
     from .tools import mirror_map
 
-    V_mm[:, 0] -= symmetrize_midplane(V_mm, mirror_map(V_mm))
+    sh = np.array([symmetrize_midplane(V_mm, mirror_map(V_mm)), 0.0, 0.0])
+    V_mm = V_mm - sh
     faces = flame.a.faces
     L = {k: v for k, v in (tl or {}).items() if k in (
         "glabella", "nasion", "rhinion", "supratip", "pronasale", "columella", "subnasale",
@@ -176,11 +184,19 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     stage("export", 0.9)
     out_dir.mkdir(parents=True, exist_ok=True)
     g2t = write_glb(out_dir / "model.glb", V_mm, faces, uv, glb_to_topo, glb_faces, texture)
-    cams = [{"slot": v.name, "width": v.width, "height": v.height,
-             "fx": float(res.focal_px[i]), "fy": float(res.focal_px[i]),
-             "cx": v.width / 2, "cy": v.height / 2,
-             "rvec": [float(a) for a in res.rvecs[i]], "t": [float(a) for a in res.tvecs[i] * 1000 * s]}
-            for i, v in enumerate(views)]
+    # Giriş kameraları kafa çerçevesinde (mm): x_cam ∝ R_h X_head + t_h  (örtüşme modu, §12.5)
+    from .fit import _rodrigues as _rod
+
+    cams = []
+    for i, v in enumerate(views):
+        Rc = _rod(torch.tensor(res.rvecs[i], dtype=torch.float64)).numpy()
+        Rh = Rc @ Rf.T
+        th = Rh @ sh + Rc @ o + 1000.0 * s * res.tvecs[i]
+        cams.append({"slot": v.name, "width": v.width, "height": v.height,
+                     "fx": float(res.focal_px[i]), "fy": float(res.focal_px[i]),
+                     "cx": v.width / 2, "cy": v.height / 2,
+                     "R": [[round(float(a), 6) for a in row] for row in Rh], "t": [round(float(a), 3) for a in th],
+                     "convention": "opencv: u = fx·x/z + cx, +y aşağı"})
     scale_info = {"method": "iris" if model_iris else "flame", "iris_mm": 11.7, "uncertainty_pct": 5.5,
                   "factor": round(s, 4), "model_iris_mm": round(model_iris, 2) if model_iris else None}
     job_id = out_dir.name.removesuffix(".tmp")

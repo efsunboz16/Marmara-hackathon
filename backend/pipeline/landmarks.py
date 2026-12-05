@@ -72,7 +72,7 @@ class Detection:
 
 def _euler_from_matrix(M: np.ndarray):
     """Kanonik → gözlenen dönüşten yaw/pitch/roll (derece).
-    TODO(Efsun, K0): işaretler geliştirme setinde doğrulanacak; `right45` = kişinin SAĞ yanı görünür."""
+    Geliştirme setinde doğrulandı: `right45` (kişinin SAĞ yanı görünür) → yaw > 0. ±90°'de MediaPipe yüz bulmaz."""
     R = M[:3, :3] / np.linalg.norm(M[:3, 0])
     yaw = np.degrees(np.arctan2(R[0, 2], R[2, 2]))
     pitch = np.degrees(np.arcsin(np.clip(-R[1, 2], -1, 1)))
