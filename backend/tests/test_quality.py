@@ -85,7 +85,10 @@ def test_label_matches_assign_slots():
     for yaw in range(-89, 90, 3):
         v = {"name": "a", "kind": "face", "yaw_deg": float(yaw), "pitch_deg": 0.0, "side": None}
         got = views.assign_slots([v], set(), right_sign=1.0)
-        assert got.get(views.label(v, right_sign=1.0)) == "a", yaw
+        # tek fotoğraf: önden değilse etiketi yan ama iş onu ön sayar (yoksa NO_FACE ile düşüyordu; FRONT_GUESSED)
+        assert got.get(views.label(v, right_sign=1.0)) == "a" or got == {"front": "a"}, yaw
+        two = views.assign_slots([v, {**v, "name": "b", "yaw_deg": 0.0}], set(), right_sign=1.0)
+        assert two.get(views.label(v, right_sign=1.0)) == "a" or abs(yaw) <= views.FRONT_MAX, yaw
 
 
 class FakeDet:
