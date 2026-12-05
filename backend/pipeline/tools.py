@@ -161,6 +161,40 @@ RADII_MM = {
 }
 
 
+def dorsum_weights(P: np.ndarray, L: dict[str, int], sag_n: np.ndarray, lat_full: float = 4.0,
+                   lat_zero_top: float = 12.0, lat_zero_bottom: float = 20.0, depth: float = 24.0):
+    """Sırt kemeri bölgesi: top değil, sırt boyunca uzanan yumuşak şerit. → (köşeler, ağırlıklar, probe köşesi).
+
+    Klinik hedef: kemer alma kökten uca düz, pürüzsüz sırt çizgisi; kesit oval kalır (ters-V olmaz).
+    - Sırt boyunca: s = nasion→supratip ekseninde konum (0..1); sin²(π·u), uçlarda eğimi de 0.
+    - Yanal: |x| ≤ lat_full tam, sonra cos² ile 0; sıfır sınırı kökte lat_zero_top, supratipte
+      lat_zero_bottom (burun kökte dar; göz bölgesi korunur).
+    - Derinlik: sırt çizgisinin depth/2 gerisine kadar tam, depth'te 0 (iç yüzey/yanak alınmaz).
+    Ölçüm (scripts/tool_sharpness.py, gerçek kafa, −4 mm): komşu üçgen açısı artışı 41,5° → 11,5°,
+    >10° kırılan kenar 32 → 5; göz bölgesi kayması 1,3 → 0,17 mm.
+    """
+    nas, st = P[L["nasion"]], P[L["supratip"]]
+    axis = st - nas
+    length = float(np.linalg.norm(axis))
+    ax = axis / length
+    s = ((P - nas) @ ax) / length
+    line = nas + np.outer(np.clip(s, 0, 1) * length, ax)
+    behind = (line - P) @ sag_n                                  # + : sırt çizgisinin gerisinde
+    u = np.clip(s, 0, 1)                                         # nasion ve uç sabit: probe doğrusu kaymaz
+    along = np.sin(np.pi * u) ** 2
+    x = np.abs(P[:, 0])
+    zero = lat_zero_top + (lat_zero_bottom - lat_zero_top) * np.clip(s, 0, 1)
+    q = np.clip((x - lat_full) / np.maximum(zero - lat_full, 1e-6), 0, 1)
+    lat = np.cos(0.5 * np.pi * q) ** 2
+    dz = np.clip(1 - (behind - 0.5 * depth) / (0.5 * depth), 0, 1)
+    w = along * lat * dz * (P[:, 2] > nas[2] - 25)
+    mid = np.flatnonzero((x < 2) & (w > 0))
+    probe = int(mid[np.argmax(w[mid])]) if len(mid) else int(np.argmax(w))
+    w = np.minimum(w / w[probe], 1.0)                            # sözleşme: probe köşesinde ağırlık 1
+    idx = np.flatnonzero(w > 1e-3)
+    return idx, w[idx], probe
+
+
 def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict | None = None, mirror=None):
     """→ (tools, dorsum, sagittal_normal). P mm, kafa çerçevesi. mirror: ayna eşlemesi (yoksa mirror_map(P));
     sağ/sol ölçüm çiftleri ayna eşi seçilir (aynı yükseklik ve derinlik: genişlik değişimi = değer)."""
@@ -199,8 +233,7 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
 
     lateral = lambda idx: [[0.5 * np.sign(P[i, 0]) if abs(P[i, 0]) > 1e-6 else 0.0, 0, 0] for i in idx]  # noqa: E731
 
-    hump = L["rhinion"]
-    idx, w = region([hump], R["dorsal_hump"])
+    idx, w, hump = dorsum_weights(P, L, sag_n)
     add("dorsal_hump", "Burun sırtı kemeri", "temel", "mm", -4, 2, 0.1, "right90", "translate",
         idx, w, [sag_n] * len(idx),
         probe={"kind": "point_line_distance", "vertex": hump, "line": ["nasion", "pronasale"]})
