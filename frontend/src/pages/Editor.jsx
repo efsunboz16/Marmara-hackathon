@@ -20,6 +20,7 @@ import {
   measurements,
   measurementStatus,
 } from '../tools/measure'
+import { diffColors, diffScale, legendGradient, signedDisplacement, topoNormals } from '../features/diffmap'
 import { applyTools, limitToFoldFree, maxDisplacement, toolById } from '../tools/noseTools'
 import { VIEW_LABELS } from '../viewer/cameras'
 import { Viewer } from '../viewer/Viewer'
@@ -44,6 +45,8 @@ export default function Editor({ job, elapsedS, onBack }) {
   const [mode, setMode] = useState('single')
   const [curtain, setCurtain] = useState(0.5)
   const [showMeas, setShowMeas] = useState(false)
+  const [showDiff, setShowDiff] = useState(false)
+  const [faces, setFaces] = useState(null) // topo üçgenleri (viewer.topoFaces), yüklemeden sonra
   const [exportInfo, setExportInfo] = useState(null)
   const [subject, setSubject] = useState(() => safeSubject(localStorage.getItem('prosicht.subject')))
   const pickSubject = (s) => {
@@ -75,6 +78,7 @@ export default function Editor({ job, elapsedS, onBack }) {
         const b = await v.load(buf.slice(0), m)
         if (cancelled) return
         overlay.current = createMeasureOverlay(v)
+        setFaces(v.topoFaces)
         setMeta(m)
         setBase(b)
       } catch (e) {
@@ -107,11 +111,38 @@ export default function Editor({ job, elapsedS, onBack }) {
       overlay.current?.setView(view)
     }
   }, [showMeas, meta, base, edited, view])
+  // Fark haritası (F16): sonrası − öncesi, öncesi yüzey normali boyunca (mm). Kaydırıcıyla anlık güncellenir.
+  const baseNormals = useMemo(() => (base && faces ? topoNormals(base, faces) : null), [base, faces])
+  const diff = useMemo(() => {
+    if (!showDiff || !meta || !edited || !baseNormals) return null
+    const signed = signedDisplacement(base, edited, faces, baseNormals)
+    const scale = diffScale(signed)
+    return { ...scale, colors: diffColors(signed, scale.max, meta.topology.glb_to_topo) }
+  }, [showDiff, meta, base, edited, faces, baseNormals])
+  useEffect(() => viewer.current?.setDiffColors(diff?.colors ?? null), [diff])
+
   const toggleMeas = () => {
     if (!showMeas && !['right90', 'left90'].includes(view)) goView('right90') // çizgiler profilde okunur
     setShowMeas((s) => !s)
   }
 
+  // Perde tutamacı: görüntüleyicinin üstünde sürüklenebilir dikey çizgi (OrbitControls'a geçmez).
+  const startCurtainDrag = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    const rect = box.current.getBoundingClientRect()
+    const move = (ev) => setCurtain(Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width)))
+    const up = () => {
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
+    }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+  }
   const goView = (id) => {
     setView(id)
     viewer.current?.setView(id)
@@ -190,11 +221,36 @@ export default function Editor({ job, elapsedS, onBack }) {
       <div className="viewer-col">
         <div className="viewer" ref={box}>
           {mode === 'curtain' && (
-            <input className="curtain" type="range" min="0" max="1" step="0.001" value={curtain}
-              onChange={(e) => setCurtain(+e.target.value)} aria-label="Perde" />
+            <div className="curtain-handle" style={{ left: `${curtain * 100}%` }}
+              role="slider" tabIndex={0} aria-label="Perde (öncesi solda, sonrası sağda)"
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(curtain * 100)}
+              onPointerDown={startCurtainDrag}
+              onKeyDown={(e) => {
+                const d = { ArrowLeft: -0.02, ArrowRight: 0.02, Home: -1, End: 1 }[e.key]
+                if (d) { e.preventDefault(); setCurtain((c) => Math.min(1, Math.max(0, c + d))) }
+              }}>
+              <span className="knob" aria-hidden="true">⟷</span>
+            </div>
           )}
           {mode !== 'single' && <span className="tag left">Öncesi</span>}
-          {mode !== 'single' && <span className="tag right">Sonrası</span>}
+          <span className="tag right">{mode === 'single' ? 'Sonrası (düzenlenmiş)' : 'Sonrası'}</span>
+          {diff && (
+            <div className={`diff-legend ${mode === 'single' ? '' : 'right'}`} role="img"
+              aria-label={`Fark haritası lejantı: mavi içeri, kırmızı dışarı, ölçek artı eksi ${diff.max} milimetre`}>
+              <div className="diff-title">Fark haritası: sonrası − öncesi (mm)</div>
+              <div className="diff-bar" style={{ background: legendGradient() }} />
+              <div className="diff-ticks"><span>−{diff.max}</span><span>0</span><span>+{diff.max}</span></div>
+              <div className="diff-ticks sub"><span>içeri (küçültme)</span><span>dışarı (büyütme)</span></div>
+              <div className="diff-peak">
+                {diff.peak === 0 ? 'Değişiklik yok' : (
+                  <>
+                    <span>En çok içeri: {diff.inward < -0.05 ? `−${Math.abs(diff.inward).toFixed(1)} mm` : '—'}</span>
+                    <span>En çok dışarı: {diff.outward > 0.05 ? `+${diff.outward.toFixed(1)} mm` : '—'}</span>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
         </div>
         <div className="toolbar">
           {Object.entries(VIEW_LABELS).map(([id, label]) => (
@@ -206,6 +262,7 @@ export default function Editor({ job, elapsedS, onBack }) {
           ))}
           <span className="sep" />
           <button className={showMeas ? 'on' : ''} onClick={toggleMeas} disabled={!meta}>Ölçüm çizgileri</button>
+          <button className={showDiff ? 'on' : ''} onClick={() => setShowDiff((s) => !s)} disabled={!meta}>Fark haritası</button>
         </div>
       </div>
 
