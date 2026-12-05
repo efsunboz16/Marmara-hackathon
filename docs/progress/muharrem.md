@@ -16,8 +16,13 @@
 - `download_models.ps1`: `canonical_face_model.obj` indiriyor; FLAME masks/embedding artık isteğe bağlı (uyarı, çıkış 0).
 - pytest: 15 test (8 yeni, gerçek yüz yok).
 
+## Geliştirme seti ölçümleri (4 kişi × 5 açı, 3024×4032, `backend/data/devset/`, git dışı)
+- **MediaPipe tespit: 13/20.** Ön 4/4, 45° 8/8, **90° 1/8** (yalnız bir sol profil, yaw −72°). MediaPipe profili bulamıyor → 90° yuvası için `check-photo` ve fit MediaPipe'a güvenemez; siluet (DAViD maskesi) yolu gerekli.
+- **Yaw (dönüşüm matrisinden):** ön −1..+1°; `45_sag` +39..+49°; `45_sol` −35..−53°. Burun görüntüde `sag`'da sağa, `sol`'da sola kayıyor (±0.40..0.49) → dosya etiketindeki `sag` = **kişinin sağı görünür** = sözleşmedeki `right45`. Etiketler tutarlı.
+- **Level 0 (4 ön foto):** kişi başı 0.13-0.15 sn (model yüklendikten sonra), GLB 155-214 KB, ölçek 4/4 iris. İç kantus 30.9-33.9 mm, dış kantus 84.5-87.5 mm, burun uzunluğu 47.6-49.4 mm (yetişkin normlarında). Nasofrontal ~140° (norm üstü: tek önden fotoğrafta derinlik zayıf, MediaPipe kökü sığ veriyor). Burun ölçümleri kişiler arasında çok benzer → level 0 burun şekli büyük ölçüde MediaPipe önselinden geliyor; kişiye özgü burun FLAME + profil hattıyla gelecek.
+
 ## Yarım kalan iş
-- Level 0'ın gerçek fotoğrafla denenmesi: takım üyesinin kendi fotoğrafları `backend/data/` altına (git dışı) konunca `python fallback.py --front ... --out ...`.
+- Level 0 modellerinin görüntüleyicide gözle kontrolü (takım bakacak; Claude görüntü açmıyor).
 
 ## Sıradaki 3 iş
 1. Gerçek fotoğrafla level 0 + Ramazan'ın görüntüleyicisinde kontrol (K1).
