@@ -40,8 +40,8 @@ Ayrıntı ve sahiplik: `docs/ARCHITECTURE.md` §13.1.
 Görev dağılımı, saat saat işler ve "bitti" ölçütleri: `docs/GOREVLER.md`.
 - Efsun: AI / model (`backend/pipeline/`, `shared/mock/` üreticisi)
 - Muharrem (Üye2): Backend + demo makinesi
-- Ramazan (Üye3, öneri): Frontend (`api.js`, `pages/`, `viewer/`)
-- Talha (Üye4, öneri): Araçlar + entegrasyon + sunum (`tools/`, `features/`, README)
+- Ramazan (Üye3): Frontend (`api.js`, `pages/`, `viewer/`)
+- Talha (Üye4): Araçlar + entegrasyon + sunum (`tools/`, `features/`, README)
 
 ## API sözleşmesi
 Tam sözleşme, JSON örnekleri ve şemalar: `docs/ARCHITECTURE.md` §12. Değişiklik önce oraya ve `shared/mock/` dosyalarına yazılır.

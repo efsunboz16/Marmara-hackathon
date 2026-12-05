@@ -1,7 +1,7 @@
 # Görev dağılımı: 4 kişi paralel (5 Aralık 13:30 → 6 Aralık 13:30)
 
 Kaynak: `docs/ARCHITECTURE.md`. Mimari kararlar orada; bu belge yalnızca **kim, neyi, hangi sırayla** yapacağını söyler.
-Roller: Efsun ve Muharrem kesin. Ramazan ve Talha öneridir; ilk 15 dakikada onaylanır, sonra bu satır silinir.
+Roller onaylı (5 Aralık): Efsun AI, Muharrem backend, Ramazan frontend, Talha araçlar + entegrasyon + sunum.
 
 ## 0. Neden aynı anda çalışabiliyoruz
 
@@ -60,8 +60,8 @@ Herkes önce: bu belgede kendi bölümü + §0 tablosu, `AGENTS.md`, `ARCHITECTU
 |---|---|---|
 | **Efsun** | AI / model | `backend/pipeline/**`, `shared/mock/make_mock.py`, `mock_meta.json`, `mock_head.glb` |
 | **Muharrem** | Backend + demo makinesi | `backend/main.py`, `jobs.py`, `quality.py`, `errors.py`, `video.py`, `david.py`, `texture/`, `export/`, `scripts/`, `tests/`, `requirements.txt` |
-| **Ramazan** (öneri) | Frontend | `frontend/src/api.js`, `App.*`, `pages/`, `viewer/`, `index.css`, `package.json` |
-| **Talha** (öneri) | Araçlar + entegrasyon + sunum | `frontend/src/tools/`, `frontend/src/features/`, `shared/mock/mock_report.json`, `mock_changes.json`, `README.md`, sunum |
+| **Ramazan** | Frontend | `frontend/src/api.js`, `App.*`, `pages/`, `viewer/`, `index.css`, `package.json` |
+| **Talha** | Araçlar + entegrasyon + sunum | `frontend/src/tools/`, `frontend/src/features/`, `shared/mock/mock_report.json`, `mock_changes.json`, `README.md`, sunum |
 
 ---
 
