@@ -50,3 +50,9 @@
 ## Git kapsamı
 
 Yalnızca `docs/progress/ramazan.md` ve `docs/progress/ramazan-demo.md` Ramazan görevi kapsamında değiştirilebilir. Diğer yerel değişiklikler, Efsun notları, kullanıcı verileri ve model dosyaları bu görev kapsamı dışındadır.
+
+## GitHub aktarım doğrulaması
+
+- Ramazan dalı `feat/frontend-upload-ux` yerel ve uzak Git referanslarında aynı commit'i gösterdi; bu kontrol sırasında Ramazan belgeleri için gönderilmeyi bekleyen değişiklik yoktu.
+- GitHub API üzerinden PR listesi okunurken `404` alındı. Aynı depo ve dal Git aktarım protokolüyle okunabildiğinden bu yanıt, PR'ın veya uzak dalın olmadığı anlamına gelmez; yalnızca API üzerinden PR durumu doğrulanamadı.
+- Dalın Ramazan kapsamındaki değişiklikleri ilerleme notu, demo notu ve bunlara ait iki mock ekran görüntüsüdür. Bu kapsam dışındaki yerel dosyalar PR'a eklenmemelidir.
