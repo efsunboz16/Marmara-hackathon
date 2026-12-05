@@ -39,8 +39,9 @@ def run_pipeline(
     mode = options.get("mode") or os.getenv("PIPELINE_MODE", "mock")
     if mode == "mock":
         return _run_mock(inputs, Path(out_dir), options, on_stage)
-    # TODO(Efsun): gerçek hat — quality → video → david → fit → profile → nose_refine → scale → texture → export
-    raise NotImplementedError("Gerçek hat henüz yok; PIPELINE_MODE=mock kullanın.")
+    from .real import run_real
+
+    return run_real(inputs, Path(out_dir), options, on_stage, david=david, bake_texture=bake_texture)
 
 
 def _run_mock(inputs, out_dir: Path, options: dict, on_stage) -> dict:
