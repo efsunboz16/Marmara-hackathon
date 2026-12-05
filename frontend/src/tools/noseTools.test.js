@@ -15,6 +15,7 @@ import {
   clampToolValue,
   countFlippedTriangles,
   gatherFromGlb,
+  limitToFoldFree,
   measureProbe,
   scatterToGlb,
 } from './noseTools'
@@ -167,6 +168,51 @@ for (const [fixture, metaFile, glbFile] of FIXTURES) {
         expect(countFlippedTriangles([0, 1, 2], before, line)).toBe(1)
       })
 
+      it('limitToFoldFree: katlayan değerde son geçerli step değerinde durur', () => {
+        // Tek üçgen; araç 1. köşeyi −X'e iter. Değer ≥ 1 mm olunca üçgen ters döner.
+        const tri = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
+        const m = {
+          tools: [{ id: 't', type: 'translate', unit: 'mm', min: -5, max: 5, step: 0.1,
+            vertices: [1], weights: [1], directions: [[-1, 0, 0]] }],
+        }
+        expect(limitToFoldFree(tri, m, [0, 1, 2], {}, 't', 0.5)).toEqual({ value: 0.5, limited: false })
+        expect(limitToFoldFree(tri, m, [0, 1, 2], {}, 't', -3)).toEqual({ value: -3, limited: false })
+        expect(limitToFoldFree(tri, m, [0, 1, 2], {}, 't', 3)).toEqual({ value: 0.9, limited: true })
+        expect(limitToFoldFree(tri, m, [0, 1, 2], { t: 0.4 }, 't', 9)).toEqual({ value: 0.9, limited: true })
+      })
+
+      it('limitToFoldFree: katlanmış durumdan güvenli yöne çıkılabilir, daha kötüsüne gidilemez', () => {
+        // Geri al/yinele ile t = 2 (katlanmış) gelinmiş olsun.
+        const tri = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
+        const m = {
+          tools: [{ id: 't', type: 'translate', unit: 'mm', min: -5, max: 5, step: 0.1,
+            vertices: [1], weights: [1], directions: [[-1, 0, 0]] }],
+        }
+        expect(limitToFoldFree(tri, m, [0, 1, 2], { t: 2 }, 't', 0)).toEqual({ value: 0, limited: false })
+        expect(limitToFoldFree(tri, m, [0, 1, 2], { t: 2 }, 't', 1.5)).toEqual({ value: 1.5, limited: false })
+      })
+
+      it('limitToFoldFree: sürükleme önbelleği sınırı hatırlar ve sonucu değiştirmez', () => {
+        const tri = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
+        const m = {
+          tools: [{ id: 't', type: 'translate', unit: 'mm', min: -5, max: 5, step: 0.1,
+            vertices: [1], weights: [1], directions: [[-1, 0, 0]] }],
+        }
+        const cache = {}
+        expect(limitToFoldFree(tri, m, [0, 1, 2], {}, 't', 3, cache)).toEqual({ value: 0.9, limited: true })
+        expect(cache).toMatchObject({ id: 't', good: 0.9 })
+        expect(limitToFoldFree(tri, m, [0, 1, 2], {}, 't', 4, cache)).toEqual({ value: 0.9, limited: true })
+        expect(limitToFoldFree(tri, m, [0, 1, 2], {}, 't', 0.5, cache)).toEqual({ value: 0.5, limited: false })
+      })
+
+      it('limitToFoldFree: gerçek kafada uç değerler sınırlanmaz', () => {
+        for (const t of meta.tools) {
+          for (const v of [t.min, t.max]) {
+            expect(limitToFoldFree(base, meta, topoTriangles, {}, t.id, v)).toEqual({ value: v, limited: false })
+          }
+        }
+      })
+
       it('countFlippedTriangles: aynı konumda 0, aynalanmış üçgende 1', () => {
         const before = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
         expect(countFlippedTriangles([0, 1, 2], before, before)).toBe(0)
@@ -230,15 +276,10 @@ for (const [fixture, metaFile, glbFile] of FIXTURES) {
     })
 
     describe('measurements', () => {
-      // nasofrontal tanımı §8.7'ye göre değişti (nasion-rhinion; önce nasion-pronasale). Efsun
-      // make_mock.py ve tools.py'yi aynı tanıma çekip mock'u yeniden üretince bu istisna silinir.
-      const DEFINITION_CHANGED = new Set(['nasofrontal_deg'])
-
-      it('mock meta measurements_before ile aynı', () => {
+      // Backend (tools.py measurements) ile aynı tanım: alın-burun = glabella-nasion-rhinion (PR #23).
+      it('meta measurements_before ile aynı (backend ve frontend aynı tanım)', () => {
         const m = measurements(base, meta)
-        for (const [k, v] of Object.entries(meta.measurements_before)) {
-          if (!DEFINITION_CHANGED.has(k)) expect(m[k]).toBeCloseTo(v, 0)
-        }
+        for (const [k, v] of Object.entries(meta.measurements_before)) expect(m[k]).toBeCloseTo(v, 0)
       })
 
       it('alın-burun açısı glabella-nasion-rhinion üçlüsünden', () => {
