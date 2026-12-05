@@ -55,7 +55,7 @@ export async function checkPhoto(file, slot) {
   return (await request('/api/check-photo', { method: 'POST', body: fd })).json()
 }
 
-/** §12.3 — files: {front, right90, left90, right45?, left45?, video?}; options: {known_ipd_mm?, subject_label?} */
+/** §12.3 — files: {front, right45, left45, right90?, left90?, video?}; options: {known_ipd_mm?, subject_label?} */
 export async function createJob(files, options = {}) {
   if (USE_MOCK) return mockCreate()
   const fd = new FormData()

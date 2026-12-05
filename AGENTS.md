@@ -47,8 +47,8 @@ Görev dağılımı, saat saat işler ve "bitti" ölçütleri: `docs/GOREVLER.md
 Tam sözleşme, JSON örnekleri ve şemalar: `docs/ARCHITECTURE.md` §12. Değişiklik önce oraya ve `shared/mock/` dosyalarına yazılır.
 - Birimler: GLB metre; tüm JSON'lar mm ve derece. Kafa çerçevesi: +X kişinin solu, +Y yukarı, +Z ileri (Frankfort). `right45`/`right90` = kişinin **sağ** tarafı görünür.
 - `GET /health` → `{status, gpu, models_loaded, version}`
-- `POST /api/check-photo` (multipart `file`, `slot`: `front`, `right90`, `left90`, `right45`, `left45`) → `{slot, ok, detected_slot, yaw_deg, pitch_deg, roll_deg, blur, brightness, face_ratio, neutral, warnings[{code, severity, message}]}`
-- `POST /api/jobs` (multipart `front`, `right90`, `left90`; isteğe bağlı `right45`, `left45`, `video`, `known_ipd_mm`, `subject_label`) → 202 `{job_id, status, created_at}`
+- `POST /api/check-photo` (multipart `file`, `slot`: `front`, `right45`, `left45`, `right90`, `left90`) → `{slot, ok, detected_slot, yaw_deg, pitch_deg, roll_deg, blur, brightness, face_ratio, neutral, warnings[{code, severity, message}]}`
+- `POST /api/jobs` (multipart `front`, `right45`, `left45`; isteğe bağlı `right90`, `left90`, `video`, `known_ipd_mm`, `subject_label`) → 202 `{job_id, status, created_at}`
 - `GET /api/jobs/{id}` (500 ms yoklama) → `{job_id, status: queued|running|done|error, stage, progress, level: refined|flame|fallback, timings{..., total_s}, warnings[], slots_used, result{glb_url, meta_url, report_url, preview_glb_url}, error}`
 - `GET /api/jobs/{id}/model.glb` (düzenlenmemiş, gömülü doku), `/meta.json` (landmark'lar, `glb_to_topo`, ayna çiftleri, 12 aracın köşe/ağırlık/yön/pivot/probe tanımı, görünümler, girdi kameraları, ölçümler), `/report.json` (benzerlik karnesi), `/model_obj.zip`
 - `POST /api/jobs/{id}/export` (`{changes, pafta_pdf_base64}`) → `{zip_url, files[]}`; `GET /api/jobs/{id}/export.zip`

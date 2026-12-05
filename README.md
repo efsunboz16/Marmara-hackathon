@@ -1,6 +1,6 @@
 # Fotoğraftan 3D Burun Simülasyonu (Pro Sicht, Marmara Bölgesi Yapay Zeka Hackathonu)
 
-Telefonla çekilmiş 3 temel fotoğraftan (ön, sağ profil, sol profil; isteğe bağlı sağ/sol 45° görünümler) kişiye özgü, **dokulu** bir 3D kafa üretir. Burnu 12 araçla **mm/derece** cinsinden düzenler, öncesi/sonrası karşılaştırır ve teslim paketi indirir.
+Telefonla çekilmiş 3 fotoğraftan (ön, sağ ~45°, sol ~45°; isteğe bağlı ±90° profiller) kişiye özgü, **dokulu** bir 3D kafa üretir. Burnu 12 araçla **mm/derece** cinsinden düzenler, öncesi/sonrası karşılaştırır ve teslim paketi indirir.
 
 - **Akış:** fotoğraf yükleme → poz/kalite kontrolü → FLAME kafa şablonunu çok görünümlü fotoğraflara oturtma → profil siluetine hizalama → burun inceltme → iris çapıyla mm ölçeği → fotoğraflardan doku → GLB.
 - **Düzenleme ekranı:**
@@ -116,6 +116,7 @@ Tarayıcı (React + three.js)                         Backend (FastAPI, tek iş�
 | MediaPipe kanonik yüz modeli (`canonical_face_model.obj`) | Level 0 yedek ağı | Apache-2.0 | ✅ Evet |
 | MediaPipe Selfie Segmenter (`selfie_segmenter.tflite`) | Profil fotoğrafında kişi maskesi; doku maskesi | Apache-2.0 | ✅ Evet |
 | ⚠️ **MediaPipe→FLAME nokta eşlemesi** (`mediapipe_landmark_embedding.npz`, FLAME sitesi) | MediaPipe noktalarının FLAME yüzeyine eşlenmesi (fit) | **Dosyada lisans belirtilmemiş** | ⚠️ **Belirsiz** |
+| **Karşılama yüz görseli** (`frontend/public/images/digital-face-preview.png`) | 3B yüz önizlemesi | Kullanıcı tarafından sağlanan ek; özgün kaynağı/lisansı belirtilmemiş | ⚠️ Kullanım izni doğrulanmalı |
 
 - **⚠️ Belirsiz lisans:** `mediapipe_landmark_embedding.npz` FLAME sitesinden indiriliyor ama sayfasında ya da dosyada lisans metni yok (ARCHITECTURE §10, §19).
   - Geliştirmede kullanılıyor ve burada işaretleniyor.

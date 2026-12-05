@@ -14,8 +14,8 @@ import numpy as np
 
 from errors import ApiError
 
-PHOTO_SLOTS = ("front", "right90", "left90", "right45", "left45")
-REQUIRED_SLOTS = ("front", "right90", "left90")
+PHOTO_SLOTS = ("front", "right45", "left45", "right90", "left90")
+REQUIRED_SLOTS = ("front", "right45", "left45")
 MAX_PHOTO = 25 * 1024 * 1024
 MAX_VIDEO = 200 * 1024 * 1024
 

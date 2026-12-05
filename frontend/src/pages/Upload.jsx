@@ -5,10 +5,10 @@ import { checkPhoto, createJob, pollJob, STAGES, USE_MOCK } from '../api'
 
 const SLOTS = [
   { id: 'front', label: 'Ön görünüm', caption: 'Kameraya doğrudan bakın', number: '01', required: true },
-  { id: 'right90', label: 'Sağ profil', caption: 'Yüzünüzün sağ tarafı görünsün', number: '02', required: true },
-  { id: 'left90', label: 'Sol profil', caption: 'Yüzünüzün sol tarafı görünsün', number: '03', required: true },
-  { id: 'right45', label: 'Sağ 45°', caption: 'Sağ yanağınız görünsün', number: '04', required: false },
-  { id: 'left45', label: 'Sol 45°', caption: 'Sol yanağınız görünsün', number: '05', required: false },
+  { id: 'right45', label: 'Sağ 45°', caption: 'Sağ yanağınız görünsün', number: '02', required: true },
+  { id: 'left45', label: 'Sol 45°', caption: 'Sol yanağınız görünsün', number: '03', required: true },
+  { id: 'right90', label: 'Sağ profil', caption: 'Yüzünüzün sağ tarafı görünsün', number: '04', required: false },
+  { id: 'left90', label: 'Sol profil', caption: 'Yüzünüzün sol tarafı görünsün', number: '05', required: false },
 ]
 
 const STAGE_LABELS = {
@@ -97,7 +97,7 @@ export default function Upload({ onDone }) {
               Önizlemeni oluşturmaya başla
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
             </a>
-            <span className="hero-note">Ön görünüm + sağ/sol profil · 45° görünümler isteğe bağlı</span>
+            <span className="hero-note">Ön + sağ/sol 45° görünüm · Profil görünümleri isteğe bağlı</span>
           </div>
           <div className="hero-facts" aria-label="Simülasyon özellikleri">
             <div><strong>6</strong><span>görünüm</span></div>
@@ -136,7 +136,7 @@ export default function Upload({ onDone }) {
         <div className="journey-steps">
           <article className="journey-step">
             <span className="step-number">01</span>
-            <div><h3>Fotoğraflarını ekle</h3><p>Ön görünümle birlikte sağ ve sol profil fotoğrafını yükle.</p></div>
+            <div><h3>Fotoğraflarını ekle</h3><p>Önden ve iki 45° açıdan çekilmiş fotoğrafları yükle.</p></div>
           </article>
           <article className="journey-step">
             <span className="step-number">02</span>
@@ -156,7 +156,7 @@ export default function Upload({ onDone }) {
             <h2>Fotoğraflarınızı ekleyin</h2>
             <p className="upload-intro">
               En iyi sonuç için doğal ışıkta, göz hizasında ve nötr ifadeyle çekilmiş fotoğraflar kullanın.
-              Ön görünüm, sağ profil ve sol profil gereklidir; 45° görünümler isteğe bağlıdır.
+              Ön ve iki 45° görünüm gereklidir; sağ/sol profiller isteğe bağlıdır.
             </p>
           </div>
           <span className="required-note"><i /> Gerekli çekim açıları</span>
