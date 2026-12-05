@@ -36,6 +36,9 @@ FRONT_BOOST = 1.5       # ön fotoğraf yüzde baskın (göz altı/yanak geçiş
 DEPTH_TOL = 0.004       # görünürlük toleransı, model biriminde (FLAME: m → 4 mm)
 VIS_SCALE = 0.5         # görünürlük haritası çözünürlüğü (küçük görüntüye göre)
 PROFILE_WEIGHT = 0.5    # ±90° görünümler: kulak/kafa yanı için; yüzde ön ve 45° baskın kalsın
+EXTRA_BACK_BOOST = 2.0  # ek görünümler (±90° ve pNN: arka, arka çapraz, üst; GOREVLER §9 görev 6) kulak hizasının
+                        # arkasında bu kat: arka fotoğraf varsa kafa arkası tahmin/dolgu değil fotoğraf olur.
+                        # Yüz ve yanak etkilenmez; ek görünüm yoksa (eski 3-5 yuva) doku birebir aynı.
 FILL_WEIGHT = 0.02      # dolgu rengine ağırlık: cos^3 ≈ 0.02 (≈ 74°) altında görülen yer dolguya yaklaşır
 KNOWN_WEIGHT = 0.05     # köşe rengi bundan güvenilir görülmüşse sabit, değilse harmonik dolgudan
 EDGE_PX = 16            # kişi maskesi kenarına bu kadar yakın pikselin ağırlığı azalır (saç kenarı / duvar sızması)
@@ -606,6 +609,12 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
     cams = _cameras(images, res, paths, profile_cams)
     names = [c[0] for c in cams]
     n_cam = len(cams)
+    zones = _head_zones(np.asarray(V_mm, np.float64)) if len(V_mm) == len(P) else None
+    back_t = None                                           # kulak hizasının arkasındaki texeller (kafa arkası, ense)
+    if zones is not None and any(n not in FIT_SLOTS and n not in ("right90", "left90") for n in names):
+        zt = (np.asarray(V_mm, np.float32)[tri][:, :, 2] * b32[:, :, 0]).sum(1)
+        back_t = zt < zones["ear_z"]
+        del zt
     cols, ws, full = [], [], []
     for i, (name, img, R, tv, f, boost) in enumerate(cams):
         H, W = img.shape[:2]
@@ -633,6 +642,8 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
         w = np.where(vis, np.clip(cos, 0, 1) ** COS_POW, 0.0) * boost
         if edge is not None:
             w = w * edge
+        if back_t is not None and name not in FIT_SLOTS:
+            w = np.where(back_t, w * EXTRA_BACK_BOOST, w)
         src, k = (None, 1.0)
         if paths and name in paths:
             src, k = _full_res(paths[name], img)
@@ -680,7 +691,6 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
         del sx
 
     # kulak: saç/arka plan rengi örnekleri atılır (model kulağı fotoğraftaki kulağa tam oturmayınca saç düşüyor)
-    zones = _head_zones(np.asarray(V_mm, np.float64)) if len(V_mm) == len(P) else None
     if zones is not None and names[0] == "front" and (ws[0] > 0.3).sum() > 1000:
         ear_t = (zones["ear"].astype(np.float32)[tri] * b32[:, :, 0]).sum(1) > 0.5
         skin_l = float(np.median(cols[0][ws[0] > 0.3] @ _LUM))
