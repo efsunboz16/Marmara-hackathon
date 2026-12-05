@@ -167,7 +167,7 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
         if slot in dets:
             d = dets[slot]
             views.append(View(slot, d.pts2d[idx], view_weights(d)[idx], d.width, d.height, images[slot][1]))
-    n_shape = min(int(options.get("n_shape", 100)), flame.n_shape)
+    n_shape = min(int(options.get("n_shape", 300)), flame.n_shape)
     n_expr = min(int(options.get("n_expr", 20)), flame.n_expr)
     res = fit_multiview(flame, flame.faces, emb, views, nose, n_shape=n_shape, n_expr=n_expr,
                         use_jaw=True, device=flame.device,
