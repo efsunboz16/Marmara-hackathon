@@ -5,6 +5,7 @@
   `outputs/{id}/` adını alır. Yarım dosya hiçbir zaman `done` olarak görünmez.
 - Her işin iptal bayrağı var; işçi her aşama sınırında kontrol eder.
 - Yüklenen dosyalar iş bitince silinir (kişisel veri, §8.12).
+- prepare (isteğe bağlı): hattan önce, işçide çalışır; açısız fotoğrafları yuvalara atar (views.resolve, §9.1).
 """
 
 from __future__ import annotations
@@ -58,6 +59,8 @@ class Job:
     timings: dict = field(default_factory=lambda: {f"{s}_s": None for s in STAGES} | {"total_s": None})
     warnings: list = field(default_factory=list)
     slots_used: dict = field(default_factory=dict)
+    views_used: list = field(default_factory=list)
+    labels: dict = field(default_factory=dict)      # p00 → istemcinin dosya adı (yalnız bellekte)
     error: dict | None = None
     cancel: threading.Event = field(default_factory=threading.Event)
     t0: float | None = None
@@ -78,6 +81,7 @@ class Job:
             "timings": self.timings | {"total_s": total},
             "warnings": self.warnings,
             "slots_used": self.slots_used,
+            "views_used": self.views_used,
             "result": {
                 "glb_url": f"{base}/model.glb",
                 "meta_url": f"{base}/meta.json",
@@ -93,10 +97,13 @@ Runner = Callable[..., dict]
 
 class JobManager:
     def __init__(self, runner: Runner, data_dir: Path, max_queue: int = 3,
-                 fallback: Runner | None = None, no_face_types: tuple[type[Exception], ...] = ()):
+                 fallback: Runner | None = None, no_face_types: tuple[type[Exception], ...] = (),
+                 prepare: Callable[[dict, dict], tuple[dict, list, list]] | None = None):
         """fallback: runner hata verirse çalışan level 0 hattı (§13.3). no_face_types: yedek hattın
-        "yüz yok" istisnaları; iş bunlarla NO_FACE koduyla biter."""
+        "yüz yok" istisnaları; iş bunlarla NO_FACE koduyla biter. prepare(inputs, labels) →
+        (inputs, views_used, uyarılar): hattan önce bir kez (açısız fotoğraflar → yuvalar)."""
         self.runner = runner
+        self.prepare = prepare
         self.fallback = fallback
         self.no_face_types = no_face_types
         self.uploads = data_dir / "uploads"
@@ -111,14 +118,14 @@ class JobManager:
         self.worker.start()
 
     # ------------------------------------------------------------ API tarafı
-    def submit(self, files: dict[str, bytes], options: dict) -> Job:
+    def submit(self, files: dict[str, bytes], options: dict, labels: dict[str, str] | None = None) -> Job:
         with self.lock:
             waiting = sum(1 for j in self.jobs.values() if j.status in ("queued", "running"))
             if waiting >= self.max_queue:
                 raise ApiError("BUSY", "Sırada çok iş var. Biraz sonra tekrar deneyin.")
             now = datetime.now().astimezone()
             jid = f"j_{now:%Y%m%d_%H%M%S}_{uuid.uuid4().hex[:4]}"
-            job = Job(id=jid, created_at=now.isoformat(timespec="seconds"), options=options)
+            job = Job(id=jid, created_at=now.isoformat(timespec="seconds"), options=options, labels=labels or {})
             d = self.uploads / jid
             d.mkdir(parents=True)
             for slot, data in files.items():
@@ -212,6 +219,10 @@ class JobManager:
         job.status, job.t0 = "running", time.perf_counter()
         on_stage = self._on_stage(job)
         try:
+            if self.prepare is not None:
+                on_stage("quality", 0.0)
+                inputs, job.views_used, pre_warn = self.prepare(inputs, job.labels)
+                job.warnings += pre_warn
             try:
                 res = self._attempt(self.runner, job, inputs, tmp, on_stage)
             except Cancelled:
@@ -235,7 +246,8 @@ class JobManager:
             job.timings["total_s"] = round(now - job.t0, 2)
             job.level = res.get("level", "refined")
             job.warnings += res.get("warnings", [])
-            job.slots_used = res.get("slots_used", {s: s for s in inputs})
+            slots = res.get("slots_used", {s: s for s in inputs})
+            job.slots_used = {k: v for k, v in slots.items() if k not in ("photos", "video")}
             job.progress, job.stage, job.status = 1.0, None, "done"
         except Cancelled:
             self._purge(jid)

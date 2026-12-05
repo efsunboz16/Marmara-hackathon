@@ -55,11 +55,16 @@ export async function checkPhoto(file, slot) {
   return (await request('/api/check-photo', { method: 'POST', body: fd })).json()
 }
 
-/** §12.3 — files: {front, right45, left45, right90?, left90?, video?}; options: {known_ipd_mm?, subject_label?} */
+/** §12.3 + §9.1 — files: {photos?: File[] (açısız, 1-24; açıyı sunucu bulur), front?, right45?, left45?,
+ *  right90?, left90?, video?}. photos yoksa front/right45/left45 zorunlu. options: {known_ipd_mm?, subject_label?}
+ *  İş durumunda views_used: [{name, file, kind, yaw_deg, pitch_deg, side, slot, used, reason}]. */
 export async function createJob(files, options = {}) {
   if (USE_MOCK) return mockCreate()
   const fd = new FormData()
-  for (const [k, v] of Object.entries(files)) if (v) fd.append(k, v)
+  for (const [k, v] of Object.entries(files)) {
+    if (Array.isArray(v)) for (const f of v) { if (f) fd.append(k, f) }
+    else if (v) fd.append(k, v)
+  }
   for (const [k, v] of Object.entries(options)) if (v != null && v !== '') fd.append(k, String(v))
   return (await request('/api/jobs', { method: 'POST', body: fd })).json()
 }

@@ -27,6 +27,7 @@ from jobs import JobManager
 from pipeline import run_pipeline
 from quality import PHOTO_SLOTS, REQUIRED_SLOTS, check_photo, validate_photo, validate_video
 from texture.bake import bake_texture
+from views import MAX_PHOTOS, MAX_TOTAL_BYTES, resolve as resolve_views
 
 load_dotenv()
 
@@ -67,7 +68,7 @@ def _runner(inputs, out_dir, options, on_stage):
                         bake_texture=partial(bake_texture, paths=inputs))
 
 
-manager = JobManager(_runner, DATA_DIR, fallback=run_level0, no_face_types=(NoFace,))
+manager = JobManager(_runner, DATA_DIR, fallback=run_level0, no_face_types=(NoFace,), prepare=resolve_views)
 
 
 @app.exception_handler(ApiError)
@@ -109,34 +110,57 @@ async def api_check_photo(file: UploadFile = File(...), slot: str = Form(...)):
 
 @app.post("/api/jobs", status_code=202)
 async def api_create_job(
-    front: UploadFile = File(...),
-    right45: UploadFile = File(...),
-    left45: UploadFile = File(...),
+    photos: list[UploadFile | str] | None = File(None),   # str: dosyası seçilmemiş boş alan
+    front: UploadFile | None = File(None),
+    right45: UploadFile | None = File(None),
+    left45: UploadFile | None = File(None),
     right90: UploadFile | None = File(None),
     left90: UploadFile | None = File(None),
     video: UploadFile | None = File(None),
     known_ipd_mm: float | None = Form(None),
     subject_label: str | None = Form(None),
 ):
+    """İki biçim (§9.1): açısız `photos` (tekrarlı, 1-24; açıyı sunucu bulur) ve/veya adlandırılmış yuvalar.
+    photos yoksa eski kural: front/right45/left45 zorunlu. İkisi birlikte gelirse yuva adı önceliklidir."""
     files: dict[str, bytes] = {}
+    labels: dict[str, str] = {}
+    ups = [p for p in (photos or []) if not isinstance(p, str) and p is not None]
+    if len(ups) > MAX_PHOTOS:
+        raise ApiError("BAD_REQUEST", f"En fazla {MAX_PHOTOS} fotoğraf yüklenebilir.", "photos")
+    total = 0
+    for up in ups:
+        data = await up.read()
+        if not data:
+            continue                                   # tarayıcı boş dosya alanı gönderebilir
+        total += len(data)
+        if total > MAX_TOTAL_BYTES:
+            raise ApiError("FILE_TOO_LARGE", f"Fotoğrafların toplamı {MAX_TOTAL_BYTES // 2**20} MB'tan büyük.", "photos")
+        validate_photo(data, "photos")
+        key = f"p{len(labels):02d}"
+        files[key] = data
+        labels[key] = Path(up.filename or "").name[:120] or key
     for slot, up in (("front", front), ("right45", right45), ("left45", left45),
                      ("right90", right90), ("left90", left90)):
         if up is None:
             continue
         data = await up.read()
         if not data:
-            if slot in REQUIRED_SLOTS:
+            if slot in REQUIRED_SLOTS and not labels:
                 raise ApiError("MISSING_FILE", f"{slot} fotoğrafı boş.", slot)
             continue
         validate_photo(data, slot)
         files[slot] = data
+    if not labels:
+        for slot in REQUIRED_SLOTS:
+            if slot not in files:
+                raise ApiError("MISSING_FILE", f"Eksik alan: {slot}", slot)
     if video is not None:
         data = await video.read()
         if data:
             validate_video(data)
             files["video"] = data
     options = {"known_ipd_mm": known_ipd_mm, "subject_label": subject_label, "nose_refine": True}
-    job = manager.submit(files, options)
+    job = manager.submit(files, options, labels)
     return {"job_id": job.id, "status": job.status, "created_at": job.created_at}
 
 
