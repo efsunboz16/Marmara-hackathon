@@ -238,6 +238,8 @@ button.primary:hover:not(:disabled) { background: #19372e; box-shadow: 0 10px 24
 .ov-controls { align-items: center; padding: 0.35rem 0.5rem; background: #f1f3f6; border-radius: 6px; }
 .ov-controls label { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; }
 .ov-controls .ov-pick input { max-width: 190px; font-size: 0.8rem; }
+.ov-controls select { font-size: 0.85rem; max-width: 220px; }
+.ov-controls .ov-count { font-size: 0.78rem; color: #5b6470; }
 /* Fark haritası lejantı: görüntüleyicinin sol altında; metin metin renginde, renk yalnız çubukta. */
 .viewer .diff-legend { position: absolute; left: 12px; bottom: 12px; width: 240px; z-index: 3; padding: 0.5rem 0.65rem;
   background: rgba(255,255,255,0.92); border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.18); font-size: 0.78rem; color: #1b1f24; }

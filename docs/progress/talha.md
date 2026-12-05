@@ -1,7 +1,7 @@
 # Talha ilerleme notu
 
 ## Son güncelleme
-2026-12-06 00:10
+2026-12-06 00:45 (GOREVLER §9 görev 12: örtüşme modu N görünüm)
 
 ## Biten işler
 - K0: Geliştirme seti fotoğrafları çekildi (repo dışı), Efsun'da.
@@ -87,12 +87,19 @@
   - İçerik: proje özeti, kurulum, çalıştırma (gerçek hat uyarısıyla), test, donanım, kısa mimari, modeller ve lisanslar, yazılım kütüphaneleri, kişisel veri, klasör yapısı.
   - Lisanslar: ARCH §10 + kurulu paketlerin kendi kayıtları (`pip` metadata, `node_modules/*/package.json`). Yalnız gerçekten kullanılanlar yazıldı. DAViD, Open3D, PyAV, pillow-heif, rembg ve MoGe kodda kullanılmıyor; DAViD "planlandı, bağlı değil" diye geçiyor.
   - Kişisel veri iddiaları kodla doğrulandı: yüklenen fotoğraflar iş bitince siliniyor (`jobs.py`), `.gitignore` foto/video/glb/data dışlıyor.
+- GOREVLER §9 görev 12, ilk kısım (dal `feat/ortusme-n-gorunum`): "Fotoğrafla karşılaştır" artık `meta.input_cameras`'taki bütün görünümleri listeliyor (eski 5 yuva + `p01`, `p02`, …).
+  - `features/inputViews.js` (saf, testli): etiket kameranın bakış yönünden (`−R[2]`): "Sağ 70°", "Arka", "Üstten · Ön". Konumdan hesaplamak gerçek fit'te profili −84° gösteriyordu, bakış yönüyle −89,7°.
+  - 6'dan fazla görünümde düğmeler yerine açılır liste; ön fotoğraf yoksa öne en yakın görünüm seçili gelir.
+  - Çoklu fotoğraf seçimi dosya adıyla eşleniyor (`views_used[].file`, `job` ya da `report`'tan); yüklemeden `photos: [File]` dizisi gelirse de aynı eşleme.
+  - Tarayıcıda denendi: gerçek fit + 10 sentetik ek kamera ve sentetik dama görselleri (gerçek fotoğraf yok). 15 görünüm doğru etiketli, arka/üst/alt kameralarda model çiziliyor, eski 5 yuvalı akış aynen çalışıyor.
+- README: WHENet modeli ve `ai-edge-litert` lisans satırları (Efsun'un isteği). 300W-LP eğitim verisi araştırma amaçlı diye işaretli.
 
 ## Yarım kalan iş
 - Yok.
 
 ## Sıradaki işler
-1. README lisans tablosu (→05:00, K4).
+(GOREVLER §9 sonrası sıra.) Görev 12'nin kalanı: isteğe bağlı arka/üst görünüm düğmeleri; karnede görünüm başına saklı test hatası (`report.heldout`, Efsun'un görev 9'u gelince). Görev 13: sunum (Ramazan'la).
+1. (Bitti) README lisans tablosu.
 2. Kaynak doğrulama (sunumdan önce): BJORL 2014 (Türk) çalışmasının ölçüm yöntemi; ikinci bir nokta yöntemi normu (tercihen 3D, Türk ya da Avrupa).
 3. Gerçek dokulu model gelince (Muharrem) yeniden gölgelemenin gücünü ayarla (`ambient`, clamp 0,7-1,3).
 4. Cetvel ölçümlerini (kanat tabanı genişliği, kök-uç uzunluğu; kişi başı) bu nota metin olarak yaz.
