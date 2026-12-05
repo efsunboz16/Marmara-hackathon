@@ -95,7 +95,8 @@ def warmup() -> dict:
 
 
 CONTOUR_DEFAULT = True              # ön foto çene/yanak konturu fit + profil aşamasında (options["contour"])
-NOSE_REFINE_DEFAULT = True          # K4 kararı: saklı profil testi (python -m pipeline.heldout)
+NOSE_REFINE_DEFAULT = True
+HAIR_DEFAULT = True                 # saç kabuğu (pipeline/hair.py); options["hair"] = False ile kapanır          # K4 kararı: saklı profil testi (python -m pipeline.heldout)
 
 
 def _nose_report(nr) -> dict | None:
@@ -106,6 +107,28 @@ def _nose_report(nr) -> dict | None:
     after = float(np.mean([a for _, a in nr.nose_err_mm.values()]))
     return {"flame_only": round(before, 2), "refined": round(after if nr.accepted else before, 2),
             "view": "+".join(nr.nose_err_mm), "held_out": False}
+
+
+def _head_cams(views, res, prof, Rf, o, s, sh) -> list[dict]:
+    """Giriş kameraları kafa çerçevesinde (mm): x_cam ∝ R_h X_head + t_h (örtüşme modu §12.5, saç kabuğu)."""
+    import torch
+
+    from .fit import _rodrigues as _rod
+
+    cam_src = [(v.name, res.rvecs[i], res.tvecs[i], res.focal_px[i], v.width, v.height) for i, v in enumerate(views)]
+    if prof is not None and prof.accepted:
+        cam_src += [(c["name"], c["rvec"], c["tvec"], c["focal_px"], c["width"], c["height"]) for c in prof.cams]
+    cams = []
+    for name, rv, tv, fpx, w, h in cam_src:
+        Rc = _rod(torch.tensor(np.asarray(rv, np.float64).ravel(), dtype=torch.float64)).numpy()
+        Rh = Rc @ Rf.T
+        th = Rh @ sh + Rc @ o + 1000.0 * s * np.asarray(tv, np.float64).ravel()
+        cams.append({"slot": name, "width": w, "height": h,
+                     "fx": float(fpx), "fy": float(fpx),
+                     "cx": w / 2, "cy": h / 2,
+                     "R": [[round(float(a), 6) for a in row] for row in Rh], "t": [round(float(a), 3) for a in th],
+                     "convention": "opencv: u = fx·x/z + cx, +y aşağı"})
+    return cams
 
 
 def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, bake_texture=None) -> dict:
@@ -279,6 +302,31 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
             V_mm = apply_frame(res.vertices.astype(np.float64) * 1000.0 * s, Rf, o) - sh
             nr.accepted, nr.reason = False, f"araç uçlarında ters üçgen {bad}"
             warnings.append(_warn("NOSE_REFINE_REJECTED", f"Burun inceltmesi kullanılmadı ({nr.reason}).", "info"))
+    # Saç kabuğu (ilerleme çubuğu sözleşmesi değişmesin diye "scale" aşamasının içinde; süresi hair_s)
+    hair_info, t_h = None, time.perf_counter()
+    if options.get("hair", HAIR_DEFAULT):
+        try:
+            from dataclasses import replace as _replace
+
+            from .hair import HairView, hair_shell
+
+            if "segmenter" not in _CACHE:
+                from .profile import Segmenter
+
+                _CACHE["segmenter"] = Segmenter()
+            mk = {v.name: _CACHE["segmenter"].person_mask(images[v.name][0]) for v in views}
+            mk.update({pv.name: pv.conf for pv in (pvs if prof is not None and prof.accepted else [])})
+            hv = [HairView(c["slot"], mk[c["slot"]], np.asarray(c["R"]), np.asarray(c["t"]), c["fx"], c["cx"], c["cy"])
+                  for c in _head_cams(views, res, prof, Rf, o, s, sh) if c["slot"] in mk]
+            D, hair_info = hair_shell(V_mm, faces, hv)
+            if D is not None:
+                V_mm = V_mm + D
+                res = _replace(res, vertices=res.vertices + (D @ Rf) / (1000.0 * s))   # doku FLAME çerçevesinden izdüşürür
+        except Exception as exc:  # noqa: BLE001 — saç isteğe bağlı; hat düşmez
+            hair_info = {"applied": False, "reason": f"{type(exc).__name__}: {exc}"}
+            warnings.append(_warn("HAIR_FAILED", f"Saç kabuğu eklenemedi ({type(exc).__name__}).", "info"))
+    if hair_info is not None:
+        hair_info["time_s"] = round(time.perf_counter() - t_h, 2)   # scale_s içinde; ayrıca sayılmaz
     done("scale")
 
     # ---------------------------------------------------------------- 7 doku
@@ -298,21 +346,7 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     out_dir.mkdir(parents=True, exist_ok=True)
     g2t = write_glb(out_dir / "model.glb", V_mm, faces, uv, glb_to_topo, glb_faces, texture)
     # Giriş kameraları kafa çerçevesinde (mm): x_cam ∝ R_h X_head + t_h  (örtüşme modu, §12.5)
-    from .fit import _rodrigues as _rod
-
-    cam_src = [(v.name, res.rvecs[i], res.tvecs[i], res.focal_px[i], v.width, v.height) for i, v in enumerate(views)]
-    if prof is not None and prof.accepted:
-        cam_src += [(c["name"], c["rvec"], c["tvec"], c["focal_px"], c["width"], c["height"]) for c in prof.cams]
-    cams = []
-    for name, rv, tv, fpx, w, h in cam_src:
-        Rc = _rod(torch.tensor(rv, dtype=torch.float64)).numpy()
-        Rh = Rc @ Rf.T
-        th = Rh @ sh + Rc @ o + 1000.0 * s * np.asarray(tv, np.float64)
-        cams.append({"slot": name, "width": w, "height": h,
-                     "fx": float(fpx), "fy": float(fpx),
-                     "cx": w / 2, "cy": h / 2,
-                     "R": [[round(float(a), 6) for a in row] for row in Rh], "t": [round(float(a), 3) for a in th],
-                     "convention": "opencv: u = fx·x/z + cx, +y aşağı"})
+    cams = _head_cams(views, res, prof, Rf, o, s, sh)
     scale_info = {"method": "iris" if model_iris else "flame", "iris_mm": 11.7, "uncertainty_pct": 5.5,
                   "factor": round(s, 4), "model_iris_mm": round(model_iris, 2) if model_iris else None}
     job_id = out_dir.name.removesuffix(".tmp")
@@ -329,6 +363,7 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
         "nose_profile_err_mm": _nose_report(nr),
         "scale_uncertainty_pct": 5.5,
         "nose_refine_accepted": bool(nr and nr.accepted),
+        "hair_shell": hair_info,
     }
     write_json(out_dir / "report.json", report)
     done("export")

@@ -772,11 +772,14 @@ Kurallar: `final` yalnız değeri 0 olmayan araçları içerir (değişiklik yok
   "profile_accepted": true,
   "nose_profile_err_mm": { "flame_only": 2.4, "refined": 1.1, "view": "right90", "held_out": true },
   "scale_uncertainty_pct": 5.5,
-  "nose_refine_accepted": true
+  "nose_refine_accepted": true,
+  "hair_shell": { "applied": true, "max_mm": 31.1, "mean_mm": 16.0, "observed": 318, "observed_median_mm": 34.2,
+                  "views": [{ "view": "front", "n": 172, "median_mm": 34.2 }], "time_s": 0.15 }
 }
 ```
 `silhouette_iou`: model silueti ile kişi maskesinin IoU'su, profil zincirinin satır bandında ve kulak önünde (saç/boyun hariç). `profile_err_mm`: görüntü profili (maskenin en öndeki kenarı) ile modelin orta hat profili arasındaki ortalama uzaklık, fit'e giren profilde (saklı değil). `profile_accepted: false` ise profil hizalaması kabul testini geçmedi ve model profilsiz fit'tir (uyarı `PROFILE_REJECTED`); profil fotoğrafı yoksa bu üç alan `null`.
 `nose_profile_err_mm` işte (her yüklemede): fit'e giren profillerin burun penceresinde (nasion-subnasale) siluet hatası, inceltmeden önce (`flame_only`) ve sonra (`refined`); `view: "right90+left90"`, `held_out: false`. İnceltme reddedilirse uyarı `NOSE_REFINE_REJECTED` (çalışmazsa `NOSE_REFINE_FAILED`), `refined` = `flame_only`, level `flame`. Saklı profil sayıları geliştirme setinde `python -m pipeline.heldout` ile ölçülür (sunumdaki ablasyon).
+`hair_shell` (isteğe bağlı, eklenti): saç kabuğu (`pipeline/hair.py`). FLAME kafatası saç taşımaz; kafa derisi köşeleri kişi maskelerine (her giriş fotoğrafı) göre normal yönünde dışa itilir, görsel kabukla (her kamerada maskenin içinde) sınırlanır. Yüz, burun, kulak, boyun köşeleri oynamaz; araç bölgeleri ve ölçümler değişmez. `applied: false` ise `reason` (kel/kısa saç ya da hata, uyarı `HAIR_FAILED`). `options["hair"] = False` ile kapanır.
 `held_out` = ölçülen görünüm fit'e girmedi. Gizli sette saklı görünüm yoksa `held_out: false` ve arayüz bunu "fit görünümünde ölçüldü" diye yazar.
 
 ### 12.9 Frontend modülleri arası sözleşme (JS)
