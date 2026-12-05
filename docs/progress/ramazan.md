@@ -7,9 +7,9 @@
 
 | Görev | Durum | Kanıt / eksik koşul |
 |---|---|---|
-| Mock tarayıcı akışını ve yeni karşılama arayüzünü doğrula | Tamamlandı; son şema görsel kontrol bekliyor | Önceki kontrol CTA, 1–24 fotoğraflı yükleme, mock üretim, editöre geçiş ve “Yeni kişi” dönüşünü kapsıyor. Altı açılı yeni inline SVG yönergesi bu son kontrolden sonra eklendi. |
+| Mock tarayıcı akışını ve yeni karşılama arayüzünü doğrula | Akış ve otomatik kontroller tamam; son şema görsel kontrolü bekliyor | Önceki tarayıcı kontrolü CTA, 1–24 fotoğraflı yükleme, mock üretim, editöre geçiş ve “Yeni kişi” dönüşünü kapsıyor. Altı açılı inline SVG yönergesi eklendi. Bu oturumda 331 frontend testi ve production build geçti; son görsel kontrol için tarayıcı erişim hizmeti kullanılamadı. |
 | GOREVLER §9 #11 — çok açılı veri seti | Ölçüt doğrulanmadı | Görev 4 kişi × 15+ fotoğraf istiyor ve veri repo dışında kalmalı. Efsun'un raporu 4 kişi/5 görünüm testini belgeliyor; kişi başına 15+ fotoğraf şartını karşıladığı belgelenmiyor. |
-| GOREVLER §9 #10 — sağlamlık testi | Bekliyor | 20 rastgele açı alt kümesinde sıfır çökme ve uygun level düşüşünü gösteren sonuç tablosu `ramazan.md`'de henüz yok. |
+| GOREVLER §9 #10 — sağlamlık testi | Kısmi: 20 sentetik görünüm alt kümesi işlendi; 3B fit sağlamlığı bekliyor | Modelden bağımsız yön sınıflandırma testi 20/20 senaryoda beklenen sonucu verdi; mevcut fallback regresyonları da geçti. Rastgele kameralarla `fit_multiview` testi Torch olmadığı için çalışmadı; FLAME hattı ile gerçek veri testi ayrıca bekliyor. |
 | Gerçek hat kabul testi | Takım sonucu mevcut; bu klonda bağımsız tekrar bekliyor | Efsun'un raporunda 4 kişide 8/8 profil kabulü ve yeni çok açılı sonuçlar var. Bu klonda FLAME ağırlıkları/maskeleri bulunmadığı için aynı test yeniden çalıştırılmadı. |
 | GOREVLER §9 #13 — sunum ve demo | Taslak hazır; grafik ve prova bekliyor | `ramazan-demo.md` güncel çok açılı sınırlamaları ve takım ölçümlerini içermeli. Fotoğraf sayısı → hata eğrisi henüz belgelenmedi; Talha ile süreli prova yapılmadı. |
 | Ekipçe süre tutulan prova ve ekran kaydı | Ekip planlaması bekliyor | Ekip katılımı ve yalnız demo penceresini kaydedebilecek güvenli kayıt oturumu gerekli. |
@@ -91,6 +91,24 @@
 ## 2026-12-06 — Yeni main eşitlemesi ve görev durumu
 
 - Dal, `origin/main` içindeki `8bc69db` (PR #81) noktasına hızlı ileri alındı. Yeni tabanda arka/üst ek kamera görünümleri, tüm görünüm siluet fit'i, N-görünüm doku ve örtüşme görünüm adı düzeltmeleri var; altı standart pafta görünümü korunuyor.
-- Güncel görev sahipliğinde Ramazan'ın önceliği artık frontend kodu değil: GOREVLER §9 #11 veri seti, ardından #10 sağlamlık testi; Talha ile §9 #13 sunumu. #11 için 4×15+ veri şartı, #10 için 20 alt küme şartı mevcut notlarda henüz karşılanmış görünmüyor.
+- Güncel görev sahipliğinde Ramazan'ın önceliği artık frontend kodu değil: GOREVLER §9 #11 veri seti, ardından #10 sağlamlık testi; Talha ile §9 #13 sunumu. #11 için 4×15+ veri şartı bekliyor; #10'un sınıflandırma alt kümesi tamamlandı, 3B fit ve gerçek hat testi bekliyor.
 - `efsun-sayilar.md`'nin 6 Aralık çok açılı bölümünde Talha'nın 10 fotoğrafının 10/10 açı etiketlendiği, tek kişilik saklı görünüm ölçümlerinin 5 fotoğraflı tabanla aynı kaldığı ve üst/alt görünümün yalnız PnP kamera pozu kullandığı bildiriliyor. Bu, çok açılı hattın çalıştığını gösterir; 4×15+ veri seti veya fotoğraf sayısı-hata eğrisi değildir.
 - 5 fotoğraflı hız tablosu eski API ölçümüdür; 10 görünüm ve yeni doku hattının süresi bu notlarda ölçülmüş değil. Yeni ölçüm yapılmadan demo süresi olarak kullanılmamalı.
+
+## 2026-12-06 — Sentetik görünüm alt kümeleri ve otomatik kontroller
+
+Gerçek veya sentetik fotoğraf dosyası kullanmadan, sahte landmark/baş pozu dedektörleriyle `backend/tests/test_views.py` içine tohumlanmış 20 kamera-yaw alt kümesi eklendi. Bu test görünüm sınıflandırmasını ve adlandırmayı sınar; 3B FLAME optimizasyonunu sınamaz.
+
+| Alt küme türü | Sayı | Sonuç |
+|---|---:|---|
+| Karışık açılar, ön içeren | 4 | 4 sınıflandırıldı |
+| Önsüz, yan açılı yüzler | 4 | 4 sınıflandırıldı; `NO_FRONT` uyarısı ve ön referansı üretildi |
+| İki fotoğraf | 4 | 4 sınıflandırıldı |
+| Ters yaw işareti (ayna senaryosu benzetimi) | 4 | 4 sınıflandırıldı |
+| Gürültülü yaw tahmini (bulanıklık benzetimi) | 2 | 2 sınıflandırıldı |
+| Yalnız profil ve arka | 2 | 2 beklenen `NO_FACE` hatasıyla reddedildi |
+| **Toplam** | **20** | **Beklenmeyen hata: 0** |
+
+`backend/tests/test_views.py`, `test_photo_slots.py` ve `test_fallback.py` birlikte **56 test geçti**. Bu kapsamda mevcut fallback regresyonu ana hat hatasında `fallback` seviyesine düşüşü, yüz bulunamamasında ise hatanın korunmasını doğruladı. `backend/tests/test_fit.py` Torch modülü olmadığı için **1 test olarak atlandı**; bu nedenle rastgele kamera açılarıyla çoklu-görünüm 3B fit sağlamlığı tamamlanmış sayılmıyor. FLAME ağırlıkları bu klonda bulunmadığından gerçek hat/kişi verisi testi yapılamadı.
+
+Frontend tarafında `npm.cmd test` sonucu **9 dosya / 331 test geçti**. `npm.cmd run build` başarılı oldu; Vite minify sonrası 500 kB üzeri JavaScript chunk uyarısı verdi. Tarayıcı erişim hizmeti kullanılamadığı için altı açılı yeni SVG yönergesinin son görsel kontrolü açık kaldı.
