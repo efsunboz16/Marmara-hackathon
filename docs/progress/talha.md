@@ -158,6 +158,11 @@
 
 ## Başkalarından beklenenler / başkalarına söylenecekler
 
+### Muharrem: `FLAME_masks.pkl` artık fiilen zorunlu (indirme betiği "isteğe bağlı" diyor)
+- Talha'nın makinesinde güncel main ile gerçek hat (5 fotoğraf) çalıştı: `level: refined`, 31 sn. Ama `TEXTURE_FAILED` + `HAIR_FAILED`: `models/flame/FLAME_masks.pkl` yok.
+- `texture/bake.py` `_flame_masks()` (yüz çekirdeği), `pipeline/hair.py`, `silpose.py`, `contour.py` bu dosyayı açıyor. Yokken doku düz renge düşüyor; uyarı metni nedeni söylemiyor ("Doku üretilemedi (FileNotFoundError)").
+- Öneri: `scripts/download_models.ps1` maskeyi "[EKSIK] zorunlu" yazsın. İstersen `bake.py` maskesiz çekirdeği atlayıp eski harmanlamayla devam etsin (doku düşmesin). README'yi düzelttim.
+
 ### Efsun: modelde burun boyu norma göre ~%15-20 kısa (nasion yeri?)
 - `measurements` n-sn: FLAME ortalama kafa 48,9 mm, Talha 46,3 mm. N-Prn 38-42 mm.
 - 3D norm (Menéndez López-Mateos 2019, İspanya, n=100): N-Sn 56-57 mm, N-Prn 48 mm. Türk erkek (Uzun 2006) n-sn 56,9 mm.

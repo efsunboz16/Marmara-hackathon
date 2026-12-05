@@ -33,7 +33,8 @@ powershell -ExecutionPolicy Bypass -File scripts\download_models.ps1
 
 Model dosyaları `backend/models/` altına gider ve git'e girmez:
 - **`models/mediapipe/`:** `face_landmarker.task`, `canonical_face_model.obj`, `selfie_segmenter.tflite`. Betik indirir.
-- **`models/flame/`:** `flame2023_Open.pkl` ve `mediapipe_landmark_embedding.npz` (gerekli); `FLAME_masks.pkl` (isteğe bağlı).
+- **`models/flame/`:** `flame2023_Open.pkl`, `mediapipe_landmark_embedding.npz` ve `FLAME_masks.pkl` (üçü de gerekli).
+  - **`FLAME_masks.pkl` (FLAME Vertex Masks) eksikse hat çalışır ama doku ve saç sessizce düşer:** düz ten rengi, kel kafa; uyarılar `TEXTURE_FAILED`, `HAIR_FAILED`. Doku yüz çekirdeği, saç kabuğu ve siluet pozu bu maskeleri kullanır.
   - Kayıt gerektirir, betik indirmez: [flame.is.tue.mpg.de](https://flame.is.tue.mpg.de) → Downloads'tan indirip zip içeriklerini bu klasöre koyun ya da takımdan elden alın.
   - Hugging Face vb. resmi olmayan kopyaları kullanmayın.
 - **`models/whenet/whenet.tflite`** (isteğe bağlı, 5 MB): yüzü görünmeyen fotoğraflarda baş pozu önseli. Kaynak: [nxp/whenet-imx](https://huggingface.co/nxp/whenet-imx/resolve/main/assets/quantized_tflite_model/whenet.tflite). Yoksa hat çalışır, arka/üst fotoğrafların açısı daha zor bulunur.
