@@ -2,7 +2,16 @@
 // Kayıt kaydırıcı BIRAKILINCA (commit) yapılır, sürüklerken değil.
 // Geri alma da bir kayıttır: changes.json history'sine from/to ters olarak düşer.
 
-export function createHistory(now = () => new Date().toISOString()) {
+/** Yerel saat, ofsetli ISO 8601 (ör. 2026-12-06T12:41:10+03:00). Ekran kaydındaki saatle karşılaştırılabilir. */
+export function localIso(d = new Date()) {
+  const p = (n) => String(Math.abs(n)).padStart(2, '0')
+  const off = -d.getTimezoneOffset()
+  const sign = off >= 0 ? '+' : '-'
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+    + `${sign}${p(Math.trunc(off / 60))}:${p(off % 60)}`
+}
+
+export function createHistory(now = () => localIso()) {
   const log = [] // changes.json history: {seq, tool, from, to, t}
   const undoStack = []
   const redoStack = []
