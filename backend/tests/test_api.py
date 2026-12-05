@@ -65,7 +65,24 @@ def test_unknown_job_is_404():
     assert r.status_code == 404 and r.json()["error"]["code"] == "JOB_NOT_FOUND"
 
 
+def _gray_jpg():
+    import io
+
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (900, 1200), (128, 128, 128)).save(buf, "JPEG")
+    return buf.getvalue()
+
+
 def test_check_photo_shape():
-    r = client.post("/api/check-photo", files={"file": ("a.jpg", JPG, "image/jpeg")}, data={"slot": "front"})
+    r = client.post("/api/check-photo", files={"file": ("a.jpg", _gray_jpg(), "image/jpeg")}, data={"slot": "front"})
     assert r.status_code == 200
-    assert {"slot", "ok", "warnings", "yaw_deg", "blur", "brightness"} <= r.json().keys()
+    body = r.json()
+    assert {"slot", "ok", "detected_slot", "yaw_deg", "pitch_deg", "roll_deg", "blur", "brightness",
+            "face_ratio", "neutral", "warnings"} <= body.keys()
+    assert body["ok"] is False and body["warnings"][-1]["code"] == "NO_FACE"   # yüz yok: ön yuva engellenir
+
+
+def test_check_photo_corrupt_jpg_is_415():
+    r = client.post("/api/check-photo", files={"file": ("a.jpg", JPG, "image/jpeg")}, data={"slot": "front"})
+    assert r.status_code == 415 and r.json()["error"]["code"] == "BAD_FILE_TYPE"
