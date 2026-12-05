@@ -1,7 +1,10 @@
-// Yükleme + ilerleme + kronometre (ARCHITECTURE F1, F2, F4). Sahip: Frontend (Üye3).
-// TODO(Üye3): tarayıcıda MediaPipe poz rehberi, otomatik yuva atama, sürükle-bırak, canlı saat.
+// Yükleme + ilerleme + kronometre (ARCHITECTURE F1, F2, F4). Sahip: Muharrem.
+// Toplu yükleme (GOREVLER §9 görev 7): açısız 1-24 fotoğraf, sürükle-bırak; her fotoğrafın açısını check-photo
+// (yuvasız) bulur, kapsama göstergesi eksik açıyı söyler. Elle yuva seçmek (eski yöntem) isteğe bağlı kaldı.
+// Fotoğraflar yalnız tarayıcı belleğinde ve kendi sunucumuzda; küçük resimler yerel blob adresi.
 import { useEffect, useRef, useState } from 'react'
 import { checkPhoto, createJob, pollJob, STAGES, USE_MOCK } from '../api'
+import { admit, angleLabel, COVERAGE, coverage, slotFiles, usable } from './uploadPhotos'
 
 const SLOTS = [
   { id: 'front', label: 'Ön görünüm', caption: 'Kameraya doğrudan bakın', number: '01', required: true },
@@ -42,8 +45,55 @@ export default function Upload({ onDone }) {
   const [error, setError] = useState(null)
   const [startedAt, setStartedAt] = useState(null)
   const abort = useRef(null)
+  const [items, setItems] = useState([]) // toplu: [{id, file, url, check}]
+  const [dragging, setDragging] = useState(false)
+  const [notice, setNotice] = useState([])
+  const itemsRef = useRef(items)
+  const queue = useRef(Promise.resolve())
+  const nextId = useRef(0)
+  const removed = useRef(new Set()) // kontrolü sırada beklerken silinenler
+  itemsRef.current = items
 
-  useEffect(() => () => abort.current?.abort(), [])
+  useEffect(() => () => {
+    abort.current?.abort()
+    for (const i of itemsRef.current) URL.revokeObjectURL(i.url)
+  }, [])
+
+  const setCheck = (id, check) => setItems((xs) => xs.map((x) => (x.id === id ? { ...x, check } : x)))
+
+  const addFiles = (list) => {
+    if (job) return
+    const { accepted, rejected } = admit(itemsRef.current, Array.from(list ?? []))
+    setNotice(rejected)
+    const added = accepted.map((file) => ({ id: nextId.current++, file, url: URL.createObjectURL(file), check: null }))
+    if (!added.length) return
+    setItems((xs) => [...xs, ...added])
+    for (const it of added) {
+      // sırayla: sunucu MediaPipe'ı zaten tek tek çalıştırıyor, 24 isteği birden yığmayalım
+      queue.current = queue.current.then(async () => {
+        if (removed.current.has(it.id)) return
+        try {
+          setCheck(it.id, await checkPhoto(it.file))
+        } catch (e) {
+          setCheck(it.id, { error: true, warnings: [{ code: e.code, severity: 'block', message: e.message }] })
+        }
+      })
+    }
+  }
+
+  const removeItem = (id) => {
+    removed.current.add(id)
+    setItems((xs) => xs.filter((x) => {
+      if (x.id === id) URL.revokeObjectURL(x.url)
+      return x.id !== id
+    }))
+  }
+
+  const onDrop = (e) => {
+    e.preventDefault()
+    setDragging(false)
+    addFiles(e.dataTransfer?.files)
+  }
 
   const pick = async (slot, file) => {
     setFiles((f) => ({ ...f, [slot]: file }))
@@ -58,18 +108,22 @@ export default function Upload({ onDone }) {
 
   const missing = SLOTS.filter((s) => s.required && !files[s.id])
   const blocked = Object.values(checks).some((c) => c?.warnings?.some((w) => w.severity === 'block'))
-  const canSubmit = (USE_MOCK || (missing.length === 0 && !blocked)) && !job
+  const cov = coverage(items, files)
+  const bulkReady = items.length > 0 && !cov.pending && cov.hasFace // toplu: en az bir yüz yeter, eksik açı uyarıdır
+  const canSubmit = (USE_MOCK || ((bulkReady || missing.length === 0) && !blocked && !cov.pending)) && !job
 
   const submit = async () => {
     setError(null)
     const t0 = Date.now() // kronometre: butona basıldığı an
     setStartedAt(t0)
     abort.current = new AbortController()
+    const sent = usable(items).map((i) => i.file) // sıra = sunucudaki p00, p01, …
     try {
-      const created = await createJob({ ...files, video })
+      const created = await createJob({ ...files, photos: sent, video })
       setJob(created)
       const done = await pollJob(created.job_id, setJob, { signal: abort.current.signal })
-      onDone(done, (Date.now() - t0) / 1000, files) // fotoğraflar yalnız tarayıcı belleğinde: örtüşme modu için
+      // fotoğraflar yalnız tarayıcı belleğinde: örtüşme modu için yuva → dosya (toplu yüklemede views_used'tan)
+      onDone(done, (Date.now() - t0) / 1000, slotFiles(done.views_used, sent, files))
     } catch (e) {
       setError(e.message)
       setJob(null)
@@ -97,7 +151,7 @@ export default function Upload({ onDone }) {
               Önizlemeni oluşturmaya başla
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
             </a>
-            <span className="hero-note">Ön + sağ/sol 45° görünüm · Profil görünümleri isteğe bağlı</span>
+            <span className="hero-note">Her açıdan 1–24 fotoğraf · Açıyı sistem kendisi bulur</span>
           </div>
           <div className="hero-facts" aria-label="Simülasyon özellikleri">
             <div><strong>6</strong><span>görünüm</span></div>
@@ -136,7 +190,7 @@ export default function Upload({ onDone }) {
         <div className="journey-steps">
           <article className="journey-step">
             <span className="step-number">01</span>
-            <div><h3>Fotoğraflarını ekle</h3><p>Önden ve iki 45° açıdan çekilmiş fotoğrafları yükle.</p></div>
+            <div><h3>Fotoğraflarını ekle</h3><p>Farklı açılardan çekilmiş fotoğrafları toplu yükle; ön ve iki 45° açı yeterli.</p></div>
           </article>
           <article className="journey-step">
             <span className="step-number">02</span>
@@ -155,11 +209,12 @@ export default function Upload({ onDone }) {
             <p className="eyebrow"><span /> BAŞLANGIÇ</p>
             <h2>Fotoğraflarınızı ekleyin</h2>
             <p className="upload-intro">
-              En iyi sonuç için doğal ışıkta, göz hizasında ve nötr ifadeyle çekilmiş fotoğraflar kullanın.
-              Ön ve iki 45° görünüm gereklidir; sağ/sol profiller isteğe bağlıdır.
+              Farklı açılardan çekilmiş fotoğrafları birlikte yükleyin; hangi açıdan çekildiğini sistem bulur.
+              En az ön ve iki 45° açı olsun; profil, arka ve üst fotoğraflar modeli güçlendirir.
+              Doğal ışık ve nötr ifade en iyi sonucu verir.
             </p>
           </div>
-          <span className="required-note"><i /> Gerekli çekim açıları</span>
+          <span className="required-note"><i /> Açı etiketi gerekmez</span>
         </div>
 
         {USE_MOCK && (
@@ -171,6 +226,67 @@ export default function Upload({ onDone }) {
 
         <div className="upload-layout">
           <div className="upload-main">
+            <div
+              className={`dropzone ${dragging ? 'dragging' : ''} ${job ? 'disabled' : ''}`}
+              onDragOver={(e) => { e.preventDefault(); if (!job) setDragging(true) }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={onDrop}
+            >
+              <label className="dropzone-inner">
+                <input
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/heic"
+                  disabled={!!job}
+                  aria-label="Fotoğrafları seç (birden fazla)"
+                  onChange={(e) => { addFiles(e.target.files); e.target.value = '' }}
+                />
+                <span className="dropzone-icon" aria-hidden="true">↑</span>
+                <strong>Fotoğrafları buraya sürükleyin ya da seçin</strong>
+                <span>Birden fazla seçebilirsiniz · en fazla 24 fotoğraf · JPG, PNG, HEIC</span>
+              </label>
+            </div>
+            {notice.map((m) => <p key={m} className="warn warn">{m}</p>)}
+
+            {(items.length > 0 || Object.keys(files).length > 0) && (
+              <div className="coverage" aria-label="Açı kapsaması">
+                <div className="coverage-chips">
+                  {COVERAGE.map((c) => (
+                    <span key={c.id} className={`chip ${cov.covered.has(c.id) ? 'on' : ''} ${c.need ? 'need' : ''}`}>
+                      {cov.covered.has(c.id) ? '✓ ' : ''}{c.label}
+                    </span>
+                  ))}
+                </div>
+                <p className={`coverage-status ${cov.missing.length || !cov.hasFace ? 'warn' : 'ok'}`}>
+                  {cov.pending ? 'Açılar bulunuyor…'
+                    : !cov.hasFace ? 'Hiçbir fotoğrafta yüz bulunamadı; en az bir fotoğraf yüzü önden göstermeli.'
+                      : cov.missing.length ? `Eksik: ${cov.missing.map((m) => m.label).join(', ')}. Yine de oluşturabilirsiniz; bu açılar eklenirse model daha doğru olur.`
+                        : 'Kapsama yeterli.'}
+                </p>
+              </div>
+            )}
+
+            {items.length > 0 && (
+              <ul className="photo-grid">
+                {items.map((it) => (
+                  <li key={it.id} className={`photo-card ${it.check?.error ? 'bad' : ''}`}>
+                    <img src={it.url} alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />
+                    <span className={`angle-tag ${it.check ? (it.check.error ? 'bad' : it.check.face_found ? 'face' : 'sil') : 'wait'}`}>
+                      {angleLabel(it.check)}
+                    </span>
+                    <button type="button" className="photo-remove" disabled={!!job} aria-label={`${it.file.name} kaldır`}
+                      onClick={() => removeItem(it.id)}>×</button>
+                    <span className="photo-name" title={it.file.name}>{it.file.name}</span>
+                    {it.check?.warnings?.filter((w) => w.severity !== 'info').map((w) => (
+                      <span key={w.code} className={`warn ${w.severity}`}>{w.message}</span>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <details className="manual-slots">
+              <summary>Açıları kendim seçeceğim (tek tek yükleme)</summary>
             <div className="slots">
               {SLOTS.map((s) => (
                 <label key={s.id} className={`slot ${files[s.id] ? 'filled' : ''}`}>
@@ -180,8 +296,8 @@ export default function Upload({ onDone }) {
                       <span className="slot-title">{s.label}</span>
                       <span className="slot-caption">{s.caption}</span>
                     </span>
-                    <span className={`slot-tag ${s.required ? 'required' : ''}`}>
-                      {s.required ? 'Gerekli' : 'İsteğe bağlı'}
+                    <span className={`slot-tag ${s.required && !items.length ? 'required' : ''}`}>
+                      {s.required && !items.length ? 'Gerekli' : 'İsteğe bağlı'}
                     </span>
                   </span>
                   <input
@@ -201,6 +317,10 @@ export default function Upload({ onDone }) {
                   ))}
                 </label>
               ))}
+            </div>
+            </details>
+
+            <div className="slots">
               <label className={`slot video-slot ${video ? 'filled' : ''}`}>
                 <span className="slot-card-heading">
                   <span className="slot-number">06</span>

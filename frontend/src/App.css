@@ -135,6 +135,48 @@ button.primary:hover:not(:disabled) { background: #19372e; box-shadow: 0 10px 24
 .file-prompt-icon { width: 19px; height: 19px; display: grid; place-items: center; border-radius: 50%; background: #eef2ec; color: #637a68; font-size: 0.9rem; }
 .file-selected { overflow: hidden; color: #487357; font-size: 0.65rem; text-overflow: ellipsis; white-space: nowrap; }
 .file-selected > span { margin-right: 0.35rem; font-weight: 800; }
+
+/* Toplu yükleme (GOREVLER §9 görev 7) */
+.dropzone { margin-bottom: 0.85rem; border: 1.5px dashed #c9d3c7; border-radius: 18px; background: #fff;
+  transition: border-color 180ms ease, background 180ms ease; }
+.dropzone.dragging { border-color: #6f9a7a; background: #f3f8f2; }
+.dropzone.disabled { opacity: 0.6; }
+.dropzone:focus-within { outline: 3px solid rgba(187,140,84,0.45); outline-offset: 2px; }
+.dropzone-inner { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; padding: 1.6rem 1rem;
+  color: #6f7c72; font-size: 0.72rem; text-align: center; cursor: pointer; }
+.dropzone-inner strong { color: #354a3e; font-size: 0.9rem; }
+.dropzone-inner input[type="file"] { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden;
+  clip: rect(0,0,0,0); white-space: nowrap; clip-path: inset(50%); border: 0; }
+.dropzone-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: #eef2ec;
+  color: #4a7957; font-size: 1.1rem; }
+.coverage { margin: 0 0 0.85rem; }
+.coverage-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.chip { padding: 0.28rem 0.6rem; border: 1px solid #e1e5dd; border-radius: 999px; background: #fff; color: #8b958c;
+  font-size: 0.68rem; }
+.chip.need { border-color: #eadfca; color: #95714b; }
+.chip.on { border-color: #8ba892; background: #e5efe6; color: #3f6c4c; font-weight: 700; }
+.coverage-status { margin: 0.45rem 0 0; font-size: 0.74rem; }
+.coverage-status.ok { color: #487357; }
+.coverage-status.warn { color: #8a5a00; }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 0.6rem; margin: 0 0 0.85rem;
+  padding: 0; list-style: none; }
+.photo-card { position: relative; display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; padding: 0.4rem;
+  border: 1px solid #e1e5dd; border-radius: 12px; background: #fff; }
+.photo-card.bad { border-color: #e3b9b9; background: #fdf7f7; }
+.photo-card img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; background: #f2f3ef; }
+.angle-tag { position: absolute; top: 0.7rem; left: 0.7rem; padding: 0.18rem 0.45rem; border-radius: 999px;
+  background: rgba(255,255,255,0.92); color: #354a3e; font-size: 0.64rem; font-weight: 700; }
+.angle-tag.face { color: #3f6c4c; }
+.angle-tag.sil { color: #44607f; }
+.angle-tag.wait { color: #8b958c; font-weight: 500; }
+.angle-tag.bad { color: #9b2424; }
+.photo-remove { position: absolute; top: 0.6rem; right: 0.6rem; width: 22px; height: 22px; padding: 0; border: 0;
+  border-radius: 50%; background: rgba(255,255,255,0.92); color: #6f7c72; font-size: 0.9rem; line-height: 1; cursor: pointer; }
+.photo-remove:hover { color: #9b2424; }
+.photo-name { overflow: hidden; color: #6f7c72; font-size: 0.62rem; text-overflow: ellipsis; white-space: nowrap; }
+.photo-card .warn { margin-top: 0; font-size: 0.64rem; }
+.manual-slots { margin: 0 0 0.85rem; }
+.manual-slots > summary { margin-bottom: 0.6rem; color: #607367; font-size: 0.74rem; font-weight: 650; cursor: pointer; }
 .video-slot { border-style: dashed; background: #fbfbf8; }
 .upload-guide { display: flex; flex-direction: column; gap: 0.75rem; }
 .guide-card { position: relative; overflow: hidden; padding: 1.2rem; border-radius: 17px; background: #eff3ed; }
