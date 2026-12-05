@@ -11,6 +11,55 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { gatherFromGlb, scatterToGlb } from '../tools/noseTools'
 import { cameraPose } from './cameras'
 
+// Dokusuz model (FLAME, doku henüz yok) için ten rengi; dokulu modelde kullanılmaz.
+const SKIN = 0xd2a185
+
+// Dokulu model: ışık fotoğrafın içinde → unlit doku (ARCH §8.9). Düzenlenen bölgede şekil değişimi
+// görünsün diye "oran tabanlı yeniden gölgeleme": renk × clamp((n·l + a)/(n0·l + a), 0,7, 1,3).
+// n0 = orijinal normal; düzenlenmemiş yerde oran tam 1 → birebir fotoğraf dokusu.
+const RESHADE_VERT = /* glsl */ `
+  attribute vec3 normal0;
+  varying vec2 vUv;
+  varying vec3 vN;
+  varying vec3 vN0;
+  void main() {
+    vUv = uv;
+    vN = normal;
+    vN0 = normal0;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }`
+const RESHADE_FRAG = /* glsl */ `
+  uniform sampler2D map;
+  uniform vec3 lightDir;
+  uniform float ambient;
+  varying vec2 vUv;
+  varying vec3 vN;
+  varying vec3 vN0;
+  void main() {
+    vec4 c = texture2D(map, vUv);
+    float now = max(dot(normalize(vN), lightDir), 0.0) + ambient;
+    float was = max(dot(normalize(vN0), lightDir), 0.0) + ambient;
+    gl_FragColor = vec4(c.rgb * clamp(now / was, 0.7, 1.3), c.a);
+    #include <colorspace_fragment>
+  }`
+
+function makeMaterial(srcMaterial) {
+  const map = srcMaterial?.map
+  if (map) {
+    map.colorSpace = THREE.SRGBColorSpace
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        map: { value: map },
+        lightDir: { value: new THREE.Vector3(-0.25, 0.45, 1).normalize() }, // kafa çerçevesinde ön-üst
+        ambient: { value: 0.35 },
+      },
+      vertexShader: RESHADE_VERT,
+      fragmentShader: RESHADE_FRAG,
+    })
+  }
+  return new THREE.MeshStandardMaterial({ color: SKIN, roughness: 0.62, metalness: 0 })
+}
+
 export class Viewer {
   constructor(container) {
     this.container = container
@@ -21,12 +70,20 @@ export class Viewer {
 
     this.scene = new THREE.Scene()
     this.scene.background = new THREE.Color(0xeef0f3)
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6))
-    const key = new THREE.DirectionalLight(0xffffff, 1.4)
-    key.position.set(-0.4, 0.6, 1)
-    this.scene.add(key)
-
+    // Üç noktalı ışık (yalnız dokusuz modeli etkiler; dokulu model unlit). Işıklar kameraya bağlı:
+    // her görünümde (profil, alt) yüz aynı biçimde aydınlanır, burun şekli okunur.
+    this.scene.add(new THREE.HemisphereLight(0xfff6ee, 0x8a8f99, 1.1))
     this.camera = new THREE.PerspectiveCamera(15, 1, 0.01, 10)
+    const light = (color, intensity, x, y, z) => {
+      const l = new THREE.DirectionalLight(color, intensity)
+      l.position.set(x, y, z)
+      this.camera.add(l)
+    }
+    light(0xffffff, 1.9, -0.6, 0.7, 1) // ana ışık: sol-üst-ön
+    light(0xfff1e6, 0.6, 0.8, 0.1, 0.6) // dolgu: sağ
+    light(0xffffff, 0.9, 0, 0.8, -1) // kenar: arka-üst (siluet)
+    this.scene.add(this.camera)
+
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.controls.enableDamping = true
     this.mode = 'single'
@@ -59,7 +116,7 @@ export class Viewer {
     const mk = () => {
       const g = src.geometry.clone()
       g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3))
-      const mat = src.material.clone()
+      const mat = makeMaterial(src.material)
       mat.side = THREE.FrontSide
       const m = new THREE.Mesh(g, mat)
       this.scene.add(m)
@@ -68,9 +125,14 @@ export class Viewer {
     for (const m of [this.before, this.after]) if (m) this.scene.remove(m)
     this.before = mk()
     this.after = mk()
+    this.textured = !!src.material?.map
     this.base = gatherFromGlb(src.geometry.attributes.position.array, meta)
     this._applyTopo(this.before, this.base)
     this._applyTopo(this.after, this.base)
+    // Orijinal normaller (yeniden gölgeleme referansı): düzenlenmemiş kafanın normalleri.
+    for (const m of [this.before, this.after]) {
+      m.geometry.setAttribute('normal0', m.geometry.attributes.normal.clone())
+    }
     this.setView('front')
     return this.base
   }
