@@ -333,6 +333,10 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
       }
       const res = await exportPackage(job.job_id, changes, pafta?.base64 ?? null)
       if (res.mock || !res.zip_url) {
+        // Mock'ta da teslim biçimini göster: örnek GLB + değişiklikler + pafta.
+        if (res.mock && glbBuf.current) {
+          downloadBlob(new Blob([glbBuf.current], { type: 'model/gltf-binary' }), `${changes.subject}_original.glb`)
+        }
         downloadJson(changes, `${changes.subject}_changes.json`)
         if (pafta) downloadBlob(pafta.blob, pafta.filename)
       } else {
@@ -595,7 +599,9 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
               {SUBJECTS.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </label>
-          <button className="primary" onClick={doExport} disabled={!meta || !!busy}>Teslim paketini indir</button>
+          <button className="primary" onClick={doExport} disabled={!meta || !!busy}>
+            {USE_MOCK ? 'Örnek teslim dosyalarını indir' : 'Teslim paketini indir'}
+          </button>
           <button onClick={doPafta} disabled={!meta || !!busy}>Pafta (PDF)</button>
           <button onClick={onBack}>Yeni kişi</button>
         </div>

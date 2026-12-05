@@ -14,6 +14,51 @@ const SLOTS = [
   { id: 'left90', label: 'Sol profil', caption: 'Yüzünüzün sol tarafı görünsün', number: '05', required: false },
 ]
 
+const POSE_GUIDES = [
+  { side: 'front', label: 'Ön', angle: '0°' },
+  { side: 'right45', label: 'Sağ çapraz', angle: '+45°' },
+  { side: 'right90', label: 'Sağ profil', angle: '+90°' },
+  { side: 'left45', label: 'Sol çapraz', angle: '−45°' },
+  { side: 'left90', label: 'Sol profil', angle: '−90°' },
+  { side: 'bottom', label: 'Alt', angle: 'alttan' },
+]
+
+const POSE_ART = {
+  front: {
+    head: 'M50 8 A27 42 0 1 0 50 92 A27 42 0 1 0 50 8Z',
+    eyes: 'M36 36h8 M56 36h8',
+    nose: 'M50 40 45 59 55 59',
+  },
+  right45: {
+    head: 'M50 8 A27 42 0 1 0 50 92 A27 42 0 1 0 50 8Z',
+    eyes: 'M37 35h7 M57 36h6',
+    nose: 'M64 42 72 57 63 60',
+  },
+  right90: {
+    head: 'M39 9 C58 6 71 18 72 37 L76 48 84 54 73 59 C74 78 65 93 50 96 C32 98 22 81 22 54 C22 26 26 12 39 9Z',
+    eyes: 'M57 36h7',
+    nose: 'M72 47 83 54 73 59',
+  },
+  bottom: {
+    head: 'M50 26 A35 28 0 1 0 50 82 A35 28 0 1 0 50 26Z',
+    eyes: 'M43 54h3 M54 54h3',
+    nose: 'M50 31 37 54 Q50 61 63 54Z',
+  },
+}
+
+function PoseDrawing({ side }) {
+  const artSide = side === 'left45' ? 'right45' : side === 'left90' ? 'right90' : side
+  const art = POSE_ART[artSide]
+  return (
+    <svg className={`pose-drawing pose-drawing-${side}`} viewBox="0 0 100 104" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+      <g transform={side === 'left45' || side === 'left90' ? 'translate(100 0) scale(-1 1)' : undefined}>
+        <path className="pose-head" d={art.head} />
+        <path className="pose-eyes" d={art.eyes} />
+        <path className="pose-nose" d={art.nose} />
+      </g>
+    </svg>
+  )
+}
 const STAGE_LABELS = {
   quality: 'Fotoğraflar kontrol ediliyor',
   video: 'Video kareleri seçiliyor',
@@ -110,7 +155,8 @@ export default function Upload({ onDone }) {
   const blocked = Object.values(checks).some((c) => c?.warnings?.some((w) => w.severity === 'block'))
   const cov = coverage(items, files)
   const bulkReady = items.length > 0 && !cov.pending && cov.hasFace // toplu: en az bir yüz yeter, eksik açı uyarıdır
-  const canSubmit = (USE_MOCK || ((bulkReady || missing.length === 0) && !blocked && !cov.pending)) && !job
+  const checking = SLOTS.some((s) => files[s.id] && checks[s.id] === null)
+  const canSubmit = (USE_MOCK || bulkReady || missing.length === 0) && !blocked && !cov.pending && !checking && !job
 
   const submit = async () => {
     setError(null)
@@ -138,9 +184,8 @@ export default function Upload({ onDone }) {
         <div className="hero-copy">
           <p className="eyebrow"><span /> TIBBİ ESTETİK · 3B ÖNİZLEME</p>
           <h1>
-            Hoş geldiniz.
-            <span>Yeni bir açıdan</span>
-            kendinizi keşfedin.
+            Yüzünüzü
+            <span>yeniden keşfedin.</span>
           </h1>
           <p className="hero-description">
             Fotoğraflarınızla kişiye özel bir 3B önizleme oluşturun; farklı burun düzenleme
@@ -220,7 +265,7 @@ export default function Upload({ onDone }) {
         {USE_MOCK && (
           <p className="mock-notice">
             <span aria-hidden="true">ⓘ</span>
-            Örnek mod açık: Arayüzü fotoğraf seçmeden deneyebilirsiniz; örnek model gerçek kişiye ait değildir.
+            Örnek mod açık: Örnek model gerçek kişiye ait değildir; bu modda fotoğraflar analiz edilmez ve açı etiketleri gerçek kontrol sonucu değildir.
           </p>
         )}
 
@@ -326,7 +371,7 @@ export default function Upload({ onDone }) {
                   <span className="slot-number">06</span>
                   <span className="slot-heading-copy">
                     <span className="slot-title">Kısa video</span>
-                    <span className="slot-caption">3–5 sn başınızı yavaşça çevirin</span>
+                    <span className="slot-caption">5–10 sn başınızı yavaşça çevirin</span>
                   </span>
                   <span className="slot-tag">İsteğe bağlı</span>
                 </span>
@@ -351,7 +396,9 @@ export default function Upload({ onDone }) {
                 {job ? 'Önizlemeniz hazırlanıyor…' : '3B önizlememi oluştur'}
                 {!job && <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>}
               </button>
-              <span className="submit-caption">Devam ederek fotoğrafların işlenmesini başlatırsınız.</span>
+              <span className="submit-caption" role="status" aria-live="polite">
+                {checking || cov.pending ? 'Fotoğrafların açıları kontrol ediliyor…' : 'Devam ederek fotoğrafların işlenmesini başlatırsınız.'}
+              </span>
             </div>
           </div>
 
@@ -360,6 +407,15 @@ export default function Upload({ onDone }) {
               <span className="guide-icon" aria-hidden="true">✦</span>
               <p className="eyebrow">KÜÇÜK BİR İPUCU</p>
               <h3>Fotoğraflar nasıl çekilmeli?</h3>
+              <div className="pose-examples" role="group" aria-label="Altı temel fotoğraf açısı için çizim yönergeleri">
+                {POSE_GUIDES.map((pose) => (
+                  <div className="pose-example" key={pose.side}>
+                    <PoseDrawing side={pose.side} />
+                    <span className="pose-label">{pose.label}</span>
+                    <span className="pose-angle">{pose.angle}</span>
+                  </div>
+                ))}
+              </div>
               <ul>
                 <li><span>✓</span> Yüzünüz kadrajın ortasında olsun</li>
                 <li><span>✓</span> Gözlük ve yoğun gölgeler olmasın</li>
@@ -372,8 +428,8 @@ export default function Upload({ onDone }) {
                 <path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3m-4.5 4v2" />
               </svg>
               <div>
-                <strong>Fotoğraflarınız size ait</strong>
-                <p>Yüklenen dosyalar iş tamamlanınca sunucudan silinir. Fotoğraflarınızı herkese açık paylaşmayız.</p>
+                <strong>Yükleme gizliliği</strong>
+                <p>Yüklediğiniz fotoğraflar işlem bitince sunucudan silinir. Örnek pozlar şematik çizimlerle gösterilir.</p>
               </div>
             </div>
             <p className="medical-note">

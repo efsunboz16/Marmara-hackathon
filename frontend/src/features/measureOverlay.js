@@ -26,6 +26,14 @@ const SHORT = {
 // Y kayması (mm) etiketlerin birbirinin üstüne binmemesi için; Z: çizginin en gerisinden 6 mm geri.
 const LABEL_DY = { nasofrontal_deg: 4, nasal_length_mm: 0, goode_ratio: 6, nasolabial_deg: -9 }
 const LABEL_BEHIND_MM = 6
+// Alttan bakışta dört profil ölçümü aynı burun ucuna izdüşür. İki sütun ve iki sıra,
+// etiketleri burun çevresinde ayırır; X yatay, Z bu kamerada ekrandaki dikey yöndür.
+const BOTTOM_LABEL_OFFSETS = {
+  nasofrontal_deg: [-36, 0, 20],
+  nasal_length_mm: [36, 0, 20],
+  goode_ratio: [-36, 0, -20],
+  nasolabial_deg: [36, 0, -20],
+}
 const LABEL_HEIGHT_MM = 8
 
 // Profilde etiket çizgiden geriye doğru uzasın: sağ profilde burun sağa bakar → etiketin sağ ucu
@@ -84,9 +92,19 @@ function makeLayer(mesh) {
     lines.frustumCulled = false
     const label = makeLabel()
     group.add(lines, label)
-    const it = { lines, label }
+    const it = { lines, label, anchor: null, minZ: 0 }
     items.set(id, it)
     return it
+  }
+
+  function positionLabel(id, it, view = group.userData.view) {
+    if (!it.anchor) return
+    if (view === 'bottom') {
+      const [dx, dy, dz] = BOTTOM_LABEL_OFFSETS[id] ?? [0, 0, 0]
+      it.label.position.set(it.anchor[0] + dx, it.anchor[1] + dy, it.minZ + dz)
+      return
+    }
+    it.label.position.set(it.anchor[0], it.anchor[1] + (LABEL_DY[id] ?? 0), it.minZ - LABEL_BEHIND_MM)
   }
 
   return {
@@ -107,14 +125,18 @@ function makeLayer(mesh) {
           lines.geometry.setPositions(flat)
         }
         lines.material.color.set(color)
-        const minZ = Math.min(...l.segments.flat().map((p) => p[2]))
-        label.position.set(l.anchor[0], l.anchor[1] + (LABEL_DY[l.id] ?? 0), minZ - LABEL_BEHIND_MM)
+        it.anchor = [...l.anchor]
+        it.minZ = Math.min(...l.segments.flat().map((p) => p[2]))
+        positionLabel(l.id, it)
         drawLabel(label, SHORT[l.id]?.(l.value) ?? `${l.id} ${l.value}`, color)
       }
     },
     setView(id) {
       const cx = LABEL_CENTER_X[id] ?? 0.5
-      for (const { label } of items.values()) label.center.set(cx, 0.5)
+      for (const [toolId, it] of items) {
+        it.label.center.set(cx, 0.5)
+        positionLabel(toolId, it, id)
+      }
       group.userData.view = id
     },
     dispose() {
