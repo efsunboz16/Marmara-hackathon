@@ -23,6 +23,7 @@ NAPE_MM = 10.0          # saç kulak memesinin bu kadar altına iner
 DOWN_NY = -0.35         # normali bundan aşağı bakan köşe ölçülmez (boyun/omuz maskesine yürür)
 SMOOTH = 2.0            # gözlem uyumu ↔ düzgünlük (Laplacian ağırlığı)
 MASK_T = 0.5            # kişi olasılığı eşiği
+HULL_VOTES = 2          # bir nokta ancak bu kadar kamerada maske dışındaysa kesilir (≥ 3 kamera varken)
 HULL_TOL_MM = 2.0       # görsel kabuk toleransı (fit hatası, maske kenarı)
 
 
@@ -125,7 +126,7 @@ def _hull_limit(V: np.ndarray, N: np.ndarray, sel: np.ndarray, x: np.ndarray, vi
     if len(h) == 0:
         return lim
     a = np.arange(0.0, HAIR_MAX_MM + 1.0, 1.0)
-    ok = np.ones((len(h), len(a)), bool)
+    bad = np.zeros((len(h), len(a)), np.int32)                     # kaç kamerada maskenin dışında
     for v in views:
         H, W = v.mask.shape
         P = V[h, None, :] + a[None, :, None] * N[h, None, :]
@@ -136,7 +137,11 @@ def _hull_limit(V: np.ndarray, N: np.ndarray, sel: np.ndarray, x: np.ndarray, vi
         inimg = (z > 1) & (u >= 0) & (u < W) & (w >= 0) & (w < H)
         inside = np.ones(u.shape, bool)                           # görüntü dışı: bu kamera karar vermez
         inside[inimg] = v.mask[w[inimg], u[inimg]] > MASK_T
-        ok &= inside
+        bad += ~inside
+    # Oylama: kamerası birkaç derece kaymış tek bir görünüm saçı kesmesin (10 fotoğrafta saç 13 → 5 mm'ye
+    # iniyordu, saklı arka görünüm IoU'su düşüyordu). 3'ten az kamerada tek oy yeter (eski davranış).
+    need = HULL_VOTES if len(views) >= 3 else 1
+    ok = bad < need
     first_bad = np.where(ok.all(1), len(a), np.argmin(ok, axis=1))
     lim[h] = np.minimum(x[h], np.maximum(a[np.maximum(first_bad - 1, 0)] * (first_bad > 0), 0.0) + HULL_TOL_MM)
     return lim
