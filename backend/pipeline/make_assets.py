@@ -41,7 +41,7 @@ def frankfort_points(P: np.ndarray) -> dict[str, int]:
 def profile_chain(P: np.ndarray, mirror: np.ndarray, L: dict[str, int]) -> list[int]:
     """Yandan bakışta yüz silueti = orta hattın dış profili (alın → burun → dudak → çene), yukarıdan aşağı.
     Orta hat: kendi aynası olan köşeler. İç köşeler (ağız yarığı) find_landmarks'taki vadi testiyle elenir.
-    Üstte glabella + 40 mm (saç çizgisi altı), altta çenenin alt kıvrımından önce kesilir."""
+    Üstte nasion + 46 mm (saç çizgisi altı), altta çenenin alt kıvrımından önce kesilir."""
     mid = np.where(mirror == np.arange(len(P)))[0]
     mid = mid[P[mid, 2] > np.percentile(P[:, 2], 60)]
     yy, zz = P[mid, 1], P[mid, 2]
@@ -52,7 +52,7 @@ def profile_chain(P: np.ndarray, mirror: np.ndarray, L: dict[str, int]) -> list[
     prn_y = P[L["pronasale"], 1]
     chin = front[(P[front, 1] < prn_y - 45) & (P[front, 1] > prn_y - 90)]
     pog = chin[np.argmax(P[chin, 2])]                       # pogonion: çenenin en çıkık noktası
-    keep = (P[front, 1] <= P[L["glabella"], 1] + 40) & (P[front, 1] >= P[pog, 1] - 12)
+    keep = (P[front, 1] <= P[L["nasion"], 1] + 46) & (P[front, 1] >= P[pog, 1] - 12)
     front = front[keep]
     return [int(i) for i in front[np.argsort(-P[front, 1])]]
 
