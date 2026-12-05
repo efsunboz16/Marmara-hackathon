@@ -25,10 +25,31 @@ Modeli bir profille kur, **öteki profil fotoğrafında** (fit'e hiç girmedi) s
 Talha, 10 açı (ön, sağ 20/45/90, sol 15/30/90, arka, üst, alt), etiketsiz verildi.
 - Hat 10 fotoğrafın 10'unu doğru sınıflıyor: 7 yüz, 2 profil, 1 arka (siluet + WHENet); üst/alt yüz noktası var ama
   şekle girmiyor (PnP kamera).
-- Saklı görünüm testi (`python -m pipeline.heldout_views`): her fotoğraf saklanıp kafa onsuz kuruldu. 9 fotoğraflı
-  kafa ile klasik 5 fotoğraflı kafa saklı fotoğraflarda eşit: nokta 2,7-7,5 px, siluet IoU 0,90-0,95. Fotoğraf eklemek
-  zarar vermiyor; şekilde ölçülebilir kazanç da yok (tek kişi). Kazanç: doku kapsaması (arka/üst) ve eksik/rastgele
-  açıya dayanıklılık.
+- **Saklı görünüm testi (görev 9, `python -m pipeline.heldout_views`; `report.json` `heldout`):** her fotoğraf sırayla
+  saklandı, kafa kalan 9 fotoğrafla kuruldu, saklı fotoğrafta ölçüldü. Ölçüler:
+  - kafa silueti IoU'su: çene ve omuz çizgisinin üstü; boyun, omuz ve yaka modelde yok;
+  - yüz noktası hatası.
+  Kamera pozu yüz görünen fotoğrafta yüz noktalarından, öbürlerinde siluetten bulundu.
+
+  | saklı | IoU | nokta (px) |
+  |---|---|---|
+  | ön | 0,947 | 2,78 |
+  | sağ 20° | 0,894 | 3,19 |
+  | sağ 45° | 0,885 | 4,73 |
+  | sağ 90° | 0,919 | — |
+  | sol 15° | 0,926 | 2,71 |
+  | sol 30° | 0,917 | 4,08 |
+  | sol 90° | 0,917 | — |
+  | arka | 0,949 | — |
+  | üst | 0,929 | 4,47 |
+  | alt | 0,917 | 7,49 |
+  | **ortalama** | **0,920** | **4,21** (köşegenin %0,22'si) |
+
+  - Ek 5 fotoğrafta, 9 fotoğraflı kafa ile klasik 5 fotoğraflı kafa eşit: IoU 0,923 ↔ 0,926, nokta 4,1 ↔ 4,2 px.
+  - Fotoğraf eklemek zarar vermiyor; şekilde ölçülebilir kazanç da yok (tek kişi). Kazanç: doku kapsaması (arka/üst) ve
+    eksik/rastgele açıya dayanıklılık.
+  - Eski ölçü (siluet pozu serbest, boyun dahil) yüz fotoğraflarında pozu 26°'ye kadar kaydırıp IoU'yu şişiriyordu;
+    bu tablo onun yerine geçer.
 - Siluet fit'i (görev 4), 4 kişi saklı profil: tüm profil 0,88 → 0,83 mm, burun penceresi 0,49 → 0,50 mm (eşit).
   Saklı arka görünüm IoU'su 0,945 → 0,955.
 
