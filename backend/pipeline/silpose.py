@@ -166,7 +166,7 @@ class _Target:
 
 
 # ---------------------------------------------------------------- ana fonksiyon
-def find_pose(V: np.ndarray, faces: np.ndarray, conf: np.ndarray, f_px: float, depth_m: float,
+def find_pose(V: np.ndarray, faces: np.ndarray, conf: np.ndarray, f_px: float, depth_m: float | None,
               yaws=YAWS, elevs=ELEVS, device: str = "cpu",
               min_abs_yaw: float = NO_FACE_MIN_YAW, prior: tuple | None = None) -> SilPose:
     """V (m, FLAME çerçevesi), conf (H, W) kişi olasılığı.
@@ -184,6 +184,8 @@ def find_pose(V: np.ndarray, faces: np.ndarray, conf: np.ndarray, f_px: float, d
 
     V = np.asarray(V, np.float64)
     F = np.asarray(faces, np.int64)
+    if depth_m is None:
+        depth_m = depth_from_mask(conf, f_px)
     masks = _masks()
     center = V[head_vertices(V, masks)].mean(0)
     sel, ring = silhouette_vertices(V, masks)
@@ -319,6 +321,21 @@ def find_pose(V: np.ndarray, faces: np.ndarray, conf: np.ndarray, f_px: float, d
     yaw, elev = view_angles(R, t, center)
     return SilPose(np.asarray(_rvec(R)), np.asarray(t), float(f_px), round(float(iou), 3), round(err, 2),
                    round(yaw, 1), round(elev, 1), bool(amb), alts)
+
+
+def depth_from_mask(conf: np.ndarray, f_px: float, head_width_m: float = 0.17) -> float:
+    """Kişi maskesindeki baş genişliğinden kamera uzaklığı (m). Fotoğraflar farklı odakla (geniş açı / zum)
+    çekilebildiği için görünüm başına; poz araması ötelemeyi zaten iyileştirir, bu yalnız başlangıç ve ölçek."""
+    from .profile import largest_component
+
+    m = largest_component(conf > MASK_T)
+    rows = np.flatnonzero(m.any(1))
+    if len(rows) == 0:
+        return 1.0
+    top = int(rows[0])
+    wid = m.sum(1).astype(np.float64)
+    hw = max(float(wid[top: top + int(wid[top: top + 400].max())].max()), 10.0)
+    return float(np.clip(f_px * head_width_m / hw, 0.2, 5.0))
 
 
 def _rot_z(deg):

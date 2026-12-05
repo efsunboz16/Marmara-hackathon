@@ -24,6 +24,7 @@ SLOTS = ("front", "right45", "left45", "right90", "left90")
 FACE_SLOTS = ("front", "right45", "left45")
 SKIP_KEYS = ("video", "video_frames")
 FACE_MAX_YAW = 65.0           # MediaPipe yüz noktaları bundan yanda güvenilmez (uzak yarı yüz kapanır)
+CHECK_YAW = 50.0             # MediaPipe |yaw| bundan büyükse WHENet'le profil mi diye bakılır
 PROFILE_YAW = (65.0, 115.0)   # |yaw| bu aralıkta ve yüz yok → profil siluet hizalaması
 SLOT_YAW = {"front": 0.0, "right45": 45.0, "left45": -45.0, "right90": 90.0, "left90": -90.0}
 SLOT_TOL = {"front": 22.0, "right45": 22.0, "left45": 22.0, "right90": 25.0, "left90": 25.0}
@@ -74,6 +75,15 @@ def classify(inputs: dict, lmk, seg, hp=None) -> tuple[list[Photo], list[dict]]:
     for hint, path in _items(inputs):
         img, f35 = load_image(path)
         det = None if hint in ("right90", "left90") else lmk.detect(img)   # ±90°'de MediaPipe yüz bulmaz
+        if det is not None and abs(det.yaw_deg) > CHECK_YAW and hp is not None and seg is not None:
+            # Profile yakın fotoğrafta MediaPipe yaw'ı küçük gösterir (Talha sağ 90°: MediaPipe 61°, WHENet 82°)
+            # ve uzak yarı yüzün noktaları uydurmadır → WHENet de profil diyorsa profil say
+            try:
+                m0 = seg.person_mask(img)
+                if abs(hp.estimate(img, m0)[0]) >= PROFILE_YAW[0] + 5:
+                    det = None
+            except Exception:  # noqa: BLE001
+                pass
         if det is not None and abs(det.yaw_deg) <= FACE_MAX_YAW:
             photos.append(Photo(hint or "", path, img, f35, "face", det.yaw_deg, det.pitch_deg, "mediapipe",
                                 hint, det))

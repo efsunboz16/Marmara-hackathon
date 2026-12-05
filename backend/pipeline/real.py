@@ -353,12 +353,11 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
                 except Exception:  # noqa: BLE001
                     D0 = None
             Vf = to_flame(V_mm + (D0 if D0 is not None else 0.0))
-            depth = float(np.mean(np.asarray(res.tvecs)[:, 2]))
             for p in sil_photos:
                 Hh, Ww = p.img.shape[:2]
                 fpx = focal_px_from_35mm(p.f35 or F35_DEFAULT_MM, Ww, Hh)
                 prior = (p.yaw, 0.0, *SIL_PRIOR) if p.yaw is not None else None
-                sp = find_pose(Vf, faces, p.mask, fpx, depth, prior=prior, device="cpu")
+                sp = find_pose(Vf, faces, p.mask, fpx, None, prior=prior, device="cpu")   # uzaklık maskeden
                 p.info.update(pose_yaw_deg=sp.yaw_deg, pose_elev_deg=sp.elev_deg, silhouette_iou=sp.iou,
                               edge_err_px=sp.err_px)
                 if sp.iou < SIL_MIN_IOU:
