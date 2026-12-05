@@ -1,67 +1,56 @@
 # Talha ilerleme notu
 
 ## Son güncelleme
-2026-12-05 18:45
+2026-12-05 19:25
 
 ## Biten işler
 - K0: Geliştirme seti fotoğrafları çekildi (repo dışı), Efsun'da.
-- PR #15 (birleşti): 12 aracın uç değer kontrolü (`clampToolValue`, `countFlippedTriangles`, 41 → 107 test).
-- PR #19 (birleşti): `package-lock.json` senkronu; Efsun'dan FLAME örneği isteği (PR #20 ile karşılandı).
-- PR #22 (birleşti, K1, F15): ölçüm çizgileri.
-  - `measure.js`: alın-burun açısı §8.7'ye göre glabella-nasion-**rhinion** (önce pronasale); referans bantları (`MEASUREMENT_REFS`), `measurementStatus`, `measurementLines`.
-  - `features/measureOverlay.js`: kalın çizgi + değer etiketleri, öncesi/sonrası kafalarının çocuğu (tek, yan yana, perde modlarında doğru kafada). Etiketler profilde yüzün iç tarafında, kenardan taşmaz.
-  - `Editor.jsx`: "Ölçüm çizgileri" düğmesi (sağ profile geçer); ölçüm tablosunda yeşil/turuncu + referans sütunu + "bilgi amaçlıdır" notu.
-  - Testler artık **iki kafada** koşuyor: mock elipsoit ve FLAME ortalama kafa → 240/240.
-  - Tarayıcıda (mock modu, Edge headless) mock ve FLAME kafasıyla görsel kontrol yapıldı; konsol hatası yok.
+- PR #15 (birleşti): 12 aracın uç değer kontrolü (`clampToolValue`, `countFlippedTriangles`).
+- PR #19, #24 (birleşti): `package-lock.json` senkronu; Efsun'dan FLAME örneği ve gerçek fit GLB isteği (ikisi de karşılandı).
+- PR #22 (birleşti, K1, F15): ölçüm çizgileri, referans bantları, testler mock + FLAME kafada.
+- PR #27 (`feat/tools-katlanma-korumasi`): kaydırıcıda katlanma koruması (`limitToFoldFree`), uyarı kaydırıcının altında, birim "°".
+  - Testler artık `TEST_FITS_DIR` ile **gerçek fit'lerde de** koşuyor (ARCH §7.3). Veri repo dışında kalıyor.
+- **Gerçek fit (Talha) teslim alındı ve doğrulandı** (19:10). Dosyalar `C:\pro-sicht-dev\fits\talha\` klasöründe, repo dışında.
+  - Dosyalar OneDrive masaüstüne kopyalanmıştı; bulut senkronu yüzünden oradan taşındı, OneDrive'da kopya kalmadı.
+  - GLB 5023 köşe = `glb_to_topo`. Dokusuz; görüntü ya da UV yok.
+  - Profil kabul edildi (hata 0,6-0,7 mm, IoU 0,99). Süre 11,5 sn.
+  - `TEST_FITS_DIR=C:\pro-sicht-dev\fits npm test` → **383 geçti, 1 atlandı.** Atlanan "simetrik kafada etkisiz" testi gerçek yüze uymuyor.
+  - Editor bu kafayla açıldı: 12 araç min/max'a kadar sorunsuz gidiyor, koruma hiç devreye girmiyor, konsolda hata yok. Kişisel veri olduğu için ekran görüntüsü alınmadı; görsel kontrol Talha'da.
 
 ## Yarım kalan iş
 - Yok.
 
 ## Sıradaki işler
-1. Arayüzde ters üçgen koruması: `countFlippedTriangles` > 0 ise son geçerli değerde kal + uyar (ARCH §7.1).
+1. **Referans bantları ve ölçüm yöntemleri** (§8.7 "literatürle doğrula"). Talha'nın gerçek kafasında 4 ölçümün dördü de bant dışında:
+   - alın-burun 146° (bant 115-130)
+   - burun-dudak 122,5° (bant 90-105)
+   - Goode 0,44 (bant 0,55-0,60)
+
+   Efsun aynı açıyı fotoğraf siluetinde de ~149° ölçtü. Bantlar ya da ölçüm yöntemleri yanlış eşleşmiş olabilir. Böyle kalırsa demoda herkes turuncu görünür.
 2. `changes.json` §12.7'ye tam uyum (→22:00, K2).
-3. Görüntüleyici cilası (→22:00, K2, §6.2): ışık, ten rengi, sürüklenebilir perde tutamacı, birim gösterimi ("deg" → "°").
+3. Görüntüleyici cilası (→22:00, K2, §6.2): ışık, ten rengi, sürüklenebilir perde tutamacı.
 4. Cetvel ölçümlerini (kanat tabanı genişliği, kök-uç uzunluğu; kişi başı) bu nota metin olarak yaz.
 
 ## Bilinen hatalar / garip davranışlar
 - "Kendi içine geçme" tam kontrol edilmiyor; ters üçgen sayısı yaklaşık gösterge.
-- FLAME ortalama kafada alın-burun açısı 155,8° (referans 115-130°). Bkz. Efsun notu aşağıda.
 - Ölçüm çizgileri açıkken `viewer.renderView` (pafta) görüntüsüne çizgiler de girer; pafta yazılırken karar verilecek.
-- Mock modunda gösterilen kafa yalnız `shared/mock/mock_*`; FLAME kafasıyla denemek için tarayıcı betiği dosya isteğini yönlendiriyor (kodda değişiklik yok).
+- Mock modunda gösterilen kafa yalnız `shared/mock/mock_*`. Başka kafayla denemek için tarayıcı betiği dosya isteğini yönlendiriyor; kodda değişiklik yok.
 
 ## Başkalarından beklenenler / başkalarına söylenecekler
 
-### Efsun'dan istek: Talha'nın gerçek fit'inin GLB'si (K1 "Editor gerçek kafada" maddesi için)
-**Durum (18:40):** Talha'ya yalnız `meta.json` ulaştı (`job_id: "talha"`, `level: "flame"`, süre 2,87 sn). Meta eksiksiz ve doğru:
-- Şema alanlarının hepsi var: 5023 köşe, ayna, 10 landmark, 6 görünüm, 3 giriş kamerası, ölçek.
-- 12 araç brief ile birebir aynı.
+### Efsun: "Eğrilik düzeltme" aracı gerçek burunda neredeyse etkisiz
+Talha'nın fit'inde ölçüldü:
+- **Asimetri:** burun bölgesinin ortalama asimetrisi %100'de yalnız 1,25 → 1,01 mm (−%19).
+- **Matematik doğru:** tam ağırlıklı köşede asimetri 1,17 → 0 mm.
+- **Sorun, ağırlık dağılımı:** bölgedeki 30 köşenin yalnız **1'inin** ağırlığı ≥ 0,9; 8'i 0,3-0,9 arasında; **21'i < 0,3**. Wendland düşüşü tek bir anchor'dan başladığı için yalnız bir nokta tam etkileniyor.
+- **İstek:** `deviation_correction` için ağırlık burnun orta kısmında (kök → uç, kanatların iç kenarına kadar) **düz 1** olsun, yalnız maske kenarında 0'a insin (plato + kenarda yumuşak düşüş).
+- **Kontrol:** jüri "eğrilik düzeltme %100" deneyince burun gözle görülür biçimde orta hatta gelmeli. Hedef: ortalama asimetri %100'de 0,2 mm'nin altında.
+- **Orta hat:** Talha'nın fit'inde orta hat noktalarının X değeri −0,36…−0,57 mm. Burun bütünüyle hafifçe X=0 düzleminin dışında. Simetri düzleminin yüz noktalarından seçilmesi (ARCH §7.2 #11) bununla ilgili olabilir.
 
-**Eksik olan: aynı çalıştırmanın GLB'si.** GLB olmadan Editor'de kafa açılmıyor, araç ve ölçüm testleri gerçek kafada koşmuyor.
-
-**Neden repodan gelemez:** `.gitignore` `shared/mock` dışındaki bütün `*.glb` dosyalarını ve `backend/outputs/` klasörünü dışlıyor. Bu kişisel veri kuralı gereği bilerek böyle. Gerçek GLB'yi repoya **koyma**, `git add -f` ile de zorlama.
-
-**Ne lazım, nasıl:**
-1. Aynı fit'in (meta'yla aynı çalıştırma) dosyaları:
-   - `model.glb` (ya da adı neyse)
-   - eşleşen `meta.json`
-   - varsa `report.json`
-   - Profil hizalamalı yeni sürümle (`feat/ai-profil`) yeniden üretirsen daha iyi, ama yeni meta'yı da birlikte ver.
-2. Teslim: USB ya da kabloyla Talha'nın bilgisayarına, repo dışında `C:\pro-sicht-dev\fits\talha\` klasörüne.
-   - Drive, WhatsApp, e-posta ya da sohbet yok.
-   - Talha yolu Claude'a söyler; Claude dosyayı yalnız yerelde işler. Doku gelince yüz görüntüsünü Claude'a göstermeyiz.
-3. **Bitti sayılır:**
-   - Klasörde GLB ve meta var.
-   - GLB'deki köşe sayısı = `meta.topology.glb_to_topo.length`. Şu an 5023 ve birebir; doku gelince UV dikişleriyle artar, sorun değil.
-   - Talha'nın bilgisayarında Editor bu kafayı açıyor, 240 test bu kafada da geçiyor.
-
-### Efsun'a not: glabella noktası (açık soru)
-- `feat/ai-profil` dalındaki `measurements()` düzeltmesi tamam. Main'e girince `noseTools.test.js` içindeki `DEFINITION_CHANGED` istisnasını Talha siler.
-- **Gerçek fit'te de alın-burun açısı ~151°** (referans 115-130°; gerçek bir yetişkinde 150°'nin üstü çok nadir).
-- Bu fit'te `glabella` (köşe 3555) `nasion`'ın (3553) yalnız ~5 mm üstünde ve hafif gerisinde. FLAME ortalamasında da aynı: 6 mm, 1,4 mm geride.
-- Landmark her kişide aynı FLAME köşesi olduğu için sorun her kişide tekrarlanır.
-- Glabella anatomik olarak kaşlar arası en öndeki nokta; tipik olarak nasion'ın ~15-20 mm üstü ve önü.
-- **İstek:** profil hizalamalı fit'te açıyı bir kez daha ölç. Hâlâ 145°'nin üstündeyse `find_landmarks`'ta glabella'yı daha yukarıdan seç: orta hatta, nasion'ın 12-25 mm üstünde en öndeki köşe. Jüri bu açıyı profilde görecek.
+### Efsun: glabella (kapandı)
+- PR #25 ile düzeldi: glabella nasion'ın 12-25 mm üstünde; Talha'nın fit'inde 14,2 mm.
+- Açı bant dışı kalıyor; bant/yöntem araştırması Talha'da (Sıradaki işler 1).
 
 ### Muharrem'e not
 - `backend/fallback.py` (level 0) da alın-burun açısını pronasale ile hesaplıyor. Efsun'un `tools.py` değişikliğindeki gibi `rhinion` olmalı.
-- **Doku:** Talha'nın fit'inde `glb_to_topo` birebir, yani model henüz dokusuz. Brief'e göre dokusuz (gri) model A kriterinde 0 puan alıyor. `bake_texture` (K2, 22:00) en kritik iş.
+- **Doku:** Talha'nın son fit'i de dokusuz. Brief'e göre dokusuz (gri) model A kriterinde 0 puan alıyor. `bake_texture` (K2, 22:00) en kritik iş.
