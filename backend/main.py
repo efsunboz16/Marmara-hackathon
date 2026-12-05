@@ -10,7 +10,7 @@ import base64
 import json
 import os
 import zipfile
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -25,6 +25,7 @@ from fallback import CANONICAL_PATH, LANDMARKER_PATH, NoFace, run_level0
 from jobs import JobManager
 from pipeline import run_pipeline
 from quality import PHOTO_SLOTS, REQUIRED_SLOTS, check_photo, validate_photo, validate_video
+from texture.bake import bake_texture
 
 load_dotenv()
 
@@ -48,7 +49,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-manager = JobManager(run_pipeline, DATA_DIR, fallback=run_level0, no_face_types=(NoFace,))
+manager = JobManager(partial(run_pipeline, bake_texture=bake_texture), DATA_DIR,
+                     fallback=run_level0, no_face_types=(NoFace,))
 
 
 @app.exception_handler(ApiError)
