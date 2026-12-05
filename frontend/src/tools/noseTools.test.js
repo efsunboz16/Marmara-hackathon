@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { createHistory } from './history'
 import {
   angle,
+  bandText,
+  inAestheticTarget,
   MEASUREMENT_LABELS,
   MEASUREMENT_REFS,
   measurementLines,
@@ -329,32 +331,49 @@ for (const [fixture, metaFile, glbFile] of FIXTURES) {
         expect(after).toBeGreaterThan(before)
       })
 
-      it('her ölçümün etiketi var; referans bandı ya var ya bilinçli olarak null', () => {
+      it('her ölçümün etiketi ve iki referans alanı (tipik, estetik) var; yoksa bilinçli null', () => {
         for (const k of Object.keys(measurements(base, meta))) {
           expect(MEASUREMENT_LABELS[k]).toBeTruthy()
-          expect(k in MEASUREMENT_REFS).toBe(true)
+          expect('typical' in MEASUREMENT_REFS[k] && 'aesthetic' in MEASUREMENT_REFS[k]).toBe(true)
+          for (const b of [MEASUREMENT_REFS[k].typical, MEASUREMENT_REFS[k].aesthetic]) {
+            if (b) expect(b.min < b.max && b.note.length > 10).toBe(true) // kaynaksız bant yok
+          }
         }
       })
 
-      it('measurementStatus: bant içi in, dışı out, bant yoksa null', () => {
-        expect(measurementStatus('nasolabial_deg', 95)).toBe('in')
-        expect(measurementStatus('nasolabial_deg', 90)).toBe('in')
-        expect(measurementStatus('nasolabial_deg', 120)).toBe('out')
-        expect(measurementStatus('goode_ratio', 0.5)).toBe('out')
+      it('measurementStatus tipik aralığa göre: içi in, dışı out, bant yoksa null', () => {
+        expect(measurementStatus('nasolabial_deg', 110)).toBe('in')
+        expect(measurementStatus('nasolabial_deg', 90)).toBe('out') // estetik hedefte ama tipik değil
+        expect(measurementStatus('nasofrontal_deg', 140)).toBe('in')
+        expect(measurementStatus('nasofrontal_deg', 125)).toBe('out')
+        expect(measurementStatus('goode_ratio', 0.5)).toBe(null) // tipik bant yok
         expect(measurementStatus('nasal_length_mm', 50)).toBe(null)
         expect(measurementStatus('nasolabial_deg', Number.NaN)).toBe(null)
       })
 
-      it('measurementStatus: bant sınırları dahil (min/max, goode 0.6)', () => {
+      it('inAestheticTarget estetik hedefe göre; bandText', () => {
+        expect(inAestheticTarget('nasolabial_deg', 100)).toBe(true)
+        expect(inAestheticTarget('nasolabial_deg', 110)).toBe(false)
+        expect(inAestheticTarget('goode_ratio', 0.6)).toBe(true)
+        expect(inAestheticTarget('nasal_length_mm', 50)).toBe(null)
+        expect(bandText(MEASUREMENT_REFS.nasofrontal_deg.typical)).toBe('130–146')
+        expect(bandText(null)).toBe('—')
+      })
+
+      it('bant sınırları dahil (min/max), hemen dışı hariç', () => {
         for (const [k, r] of Object.entries(MEASUREMENT_REFS)) {
-          if (!r) continue
-          expect(measurementStatus(k, r.min)).toBe('in')
-          expect(measurementStatus(k, r.max)).toBe('in')
-          expect(measurementStatus(k, r.max + 0.001)).toBe('out')
-          expect(measurementStatus(k, r.min - 0.001)).toBe('out')
+          if (r.typical) {
+            expect(measurementStatus(k, r.typical.min)).toBe('in')
+            expect(measurementStatus(k, r.typical.max)).toBe('in')
+            expect(measurementStatus(k, r.typical.max + 0.001)).toBe('out')
+            expect(measurementStatus(k, r.typical.min - 0.001)).toBe('out')
+          }
+          if (r.aesthetic) {
+            expect(inAestheticTarget(k, r.aesthetic.max)).toBe(true)
+            expect(inAestheticTarget(k, r.aesthetic.max + 0.001)).toBe(false)
+          }
         }
-        expect(measurementStatus('goode_ratio', 0.6)).toBe('in')
-        expect(measurementStatus('goode_ratio', Infinity)).toBe(null)
+        expect(measurementStatus('nasofrontal_deg', Infinity)).toBe(null)
       })
 
       it('columella landmark yoksa pronasale yedeği: değerler sonlu', () => {

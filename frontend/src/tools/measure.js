@@ -59,21 +59,51 @@ export const MEASUREMENT_LABELS = {
 }
 
 /**
- * Referans bantları (§8.7, §18.3). Uygulama cinsiyeti bilmediği için kadın ve erkek estetik
- * ideallerini kapsayan bant kullanılır. Burun boyunun güvenilir bandı yok: null (renksiz).
+ * İki ayrı referans (araştırma notu: docs/progress/talha.md, 5 Aralık 19:30):
+ * - typical: nüfusta tipik aralık. Ölçümle AYNI nokta yöntemiyle ölçülmüş çalışmanın ortalama ± 1 SS'si,
+ *   iki cinsiyetin birleşimi (uygulama cinsiyeti bilmiyor). Renk (yeşil/turuncu) buna göre.
+ * - aesthetic: cerrahi estetik hedef (klinik literatür, teğet yöntemi). Çoğu insan bunun dışındadır;
+ *   "sonrası" değerinin hedefe yaklaşıp yaklaşmadığını görmek için ayrı sütunda gösterilir.
+ * null: güvenilir kaynak yok (renksiz).
  */
+const MOSHKELGOSHA = 'Moshkelgosha ve ark. 2015 (2D profil fotoğrafı, nokta yöntemi, n=240, 16-18 yaş, İran)'
 export const MEASUREMENT_REFS = {
-  nasofrontal_deg: { min: 115, max: 130, note: 'Estetik ideal: E 120-130°, K 115-125° (Zojaji 2019)' },
-  nasolabial_deg: { min: 90, max: 105, note: 'Estetik ideal: E 90-95°, K 100-105° (Zojaji 2019)' },
-  goode_ratio: { min: 0.55, max: 0.6, note: 'Literatürde yaygın referans 0,55-0,60' },
-  nasal_length_mm: null,
+  nasofrontal_deg: {
+    // E 138,2 ± 7,9; K 140,7 ± 5,1 (glabella-nasion-pronasale)
+    typical: { min: 130, max: 146, note: `Tipik: E 138 ± 8°, K 141 ± 5°. ${MOSHKELGOSHA}` },
+    aesthetic: { min: 115, max: 130, note: 'Estetik hedef: E 120-130°, K 115-125° (Zojaji 2019; teğet yöntemi)' },
+  },
+  nasolabial_deg: {
+    // E 107,3 ± 12,0; K 111,2 ± 7,9 (kolumella-subnasale-labrale superius)
+    typical: { min: 95, max: 119, note: `Tipik: E 107 ± 12°, K 111 ± 8°. ${MOSHKELGOSHA}` },
+    aesthetic: { min: 90, max: 105, note: 'Estetik hedef: E 90-95°, K 100-105° (Zojaji 2019)' },
+  },
+  goode_ratio: {
+    typical: null, // nokta yöntemiyle nüfus normu bulunamadı
+    aesthetic: { min: 0.55, max: 0.6, note: 'Estetik hedef 0,55-0,60 (Goode; birincil kaynak doğrulanamadı)' },
+  },
+  nasal_length_mm: { typical: null, aesthetic: null },
 }
 
-/** 'in' (bant içinde), 'out' (dışında) ya da null (bant yok / değer yok). */
+const inBand = (b, v) => v >= b.min && v <= b.max
+
+/** Tipik aralığa göre: 'in', 'out' ya da null (bant yok / değer yok). Renk bunu kullanır. */
 export function measurementStatus(key, value) {
-  const ref = MEASUREMENT_REFS[key]
-  if (!ref || !Number.isFinite(value)) return null
-  return value >= ref.min && value <= ref.max ? 'in' : 'out'
+  const band = MEASUREMENT_REFS[key]?.typical
+  if (!band || !Number.isFinite(value)) return null
+  return inBand(band, value) ? 'in' : 'out'
+}
+
+/** Estetik hedefe göre: true (hedefte), false (dışında) ya da null (hedef yok / değer yok). */
+export function inAestheticTarget(key, value) {
+  const band = MEASUREMENT_REFS[key]?.aesthetic
+  if (!band || !Number.isFinite(value)) return null
+  return inBand(band, value)
+}
+
+/** Tabloda göstermek için "130–146" biçiminde bant metni; yoksa "—". */
+export function bandText(band) {
+  return band ? `${band.min}–${band.max}` : '—'
 }
 
 /**

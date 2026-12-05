@@ -5,7 +5,14 @@ import { exportPackage, fetchArrayBuffer, fetchJson, resolveUrl, USE_MOCK } from
 import { buildChanges, downloadJson, sha256Hex } from '../features/exportPackage'
 import { createMeasureOverlay } from '../features/measureOverlay'
 import { createHistory } from '../tools/history'
-import { MEASUREMENT_LABELS, MEASUREMENT_REFS, measurements, measurementStatus } from '../tools/measure'
+import {
+  bandText,
+  inAestheticTarget,
+  MEASUREMENT_LABELS,
+  MEASUREMENT_REFS,
+  measurements,
+  measurementStatus,
+} from '../tools/measure'
 import { applyTools, limitToFoldFree, maxDisplacement, toolById } from '../tools/noseTools'
 import { VIEW_LABELS } from '../viewer/cameras'
 import { Viewer } from '../viewer/Viewer'
@@ -226,22 +233,29 @@ export default function Editor({ job, elapsedS, onBack }) {
         {measBefore && (
           <>
             <table className="meas">
-              <thead><tr><th /><th>Öncesi</th><th>Sonrası</th><th>Referans</th></tr></thead>
+              <thead><tr><th /><th>Öncesi</th><th>Sonrası</th><th>Tipik</th><th>Estetik hedef</th></tr></thead>
               <tbody>
                 {Object.entries(MEASUREMENT_LABELS).map(([k, label]) => {
-                  const ref = MEASUREMENT_REFS[k]
+                  const { typical, aesthetic } = MEASUREMENT_REFS[k]
+                  const hit = inAestheticTarget(k, measAfter?.[k])
                   return (
                     <tr key={k}>
                       <td>{label}</td>
                       <td className={measurementStatus(k, measBefore[k]) ?? ''}>{measBefore[k]}</td>
                       <td className={measurementStatus(k, measAfter?.[k]) ?? ''}>{measAfter?.[k]}</td>
-                      <td className="ref" title={ref?.note}>{ref ? `${ref.min}–${ref.max}` : '—'}</td>
+                      <td className="ref" title={typical?.note}>{bandText(typical)}</td>
+                      <td className={`ref ${hit ? 'hit' : ''}`} title={aesthetic?.note}>
+                        {bandText(aesthetic)}{hit ? ' ✓' : ''}
+                      </td>
                     </tr>
                   )
                 })}
               </tbody>
             </table>
-            <p className="hint small">Yeşil: referans aralığında, turuncu: dışında. Bilgi amaçlıdır, klinik tavsiye değildir.</p>
+            <p className="hint small">
+              Renk tipik aralığa göre (nüfus ortalaması ± 1 SS): yeşil içinde, turuncu dışında. ✓: sonrası
+              estetik hedefte. Kaynak için aralığın üstüne gelin. Bilgi amaçlıdır, klinik tavsiye değildir.
+            </p>
           </>
         )}
 
