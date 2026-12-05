@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { admit, angleLabel, coverage, MAX_PHOTOS, slotFiles, usable } from './uploadPhotos'
+import { photoForSlot } from '../viewer/overlay'
 
 const face = (slot) => ({ check: { face_found: true, kind: 'face', detected_slot: slot, warnings: [] } })
 const sil = (slot) => ({ check: { face_found: false, kind: 'silhouette', detected_slot: slot, warnings: [] } })
@@ -63,8 +64,19 @@ describe('slotFiles', () => {
   it('views_used pNN → gönderilen dosya; elle seçilen öncelikli', () => {
     const sent = ['A', 'B', 'C']
     const vu = [{ name: 'p00', slot: 'right45' }, { name: 'p01', slot: 'front' }, { name: 'p02', slot: null }]
-    expect(slotFiles(vu, sent)).toEqual({ right45: 'A', front: 'B' })
-    expect(slotFiles(vu, sent, { front: 'M' })).toEqual({ right45: 'A', front: 'M' })
+    const up = { p00: 'A', p01: 'B', p02: 'C' } // yükleme adları: ek görünümler için (slots_used p01 → p02 gibi)
+    expect(slotFiles(vu, sent)).toEqual({ ...up, right45: 'A', front: 'B' })
+    expect(slotFiles(vu, sent, { front: 'M' })).toEqual({ ...up, right45: 'A', front: 'M' })
     expect(slotFiles(undefined, [], { front: 'M', left45: null })).toEqual({ front: 'M' })
+  })
+})
+
+describe('slotFiles + photoForSlot (N görünümlü hat)', () => {
+  it('ek görünüm yükleme adıyla bulunur', () => {
+    const photos = slotFiles([{ name: 'p01', slot: 'front' }], ['A', 'B', 'C'])
+    const job = { slots_used: { front: 'front', p01: 'p00', p02: 'p02' } }
+    expect(photoForSlot(photos, job, 'front')).toBe('B')
+    expect(photoForSlot(photos, job, 'p01')).toBe('A')
+    expect(photoForSlot(photos, job, 'p02')).toBe('C')
   })
 })

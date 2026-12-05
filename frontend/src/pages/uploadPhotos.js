@@ -77,11 +77,13 @@ export function admit(current, incoming) {
 }
 
 /**
- * İş bitince örtüşme modu için yuva → dosya (Editor `photos`). sent: işe gönderilen photos dizisi (sırası p00, p01…);
- * views_used[].name "pNN" → sent[NN]. Elle seçilen yuva her zaman önceliklidir.
+ * İş bitince örtüşme modu için Editor `photos`. sent: işe gönderilen photos dizisi (sırası p00, p01…).
+ * Anahtarlar: yükleme adı (p00…; N görünümlü hatta `slots_used` ek görünümü buna eşler, ör. p01 → p00) ve
+ * atanan yuva (front…). Elle seçilen yuva her zaman önceliklidir. photoForSlot(photos, job, slot) ikisini de bulur.
  */
 export function slotFiles(viewsUsed, sent, manual = {}) {
   const out = {}
+  sent.forEach((f, i) => { out[`p${String(i).padStart(2, '0')}`] = f })
   for (const v of viewsUsed ?? []) {
     const m = /^p(\d+)$/.exec(v.name ?? '')
     if (v.slot && m && sent[Number(m[1])]) out[v.slot] = sent[Number(m[1])]
