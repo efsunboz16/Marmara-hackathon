@@ -99,7 +99,7 @@ def write(tmp_path, items):
 def test_resolve_builds_slots_and_views(tmp_path):
     inputs = write(tmp_path, {"p00": photo("yaw=44"), "p01": photo("yaw=0"), "p02": photo("yaw=-46"),
                               "p03": photo("side=left"), "p04": photo(""), "video": b"x"})
-    out, vu, warns = resolve(inputs, {"p00": "a.jpg"}, measure=fake_measure, right_sign=1.0)
+    out, vu, warns = resolve(inputs, {"p00": "a.jpg"}, measure=fake_measure, right_sign=1.0, headpose=lambda: True)
     assert out["front"].name == "p01" and out["right45"].name == "p00" and out["left90"].name == "p03"
     assert [p.name for p in out["photos"]] == ["p04"]          # yalnız yuvasızlar; atananlar yuva adıyla (çift girmez)
     assert "p00" not in out and out["video"].name == "video"
@@ -120,6 +120,28 @@ def test_resolve_warns_missing_45(tmp_path):
     inputs = write(tmp_path, {"p00": photo("yaw=0"), "p01": photo("yaw=40")})
     _, _, warns = resolve(inputs, measure=fake_measure, right_sign=1.0)
     assert [w["code"] for w in warns] == ["VIEW_MISSING"]
+
+
+def test_resolve_warns_headpose_missing(tmp_path):
+    inputs = write(tmp_path, {"p00": photo("yaw=0"), "p01": photo("yaw=44"), "p02": photo("yaw=-44"),
+                              "p03": photo("side=left"), "p04": photo(""), "p05": photo("bozuk")})
+    _, _, warns = resolve(inputs, measure=fake_measure, right_sign=1.0, headpose=lambda: False)
+    (w,) = warns
+    assert w["code"] == "HEADPOSE_MISSING" and "2 fotoğraf" in w["message"]   # açılamayan sayılmaz
+    _, _, warns = resolve(inputs, measure=fake_measure, right_sign=1.0, headpose=lambda: True)
+    assert warns == []
+
+
+def test_resolve_headpose_not_needed_when_all_faces(tmp_path):
+    inputs = write(tmp_path, {"p00": photo("yaw=0"), "p01": photo("yaw=44"), "p02": photo("yaw=-44")})
+    _, _, warns = resolve(inputs, measure=fake_measure, right_sign=1.0, headpose=lambda: False)
+    assert warns == []
+
+
+def test_headpose_available_is_bool():
+    from views import headpose_available
+
+    assert isinstance(headpose_available(), bool)
 
 
 def test_resolve_without_photos_is_identity(tmp_path):

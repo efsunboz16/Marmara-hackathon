@@ -54,6 +54,16 @@ def _segmenter():
         return _SEG
 
 
+def headpose_available() -> bool:
+    """WHENet baş pozu (pipeline.headpose) kullanılabilir mi: model dosyası + ai-edge-litert. Yüklemez, yalnız bakar.
+    Yoksa hat yüzsüz fotoğrafları (arka, MediaPipe'ın bulamadığı profil) önselsiz siluetle konumlar; poz kayabilir."""
+    import importlib.util  # noqa: PLC0415
+
+    from pipeline.headpose import WHENET   # noqa: PLC0415 — yalnız numpy içe aktarır
+
+    return WHENET.exists() and importlib.util.find_spec("ai_edge_litert") is not None
+
+
 def _right_sign() -> float:
     from pipeline.real import RIGHT_YAW_SIGN   # noqa: PLC0415
 
@@ -196,9 +206,10 @@ def merge_pipeline_views(views_used: list[dict], pipeline_views: list[dict] | No
 
 
 def resolve(inputs: dict[str, Path], labels: dict[str, str] | None = None, measure=measure_photo,
-            right_sign: float | None = None) -> tuple[dict, list[dict], list[dict]]:
+            right_sign: float | None = None, headpose=headpose_available) -> tuple[dict, list[dict], list[dict]]:
     """İş girdileri (iş klasöründeki dosyalar) → (hatta gidecek girdiler, views_used, uyarılar).
-    photos yoksa girdiler aynen döner. Hiçbir fotoğrafta yüz yoksa ve ön yuvası da yoksa NO_FACE."""
+    photos yoksa girdiler aynen döner. Hiçbir fotoğrafta yüz yoksa ve ön yuvası da yoksa NO_FACE.
+    headpose(): WHENet kurulu mu; değilse ve yüzsüz fotoğraf varsa HEADPOSE_MISSING uyarısı."""
     photo_keys = sorted(k for k in inputs if PHOTO_KEY.match(k))
     if not photo_keys:
         return inputs, [], []
@@ -237,4 +248,10 @@ def resolve(inputs: dict[str, Path], labels: dict[str, str] | None = None, measu
         warnings.append({"code": "VIEW_MISSING", "severity": "warning",
                          "message": "45° fotoğraf eksik: " + ", ".join(tr[s] for s in missing)
                                     + " göründüğü bir fotoğraf ekleyin."})
+    faceless = sum(1 for v in views if v["kind"] == "silhouette" and not v.get("error"))
+    if faceless and not headpose():
+        warnings.append({"code": "HEADPOSE_MISSING", "severity": "warning",
+                         "message": f"Yüzün görünmediği {faceless} fotoğraf var ama baş pozu modeli (WHENet) kurulu "
+                                    "değil; bu fotoğrafların açısı kabaca bulunur, profil ve arka hizası kayabilir. "
+                                    "Kurulum: backend/scripts/download_models.ps1."})
     return out, views_used, warnings
