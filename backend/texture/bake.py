@@ -43,6 +43,9 @@ NAPE_HAIR_MM = 10       # ense: kulak memesinin bu kadar altına kadar saç
 NAPE_SKIN_MM = 35       # bu kadar altından itibaren ten; arası yumuşak geçiş
 HAIR_LUM_RATIO = 0.75   # saç parlaklığı tenin bu oranından düşükse "saçlı" (kel kafaya saç çizilmez)
 DETAIL_MAX = 60.0       # aktarılan saç ayrıntısının genliği (0-255)
+CORE_MASKS = ("eye_region", "nose", "lips")   # yüz çekirdeği (göz + kaş, burun, dudak): yalnız ön fotoğraf
+CORE_RAMP = 12          # çekirdek kenarında yumuşak geçiş: ağ üzerinde komşu ortalaması adımı (~1 cm)
+CORE_FRONT_W = 0.05     # ön görünüm ağırlığı bunun altındaysa (ön iyi görmüyorsa) yan görünümler kalır
 
 FLAME_MASKS = Path(__file__).resolve().parents[1] / "models" / "flame" / "FLAME_masks.pkl"
 
@@ -374,16 +377,45 @@ def _harmonic(F, n, vc, known):
 _LUM = np.array([0.299, 0.587, 0.114])
 
 
+def _flame_masks() -> dict:
+    with _lock:
+        if "flame_masks" not in _cache:
+            import pickle
+
+            with open(FLAME_MASKS, "rb") as fh:
+                _cache["flame_masks"] = pickle.load(fh, encoding="latin1")
+        return _cache["flame_masks"]
+
+
+def _face_core(F: np.ndarray, n: int) -> np.ndarray | None:
+    """Köşe başına yüz çekirdeği ağırlığı (0-1): CORE_MASKS içinde 1, dışına CORE_RAMP adımlık yumuşak geçiş.
+    Neden: 45° görünümlerin fit hatası (4-5 px) çekirdekte kaş, göz ve burun kenarını iki kez basıyordu
+    ("çift görüntü", Talha'nın notu). FLAME değilse / maske yoksa None."""
+    try:
+        masks = _flame_masks()
+        idx = np.unique(np.concatenate([np.asarray(masks[k], np.int64) for k in CORE_MASKS]))
+        if idx.max() >= n:
+            return None
+    except Exception:  # noqa: BLE001
+        return None
+    from scipy.sparse import coo_matrix, diags
+
+    e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    A = coo_matrix((np.ones(2 * len(e)), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(n, n)).tocsr()
+    A.data[:] = 1.0
+    A = diags(1.0 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
+    s = np.zeros(n)
+    s[idx] = 1.0
+    for _ in range(CORE_RAMP):
+        s = A @ s
+        s[idx] = 1.0
+    return np.clip(s, 0.0, 1.0)
+
+
 def _head_zones(V_mm: np.ndarray) -> dict | None:
     """FLAME topolojisinde kafa bölgeleri (kafa çerçevesi, mm). FLAME değilse / maske yoksa None."""
     try:
-        with _lock:
-            if "flame_masks" not in _cache:
-                import pickle
-
-                with open(FLAME_MASKS, "rb") as fh:
-                    _cache["flame_masks"] = pickle.load(fh, encoding="latin1")
-            masks = _cache["flame_masks"]
+        masks = _flame_masks()
         ears = np.r_[np.asarray(masks["left_ear"]), np.asarray(masks["right_ear"])]
         scalp = np.asarray(masks["scalp"])
         if max(ears.max(), scalp.max()) >= len(V_mm):
@@ -594,6 +626,14 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
         for i in range(n_fit, n_cam):
             _gain(cf, wf, i)
         del cf
+
+    # yüz çekirdeği: ön iyi görüyorsa yalnız ön (yan görünümler kaymış ikinci kopya basmasın)
+    core = _face_core(F, len(P)) if n_cam > 1 and names[0] == "front" else None
+    if core is not None:
+        sx = (core.astype(np.float32)[tri] * b32[:, :, 0]).sum(1) * np.clip(ws[0] / CORE_FRONT_W, 0, 1)
+        for i in range(1, n_cam):
+            ws[i] = ws[i] * (1.0 - sx)
+        del sx
 
     Wsum = np.sum(ws, 0)
     seen = Wsum > 1e-4

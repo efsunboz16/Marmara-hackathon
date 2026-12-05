@@ -23,6 +23,15 @@ VIEWS = {
 }
 
 
+def textured_material(img):
+    """Dokulu PBR malzemesi: renk çarpanı 1 (trimesh varsayılanı 0,4 → başka görüntüleyicide yüz %60 koyu),
+    metalik 0, pürüzlü 1 (ten)."""
+    import trimesh
+
+    return trimesh.visual.material.PBRMaterial(baseColorTexture=img, baseColorFactor=[255, 255, 255, 255],
+                                               metallicFactor=0.0, roughnessFactor=1.0)
+
+
 def write_glb(path: Path, topo_mm: np.ndarray, faces: np.ndarray, uv=None, glb_to_topo=None,
               glb_faces=None, texture=None) -> np.ndarray:
     """→ glb_to_topo. UV yoksa GLB köşeleri = topo köşeleri (birim eşleme), düz ten rengi."""
@@ -35,7 +44,7 @@ def write_glb(path: Path, topo_mm: np.ndarray, faces: np.ndarray, uv=None, glb_t
     V = topo_mm[glb_to_topo] / 1000.0
     if uv is not None and texture is not None:
         img = texture if isinstance(texture, Image.Image) else Image.fromarray(texture)
-        visual = trimesh.visual.TextureVisuals(uv=uv, image=img)
+        visual = trimesh.visual.TextureVisuals(uv=uv, material=textured_material(img))
     else:
         visual = trimesh.visual.ColorVisuals(vertex_colors=np.tile([224, 182, 156, 255], (len(V), 1)))
     mesh = trimesh.Trimesh(vertices=V, faces=glb_faces, visual=visual, process=False)

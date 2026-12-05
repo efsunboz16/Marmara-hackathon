@@ -372,7 +372,9 @@ def build_level0(rgb: np.ndarray, lm_px: np.ndarray, out_dir: Path, job_id: str 
 
     V = P / 1000.0                                       # GLB metre
     mesh = trimesh.Trimesh(vertices=V, faces=faces,
-                           visual=trimesh.visual.TextureVisuals(uv=uv, image=tex), process=False)
+                           visual=trimesh.visual.TextureVisuals(uv=uv, material=trimesh.visual.material.PBRMaterial(
+                               baseColorTexture=tex, baseColorFactor=[255, 255, 255, 255],   # 0,4 değil
+                               metallicFactor=0.0, roughnessFactor=1.0)), process=False)
     out_dir.mkdir(parents=True, exist_ok=True)
     glb = out_dir / "model.glb"
     glb.write_bytes(mesh.export(file_type="glb"))
