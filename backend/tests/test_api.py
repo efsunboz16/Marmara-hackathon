@@ -38,6 +38,14 @@ def test_job_end_to_end():
     assert len(meta["tools"]) >= 6
     assert client.get(f"/api/jobs/{job_id}/report.json").status_code == 200
 
+    obj = client.get(f"/api/jobs/{job_id}/model_obj.zip")                # ilk istekte GLB'den üretilir
+    assert obj.status_code == 200 and obj.content[:2] == b"PK"
+    import io
+    import zipfile
+    names = zipfile.ZipFile(io.BytesIO(obj.content)).namelist()
+    assert {"model.obj", "model.mtl", "BENIOKU.txt"} <= set(names)
+    assert client.get(f"/api/jobs/{job_id}/model_obj.zip").content == obj.content   # ikinci istek: aynı dosya
+
     exp = client.post(f"/api/jobs/{job_id}/export", json={"changes": {"subject": "kisi1", "final": []}})
     assert exp.status_code == 200
     assert client.get(exp.json()["zip_url"]).status_code == 200

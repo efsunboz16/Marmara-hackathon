@@ -23,6 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from errors import ApiError
+from export.obj import write_obj_zip
 from fallback import CANONICAL_PATH, LANDMARKER_PATH, NoFace, run_level0
 from jobs import JobManager
 from pipeline import run_pipeline
@@ -174,6 +175,13 @@ def api_get_job(job_id: str):
 
 @app.get("/api/jobs/{job_id}/{name}")
 def api_job_file(job_id: str, name: str):
+    if name == "model_obj.zip":                            # ilk istekte GLB'den üretilir (export/obj.py)
+        out = manager.output_dir(job_id)
+        if not (out / name).exists():
+            try:
+                write_obj_zip(out / "model.glb", out / name)
+            except Exception as exc:  # noqa: BLE001 — GLB okunamadı / trimesh hatası
+                raise ApiError("PIPELINE_FAILED", f"OBJ üretilemedi ({type(exc).__name__}).") from None
     path = manager.output_path(job_id, name)
     media = {"glb": "model/gltf-binary", "json": "application/json", "zip": "application/zip"}[path.suffix[1:]]
     return FileResponse(path, media_type=media, headers={"Cache-Control": "no-store"})
