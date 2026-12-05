@@ -8,11 +8,14 @@ Sözleşme (pipeline/real.py çağırır):
     res    pipeline.fit.FitResult: vertices (V, 3) model birimi; rvecs/tvecs/focal_px görünüm başına,
            görünüm sırası = FIT_SLOTS içinden images'ta olanlar (pipeline/real.py ile aynı kural)
     paths  {slot: dosya yolu} (main.py verir): renk tam çözünürlükten örneklenir
+    profile_cams  isteğe bağlı, pipeline.profile.ProfileResult.cams (±90°: name, rvec, tvec, focal_px,
+           width, height; res ile aynı model çerçevesi). Görüntüleri paths'ten okunur.
 
 UV: yüz bölgesi tek parça (Tutte gömmesi, elips sınır; dikiş saç çizgisi/çene altında), kalan kafa
 xatlas. Pişirme: texel → 3B nokta + normal → her görünüme izdüşüm, ressam algoritmasıyla görünürlük,
 kişi maskesi (arka plan rengi alınmaz), açı ağırlığı → pozlama eşitleme → ağırlıklı ortalama →
-görünmeyen yerler itme-çekme dolgusu → JPEG (GLB içinde JPEG kalır).
+görünmeyen / yalnız yatık görülen yerler ağ üzerinde harmonik dolgu (UV parçalarından bağımsız,
+dikişsiz) → atlas boşlukları itme-çekme → JPEG (GLB içinde JPEG kalır).
 """
 
 from __future__ import annotations
@@ -31,6 +34,9 @@ COS_POW = 3.0           # ağırlık = cos^p
 FRONT_BOOST = 1.5       # ön fotoğraf yüzde baskın (göz altı/yanak geçişleri yumuşar)
 DEPTH_TOL = 0.004       # görünürlük toleransı, model biriminde (FLAME: m → 4 mm)
 VIS_SCALE = 0.5         # görünürlük haritası çözünürlüğü (küçük görüntüye göre)
+PROFILE_WEIGHT = 0.5    # ±90° görünümler: kulak/kafa yanı için; yüzde ön ve 45° baskın kalsın
+FILL_WEIGHT = 0.02      # dolgu rengine ağırlık: cos^3 ≈ 0.02 (≈ 74°) altında görülen yer dolguya yaklaşır
+KNOWN_WEIGHT = 0.05     # köşe rengi bundan güvenilir görülmüşse sabit, değilse harmonik dolgudan
 
 _lock = threading.Lock()
 _cache: dict = {}
@@ -299,6 +305,44 @@ def _pull_push(img: np.ndarray, mask: np.ndarray) -> np.ndarray:
     return filled
 
 
+def _vertex_fill(F: np.ndarray, n: int, t: np.ndarray, bary: np.ndarray, color: np.ndarray,
+                 conf: np.ndarray) -> np.ndarray:
+    """Texel renkleri → köşe renkleri (güven ağırlıklı); güvenilir görülmeyen köşeler ağ üzerinde
+    harmonik (Laplace) dolgu: sınırdaki görülen renklerin yumuşak uzantısı. → (n, 3) köşe rengi."""
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import spsolve
+
+    tri = F[t]
+    wsum = np.zeros(n, np.float64)
+    bsum = np.zeros(n, np.float64)
+    csum = np.zeros((n, 3), np.float64)
+    for k in range(3):
+        wb = bary[:, k] * conf
+        wsum += np.bincount(tri[:, k], wb, n)
+        bsum += np.bincount(tri[:, k], bary[:, k], n)
+        for ch in range(3):
+            csum[:, ch] += np.bincount(tri[:, k], wb * color[:, ch], n)
+    known = (bsum > 0) & (wsum > KNOWN_WEIGHT * bsum)
+    vc = np.zeros((n, 3), np.float64)
+    vc[known] = csum[known] / wsum[known, None]
+    if known.all():
+        return vc
+    if not known.any():
+        return vc + 128.0
+    e = np.r_[F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]
+    A = sp.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)).tocsr()
+    A = ((A + A.T) > 0).astype(np.float64)
+    Lp = sp.diags(np.asarray(A.sum(1)).ravel()) - A
+    u = np.flatnonzero(~known)
+    k_ = np.flatnonzero(known)
+    Luu = Lp[u][:, u].tocsc() + sp.eye(len(u)) * 1e-9          # bağlantısız parça varsa tekil olmasın
+    vc[u] = np.column_stack([spsolve(Luu, -(Lp[u][:, k_] @ vc[k_, ch])) for ch in range(3)])
+    comp = _components(F, n)                                    # hiç görülmeyen ayrık parça (ör. göz küresi)
+    blind = ~np.isin(comp, np.unique(comp[known]))
+    vc[blind] = np.median(vc[known], 0)
+    return vc
+
+
 def _person_mask(img: np.ndarray) -> np.ndarray | None:
     """Kişi maskesi (pipeline.profile.Segmenter, MediaPipe selfie segmenter); model yoksa None."""
     import cv2
@@ -331,8 +375,30 @@ def _full_res(path, small: np.ndarray):
 
 
 # ---------------------------------------------------------------- ana fonksiyon
+def _cameras(images: dict, res, paths: dict | None, profile_cams: list | None) -> list[tuple]:
+    """→ [(ad, küçük görüntü, R, t, f, ağırlık çarpanı)]: önce fit görünümleri, sonra ±90°."""
+    names = [s for s in FIT_SLOTS if s in images]
+    cams = [(names[i], images[names[i]][0], _rodrigues(res.rvecs[i]), np.asarray(res.tvecs[i], np.float64),
+             float(res.focal_px[i]), FRONT_BOOST if names[i] == "front" else 1.0)
+            for i in range(min(len(names), len(res.rvecs)))]
+    for c in profile_cams or []:
+        if not paths or c["name"] not in paths:
+            continue
+        try:
+            from pipeline.landmarks import load_image
+
+            img, _ = load_image(paths[c["name"]])               # fit ile aynı küçültme (MAX_SIDE)
+        except Exception:  # noqa: BLE001 — profil isteğe bağlı
+            continue
+        if img.shape[1] != c["width"] or img.shape[0] != c["height"]:
+            continue
+        cams.append((c["name"], img, _rodrigues(c["rvec"]), np.asarray(c["tvec"], np.float64).ravel(),
+                     float(c["focal_px"]), PROFILE_WEIGHT))
+    return cams
+
+
 def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: dict | None = None,
-                 size: int = TEX_SIZE, stats: dict | None = None) -> dict:
+                 size: int = TEX_SIZE, stats: dict | None = None, profile_cams: list | None = None) -> dict:
     from PIL import Image
 
     F = np.asarray(faces, np.int64)
@@ -347,15 +413,12 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
     Nx = (N.astype(np.float32)[tri] * b32).sum(1)
     Nx /= np.linalg.norm(Nx, axis=1, keepdims=True) + 1e-12
 
-    names = [s for s in FIT_SLOTS if s in images]
-    n_cam = min(len(names), len(res.rvecs))
+    cams = _cameras(images, res, paths, profile_cams)
+    names = [c[0] for c in cams]
+    n_cam = len(cams)
     cols, ws, full = [], [], []
-    for i in range(n_cam):
-        img = images[names[i]][0]
+    for i, (name, img, R, tv, f, boost) in enumerate(cams):
         H, W = img.shape[:2]
-        R = _rodrigues(res.rvecs[i])
-        tv = np.asarray(res.tvecs[i], np.float64)
-        f = float(res.focal_px[i])
         Pc = P @ R.T + tv
         uvp = np.stack([f * Pc[:, 0] / Pc[:, 2] + W / 2, f * Pc[:, 1] / Pc[:, 2] + H / 2], 1)
         R32, t32 = R.astype(np.float32), tv.astype(np.float32)
@@ -371,10 +434,10 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
                 cand &= on
         vis = np.zeros(len(X), bool)
         vis[cand] = _visible(Pc, F, uvp, W, H, q[cand], Xc[cand, 2], t[cand])
-        w = np.where(vis, np.clip(cos, 0, 1) ** COS_POW, 0.0) * (FRONT_BOOST if names[i] == "front" else 1.0)
+        w = np.where(vis, np.clip(cos, 0, 1) ** COS_POW, 0.0) * boost
         src, k = (None, 1.0)
-        if paths and names[i] in paths:
-            src, k = _full_res(paths[names[i]], img)
+        if paths and name in paths:
+            src, k = _full_res(paths[name], img)
         if src is None:
             src, k = img, 1.0
         full.append(k > 1.0)
@@ -383,13 +446,24 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
         cols.append(c)
         ws.append(w)
 
-    # pozlama eşitleme: her görünümü ön görünüme, ortak görülen texellerde kanal başına kazançla
+    # pozlama eşitleme, kanal başına kazanç: fit görünümleri ön görünüme; ±90° görünümler ise o ana
+    # kadarki birleşik renge (ön ile ortak alanları küçük, 45° ile büyük)
+    def _gain(ref_c, ref_w, i):
+        both = (ref_w > 0.05) & (ws[i] > 0.05)
+        if both.sum() > 500:
+            gain = np.median(ref_c[both], 0) / np.maximum(np.median(cols[i][both], 0), 1.0)
+            cols[i] *= np.clip(gain, 0.7, 1.4).astype(np.float32)
+
+    n_fit = sum(1 for n in names if n in FIT_SLOTS)
     if n_cam > 1 and names[0] == "front":
-        for i in range(1, n_cam):
-            both = (ws[0] > 0.05) & (ws[i] > 0.05)
-            if both.sum() > 500:
-                gain = np.median(cols[0][both], 0) / np.maximum(np.median(cols[i][both], 0), 1.0)
-                cols[i] *= np.clip(gain, 0.7, 1.4).astype(np.float32)
+        for i in range(1, n_fit):
+            _gain(cols[0], ws[0], i)
+    if n_fit < n_cam:
+        wf = np.sum(ws[:n_fit], 0)
+        cf = np.sum([c * w[:, None] for c, w in zip(cols[:n_fit], ws[:n_fit])], 0) / np.maximum(wf, 1e-6)[:, None]
+        for i in range(n_fit, n_cam):
+            _gain(cf, wf, i)
+        del cf
 
     Wsum = np.sum(ws, 0)
     seen = Wsum > 1e-4
@@ -398,11 +472,16 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
         color += c * w[:, None]
     color[seen] /= Wsum[seen, None]
 
+    # görünmeyen / yalnız yatık görülen yerler: ağ üzerinde harmonik dolgu, ağırlıkla yumuşak karışım
+    vfill = _vertex_fill(F, len(P), t, bary, color, Wsum).astype(np.float32)
+    fill = (vfill[tri] * b32).sum(1)
+    color = (color * Wsum[:, None] + fill * FILL_WEIGHT) / (Wsum + FILL_WEIGHT)[:, None]
+
     tex = np.zeros((size, size, 3), np.float32)
     mask = np.zeros((size, size), np.float32)
-    tex[rr[seen], cc[seen]] = color[seen]
-    mask[rr[seen], cc[seen]] = 1.0
-    tex = _pull_push(tex, mask)
+    tex[rr, cc] = color
+    mask[rr, cc] = 1.0
+    tex = _pull_push(tex, mask)                             # yalnız atlas boşlukları (mip taşması için)
     img8 = np.clip(tex, 0, 255).astype(np.uint8)
 
     buf = io.BytesIO()
@@ -411,8 +490,9 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
     image = Image.open(buf)                                 # biçim JPEG kalır → GLB içinde JPEG
 
     if stats is not None:
-        stats.update(views=names[:n_cam], full_res=full, texels=int(len(X)),
+        stats.update(views=names, full_res=full, texels=int(len(X)),
                      seen_pct=round(100 * float(seen.mean()), 1),
+                     confident_pct=round(100 * float((Wsum > KNOWN_WEIGHT).mean()), 1),
                      per_view_pct={names[i]: round(100 * float((ws[i] > 0).mean()), 1) for i in range(n_cam)},
                      _cols=cols, _ws=ws, _X=X)
     return {"uv": uv, "glb_to_topo": g2t, "glb_faces": gf, "image": image}

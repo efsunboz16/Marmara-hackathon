@@ -47,3 +47,22 @@ def test_bake_colors_match_projection():
     exp = img[v[front].astype(int), u[front].astype(int)].astype(np.float32)
     got = tex[((1 - uv[front, 1]) * 512).astype(int).clip(0, 511), (uv[front, 0] * 512).astype(int).clip(0, 511)]
     assert np.abs(got - exp).mean() < 12                         # JPEG + texel yuvarlaması payı
+
+
+def test_vertex_fill_harmonic_and_blind_parts():
+    from texture.bake import _vertex_fill
+
+    sph = trimesh.creation.icosphere(subdivisions=3, radius=1.0)
+    V, F = np.asarray(sph.vertices), np.asarray(sph.faces)
+    other = F + len(V)                                            # görülmeyen ayrık ikinci küre
+    F2, n = np.vstack([F, other]), 2 * len(V)
+    # her üçgenin ağırlık merkezinde bir "texel"; üst yarı kırmızı görülmüş, alt yarı hiç görülmemiş
+    t = np.arange(len(F))
+    bary = np.full((len(F), 3), 1 / 3)
+    cz = V[F].mean(1)[:, 2]
+    color = np.where(cz[:, None] > 0.3, [[200.0, 50, 50]], [[0.0, 0, 0]])
+    conf = (cz > 0.3).astype(np.float64)
+    vc = _vertex_fill(F2, n, t, bary, color, conf)
+    assert np.isfinite(vc).all()
+    assert np.allclose(vc[: len(V)][V[:, 2] < -0.5], [200, 50, 50], atol=1)   # tek renk sınır → aynı renk
+    assert np.allclose(vc[len(V):], np.median(vc[: len(V)][V[:, 2] > 0.5], 0), atol=1)  # ayrık parça: medyan
