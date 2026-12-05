@@ -1,7 +1,7 @@
 # Talha ilerleme notu
 
 ## Son güncelleme
-2026-12-05 22:10
+2026-12-05 22:40
 
 ## Biten işler
 - K0: Geliştirme seti fotoğrafları çekildi (repo dışı), Efsun'da.
@@ -58,6 +58,13 @@
   - Editor: panelin başında açılır kapanır "Benzerlik karnesi"; her satırın açıklaması ipucu olarak.
   - Talha'nın fit'inde: siluet %99 ve profil 0,6-0,7 mm iyi; nokta hatası 2,8-4,8 px orta; düzey `flame` (burun inceltmesi uygulanmamış).
   - 288 test (6 yeni). Tarayıcıda mock ve gerçek raporla denendi; yalnız panelin görüntüsü alındı.
+
+- Dal `feat/arac-keskinlik`: araç keskinliği ölçümü ve hesap düzeltmeleri.
+  - `noseTools.foldSharpness`: Muharrem'in `tool_sharpness.py` ölçümünün JS ikizi (dihedral artışı). FLAME'de birebir aynı sayılar.
+  - `npm run keskinlik` (TEST_FITS_DIR ile gerçek fit'ler de): her araç min/max tablosu, ✓ = hedef (≤12°, ≤5 kenar). Şu an 72 durumun 17'si hedefte.
+  - Testler: patlama koruması (hiçbir araç > 65°), eğrilik düzeltme pürüzsüz, asimetri ölçümü ağırlıklı.
+  - `measureProbe('asymmetry')` ağırlıklı ortalama Σw·a/Σw (Efsun'un önerisi). Python'da karşılığı yok, değişiklik yalnız JS. Talha fit'inde %100 eğrilik düzeltme: −%19 → −%49 (eski ağırlıklarla).
+  - Teslim zip'i doğrudan iniyor (Muharrem'in notu); zip adresi artık backend'e çözülüyor (önce geliştirme modunda yanlış sunucuya gidiyordu). Gerçek backend'le tarayıcıda denenmedi; demo makinesinde bir kez denenmeli.
 
 ## Yarım kalan iş
 - Yok.
@@ -118,10 +125,26 @@ Talha'nın fit'inde ölçüldü:
 - PR #25 ile düzeldi: glabella nasion'ın 12-25 mm üstünde; Talha'nın fit'inde 14,2 mm.
 - Açı bant dışı kalıyor; bant/yöntem araştırması Talha'da (Sıradaki işler 1).
 
+### Efsun: araç keskinliği (`npm run keskinlik`)
+- Muharrem'in ölçümünün JS ikizi frontend'de: `cd frontend && npm run keskinlik`. Ağırlık değiştirdikten sonra çalıştır; gerçek fit'ler için `TEST_FITS_DIR=<klasör>` ver.
+- **FLAME ortalama kafada hâlâ hedef dışı olanlar** (hedef ≤ 12°, >10° kenar ≤ 5):
+  - nasal_length −5: 55,6°/29
+  - tip_projection ±4: 37-44°
+  - radix ±3: 40-42°
+  - columella_show ±3: 31-36°
+  - tip_rotation ±15: 27-28°
+  - supratip_break: 15-25°
+  - tip_width −3, alar_base_width −4: ~23°
+- dorsal_hump artık iyi (13,5°/4). Muharrem'in notundaki ilke: "etki bölgesi en büyük yer değiştirmenin 4-5 katı, anatomik eksene hizalı şerit/rampa (top değil)".
+- Testte yalnız patlama koruması var (65°); hedef testi yok, çünkü şu an araçların çoğu kırmızı olurdu. Düzelince sıkılaştırılır.
+
 ### Efsun: Talha'nın fit'inde burun inceltmesi uygulanmamış
 - `report.json` → `level: "flame"`, `nose_refine_accepted: false`, `nose_profile_err_mm: null`. Fit, burun inceltme (#31) birleşmeden önce mi üretildi, yoksa inceltme reddedildi mi? Yeni sürümle yeniden üretilirse karnede "yalnız FLAME → bizim" satırı da görünür (sunum için güçlü kanıt).
 
 ### Muharrem'e not
+- **Ten koyu (K2 notun):** #32 ile dokulu model unlit (MeshBasic benzeri shader, NoToneMapping, sRGB doku). Işık artık dokuyu koyulaştırmıyor; yeni dokuyla bir göz atılsın.
+- **Zip:** "Teslim paketini indir" zip'i doğrudan indiriyor (`kisiN_teslim.zip`); bağlantı yedek olarak duruyor. Demo makinesinde gerçek backend ile bir kez dene.
+- **Perde "aşırı keskin":** #32 ile sürüklenebilir tutamaç geldi. Perde tanımı gereği keskin bir kesik (öncesi | sonrası); yumuşak geçiş istenirse söyle.
 - **Kişi etiketi:** Yükleme ekranı `subject_label` göndermiyor, iş yanıtında da yok. Talha bu yüzden kişi seçimini Editor'e koydu (kisi1/2/3). Backend `export` uç noktası `changes.subject`'i zaten kullanıyor; ek iş gerekmiyor.
 - `backend/fallback.py` (level 0) da alın-burun açısını pronasale ile hesaplıyor. Efsun'un `tools.py` değişikliğindeki gibi `rhinion` olmalı.
 - **Doku:** Talha'nın son fit'i de dokusuz. Brief'e göre dokusuz (gri) model A kriterinde 0 puan alıyor. `bake_texture` (K2, 22:00) en kritik iş.

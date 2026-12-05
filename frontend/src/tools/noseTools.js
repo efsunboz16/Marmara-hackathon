@@ -118,13 +118,18 @@ export function measureProbe(positions, meta, toolId) {
       return Math.atan2(dot(v, e2), dot(v, e1)) / DEG
     }
     case 'asymmetry': {
+      // Ağırlıklı ortalama Σw·a / Σw: aracın etki ettiği çekirdek baskın; kenardaki geçiş kuşağı
+      // (w → 0, araç zaten dokunmuyor) sonucu sulandırmaz. (Efsun'un önerisi, 5 Aralık.)
       let sum = 0
-      for (const v of tool.vertices) {
+      let wsum = 0
+      tool.vertices.forEach((v, k) => {
+        const w = tool.weights[k]
         const p = get(positions, v)
         const m = get(positions, meta.mirror[v])
-        sum += norm(sub(p, [-m[0], m[1], m[2]]))
-      }
-      return sum / tool.vertices.length
+        sum += w * norm(sub(p, [-m[0], m[1], m[2]]))
+        wsum += w
+      })
+      return wsum > 0 ? sum / wsum : 0
     }
     default:
       throw new Error(`Bilinmeyen probe: ${pr.kind}`)
@@ -213,6 +218,47 @@ export function limitToFoldFree(base, meta, faces, values, id, to, cache) {
   if (value !== from && !ok(value)) value = from
   if (cache) Object.assign(cache, { id, others, good: value, bad })
   return { value, limited: true }
+}
+
+/**
+ * Araç keskinliği (Muharrem'in tool_sharpness.py ölçümünün aynısı): bölgedeki her iç kenarda iki komşu
+ * üçgenin arasındaki açının (dihedral) düzenlemeyle ne kadar ARTTIĞI. "Sırt sert/köşeli" gözlemini sayıya
+ * çevirir. Hedef (Muharrem, klinik ilke): maxIncreaseDeg ≲ 12°, 10°'den fazla kırılan kenar ≤ 5.
+ * @param {ArrayLike<number>} faces topo üçgenleri
+ * @param {ArrayLike<number>} before / after topo konumları (mm)
+ * @param {number[]} center ölçüm bölgesi merkezi (mm), ör. pronasale
+ * @param {number} radius bölge yarıçapı (mm): kenarın ilk yüzünün ağırlık merkezi bu mesafede (Python ile aynı)
+ * @returns {{maxIncreaseDeg: number, edgesOver10: number}}
+ */
+export function foldSharpness(faces, before, after, center, radius = 45) {
+  const faceNormal = (P, f) => {
+    const a = get(P, faces[f]), b = get(P, faces[f + 1]), c = get(P, faces[f + 2])
+    return unit(cross(sub(b, a), sub(c, a)))
+  }
+  const centroidNear = (f) => {
+    const a = get(before, faces[f]), b = get(before, faces[f + 1]), c = get(before, faces[f + 2])
+    return norm(sub([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3], center)) < radius
+  }
+  const edgeFaces = new Map() // "küçük-büyük" köşe çifti → yüz başlangıç indisleri
+  for (let f = 0; f + 2 < faces.length; f += 3) {
+    for (let e = 0; e < 3; e++) {
+      const a = faces[f + e], b = faces[f + ((e + 1) % 3)]
+      const key = a < b ? `${a}-${b}` : `${b}-${a}`
+      const list = edgeFaces.get(key)
+      if (list) list.push(f)
+      else edgeFaces.set(key, [f])
+    }
+  }
+  const dihedral = (P, f1, f2) => Math.acos(Math.max(-1, Math.min(1, dot(faceNormal(P, f1), faceNormal(P, f2))))) / DEG
+  let maxIncreaseDeg = 0
+  let edgesOver10 = 0
+  for (const list of edgeFaces.values()) {
+    if (list.length !== 2 || !centroidNear(list[0])) continue // sınır/manifold olmayan kenar ya da bölge dışı
+    const inc = dihedral(after, list[0], list[1]) - dihedral(before, list[0], list[1])
+    if (inc > maxIncreaseDeg) maxIncreaseDeg = inc
+    if (inc > 10) edgesOver10++
+  }
+  return { maxIncreaseDeg, edgesOver10 }
 }
 
 /** En büyük köşe yer değiştirmesi (mm): changes.json max_displacement_mm ve uyarılar için. */
