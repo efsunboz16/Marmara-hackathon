@@ -234,9 +234,11 @@ def _rot_z(deg: float) -> np.ndarray:
 
 
 def init_profile_pose(chain_m: np.ndarray, prn_m: np.ndarray, sil: _Sil, f_px: float, depth_m: float,
-                      iters: int = 100, device="cpu", tilts=range(-20, 21, 5)):
+                      iters: int = 100, device="cpu", tilts=range(-20, 21, 5), stride: int = 2):
     """Burun ucu adayı × baş eğikliği (görüntü düzleminde) hipotezlerini TOPLU olarak yalnız pozla hizalar,
-    en düşük kayıplıyı seçer. → (rvec, tvec, kayıp, eğiklik°)."""
+    en düşük kayıplıyı seçer. → (rvec, tvec, kayıp, eğiklik°).
+    Hız: kontur seyreltilir (contour_t zaten her 2. piksel; stride=2 → her 4. piksel). Hipotez budama denendi ve
+    bırakıldı: doğru hipotez ilk 30-50 iterasyonda yavaş yakınsıyor, erken elenirse poz kayıyor (sentetik test)."""
     import cv2
     import torch
 
@@ -258,7 +260,7 @@ def init_profile_pose(chain_m: np.ndarray, prn_m: np.ndarray, sil: _Sil, f_px: f
     sil.set_band(sil.top, sil.top + 1.3 * h_px)
     scale = 0.7 * h_px                                              # sabit ölçek: hipotez kayıpları kıyaslanabilir
     W, H = pv.width, pv.height
-    C = sil.contour_t
+    C = sil.contour_t[::stride]                                     # başlangıç için seyrek kontur yeterli
     w = sil.w if sil.w is not None else torch.ones(len(P), device=device)
     seg_w = (w[:-1] + w[1:]) / 2
 

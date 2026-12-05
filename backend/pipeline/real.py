@@ -57,6 +57,37 @@ def _template_landmarks(n_vertices: int) -> dict | None:
     return None
 
 
+def warmup() -> dict:
+    """Sunucu açılışında bir kez çağır (main.py lifespan): FLAME, MediaPipe ve segmenter yüklenir, PyTorch'un ilk
+    çağrı maliyeti ödenir. Ölçüm: ilk iş ~3 sn kısalır. Hata fırlatmaz; ne yüklendiğini döndürür."""
+    import torch
+
+    out = {}
+    try:
+        flame, emb, lmk = _models()
+        beta = torch.zeros((1, 100), device=flame.device, requires_grad=True)
+        psi = torch.zeros((1, 20), device=flame.device, requires_grad=True)
+        jaw = torch.zeros((1, 3), device=flame.device, requires_grad=True)
+        opt = torch.optim.Adam([beta, psi, jaw], lr=1e-3)
+        for _ in range(3):                                 # ilk ileri/geri yayılım ve Adam adımı
+            opt.zero_grad()
+            emb.points(flame(beta, psi, jaw), flame.faces).sum().backward()
+            opt.step()
+        lmk.detect(np.full((480, 640, 3), 128, np.uint8))  # MediaPipe çizgesinin ilk çalıştırması
+        out["flame"] = True
+    except Exception as exc:  # noqa: BLE001
+        out["flame"] = f"{type(exc).__name__}: {exc}"
+    try:
+        from .profile import Segmenter
+
+        if "segmenter" not in _CACHE:
+            _CACHE["segmenter"] = Segmenter()
+        out["segmenter"] = True
+    except Exception as exc:  # noqa: BLE001
+        out["segmenter"] = f"{type(exc).__name__}: {exc}"
+    return out
+
+
 NOSE_REFINE_DEFAULT = True          # K4 kararı: saklı profil testi (python -m pipeline.heldout)
 
 
