@@ -467,7 +467,7 @@ FLAME'de saç hacmi yok; A1 (tanınırlık) bundan etkilenir. Çekirdek: saç re
 
 ### 8.12 Kişisel veri yaşam döngüsü
 
-- Yüklenen dosyalar `backend/data/uploads/{job_id}/`; iş bitince silinir. Çıktılar `backend/data/outputs/{job_id}/`; `DELETE /api/jobs/{id}` ile ve etkinlik sonunda tümü silinir (`scripts/purge_data.ps1`).
+- Yüklenen dosyalar `backend/data/uploads/{job_id}/`; iş bitince silinir. Çıktılar `backend/data/outputs/{job_id}/`; `DELETE /api/jobs/{id}` ile (arayüzde "Yeni kişi"), en geç `JOB_TTL_HOURS` (varsayılan 6) sonra ve backend açılışında (önceki çalışmadan kalanlar; `PURGE_ON_START=0` ile kapanır) silinir; etkinlik sonunda tümü `backend/scripts/purge_data.ps1` ile.
 - `backend/data/` `.gitignore`'a eklenmeli (Üye2; bu belge yalnız karar verir).
 - Mock GLB gerçek yüz içermez: FLAME ortalama kafa + düz ten rengi + dama doku.
 - Log'larda dosya adı ve EXIF (konum!) yazılmaz; EXIF yalnız odak için okunur, GPS alanları hiç okunmaz.

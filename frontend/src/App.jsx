@@ -1,6 +1,6 @@
 // Akış: Yükle → (kronometre) → Düzenle. Sahip: Frontend (Üye3).
 import { useEffect, useState } from 'react'
-import { getHealth, USE_MOCK } from './api'
+import { deleteJob, getHealth, USE_MOCK } from './api'
 import Editor from './pages/Editor'
 import Upload from './pages/Upload'
 import './App.css'
@@ -8,6 +8,13 @@ import './App.css'
 function App() {
   const [health, setHealth] = useState(null)
   const [done, setDone] = useState(null) // {job, elapsedS, photos}
+
+  // "Yeni kişi": dokulu kafa yüz verisi; sunucudan hemen silinir (backend ayrıca en geç JOB_TTL_HOURS sonra siler).
+  const newPerson = () => {
+    const id = done?.job?.job_id
+    if (id) deleteJob(id).catch(() => {}) // silinemese de süre dolunca backend siler
+    setDone(null)
+  }
 
   useEffect(() => {
     getHealth().then(setHealth).catch(() => setHealth({ status: 'down' }))
@@ -43,7 +50,7 @@ function App() {
         </div>
       </header>
       {done ? (
-        <Editor job={done.job} elapsedS={done.elapsedS} photos={done.photos} onBack={() => setDone(null)} />
+        <Editor job={done.job} elapsedS={done.elapsedS} photos={done.photos} onBack={newPerson} />
       ) : (
         <Upload onDone={(job, elapsedS, photos) => setDone({ job, elapsedS, photos })} />
       )}
