@@ -32,6 +32,14 @@
 ## Yarım kalan iş
 - Level 0 modellerinin görüntüleyicide gözle kontrolü (takım bakacak; Claude görüntü açmıyor).
 
+## Görev listesi (5 Ara gece, Muharrem'in tarayıcı testinden)
+1. **12 burun aracı tek tek:** her araç (ör. burun kemeri / dorsal_hump) gerçek dokulu kafada uç değerlerde incelenip düzeltilecek: bölge, yön, keskinlik, ölçülen değer = istenen. Bölge ve ağırlık üretimi Efsun'da (`pipeline/tools.py`), uygulama ve ölçüm Talha'da (`tools/noseTools.js`, `npm run keskinlik`). **Talha'ya önerilen.**
+2. **Saç:** kişiler kel ya da çok kısa saçlı görünüyor. Hedef: fotoğraftaki saça benzer hacim ve dış çizgi (gerçekçi olması şart değil). FLAME kafatası saç hacmi taşımıyor; doku tek başına yetmez, profil/ön siluetten saç kabuğu (köşeleri dışa itme ya da ayrı saç ağı) gerekiyor. Muharrem (doku) + Efsun (geometri).
+3. **Video:** API `video` alanını kabul edip saklıyor ama hat kullanmıyor (`real.py` "video ✗", `backend/video.py` yok). En az: video yüklemesi hata vermeden uçtan uca denenmeli; sonra eksik açıları videodan kare seçerek doldurma. Muharrem. Tarayıcı testi Ramazan/Talha yapabilir.
+4. **Gözler kötü görünüyor:** göz küresi dokusu / göz kapağı geçişi. Muharrem (doku).
+5. **Kafa arkası / ense / çene altı:** `feat/doku-sac` sonrası Muharrem'in testine göre (ense ortası yanlardan biraz koyu kalıyor).
+6. **Süre (Efsun'un notu):** API'de doku 15-18 sn, toplam 32-34 sn; API iş parçacığında `torch.get_num_threads()`; `/api/jobs/{id}/model_obj.zip` 404. Muharrem.
+
 ## Sıradaki 3 iş
 1. Gerçek fotoğrafla level 0 + Ramazan'ın görüntüleyicisinde kontrol (K1).
 2. `check-photo`: MediaPipe yaw/pitch/roll, yuva tespiti, blur, yüz oranı (§8.4). Ek: EXIF yoksa uyarı (mesajlaşma uygulaması siler), yaw işareti yuvayla çelişirse "sağ/sol karışmış olabilir", mesafe < 60 cm uyarısı, gülümseme.
