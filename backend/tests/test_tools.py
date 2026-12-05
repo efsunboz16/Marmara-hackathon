@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip("scipy")
 
-from pipeline.tools import find_landmarks, make_tools, measurements  # noqa: E402
+from pipeline.tools import extreme_flips, find_landmarks, make_tools, measurements, mirror_map  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shared" / "mock"))
 import make_mock  # noqa: E402
@@ -51,3 +51,26 @@ def test_measurements_plausible(head):
     m = measurements(P, find_landmarks(P, faces))
     assert 100 < m["nasofrontal_deg"] < 180
     assert 30 < m["nasal_length_mm"] < 80
+
+
+def test_no_flipped_triangles_at_extremes(head):
+    """Her araç tek başına ve hepsi birlikte min/max'ta üçgen ters çevirmez (noseTools.test.js ile aynı ölçüt)."""
+    P, faces = head
+    tools, _, _ = make_tools(P, faces, find_landmarks(P, faces))
+    assert extreme_flips(P, faces, tools, mirror_map(P)) == {}
+
+
+def test_no_flipped_triangles_flame_template():
+    import json
+
+    from pipeline.flame import DEFAULT_PKL, FlameArrays, load_flame_dict
+
+    if not DEFAULT_PKL.exists():
+        pytest.skip("FLAME yok")
+    a = FlameArrays.from_dict(load_flame_dict())
+    P = a.v_template.astype(float) * 1000
+    assets = Path(__file__).resolve().parents[1] / "pipeline" / "assets" / "landmarks.json"
+    L = {k: v for k, v in json.loads(assets.read_text(encoding="utf-8")).items()
+         if isinstance(v, int) and k != "n_vertices"}
+    tools, _, _ = make_tools(P, a.faces, L)
+    assert extreme_flips(P, a.faces, tools, mirror_map(P)) == {}

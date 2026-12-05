@@ -129,8 +129,18 @@ def nearest(P, target, pool):
     return int(pool[np.argmin(np.linalg.norm(P[pool] - np.asarray(target), axis=1))])
 
 
-def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int]):
+# Jeodezik etki yarıçapı (mm). tip_rotation ve columella_show uç değerde üçgen ters çeviriyordu (mock ve FLAME);
+# extreme_flips ile ayarlandı. Bölgeler burun maskesiyle sınırlı, dudağa/yanağa taşmaz.
+RADII_MM = {
+    "dorsal_hump": 14, "tip_projection": 10, "tip_rotation": 36, "tip_width": 7, "alar_base_width": 9,
+    "dorsal_width": 8, "radix": 12, "nasal_length": 20, "columella_show": 12, "alar_flare": 7,
+    "deviation_correction": 30, "supratip_break": 6,
+}
+
+
+def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict | None = None):
     """→ (tools, dorsum, sagittal_normal). P mm, kafa çerçevesi."""
+    R = RADII_MM | (radii or {})
     g = edge_graph(P, faces)
     pos = lambda n: P[L[n]]  # noqa: E731
     nas, prn, sn = pos("nasion"), pos("pronasale"), pos("subnasale")
@@ -165,19 +175,19 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int]):
     lateral = lambda idx: [[0.5 * np.sign(P[i, 0]) if abs(P[i, 0]) > 1e-6 else 0.0, 0, 0] for i in idx]  # noqa: E731
 
     hump = L["rhinion"]
-    idx, w = region([hump], 14)
+    idx, w = region([hump], R["dorsal_hump"])
     add("dorsal_hump", "Burun sırtı kemeri", "temel", "mm", -4, 2, 0.1, "right90", "translate",
         idx, w, [sag_n] * len(idx),
         probe={"kind": "point_line_distance", "vertex": hump, "line": ["nasion", "pronasale"]})
 
-    idx, w = region([L["pronasale"]], 10)
+    idx, w = region([L["pronasale"]], R["tip_projection"])
     add("tip_projection", "Burun ucu çıkıklığı", "temel", "mm", -4, 4, 0.1, "right90", "translate",
         idx, w, [[0, 0, 1]] * len(idx),
         probe={"kind": "displacement_along", "vertex": L["pronasale"], "direction": [0, 0, 1]})
 
     pivot = (pos("alar_crease_l") + pos("alar_crease_r")) / 2
     pivot[1] = sn[1]
-    idx, w = region([L["pronasale"]], 12)
+    idx, w = region([L["pronasale"]], R["tip_rotation"])
     add("tip_rotation", "Burun ucu kalkıklığı", "temel", "deg", -15, 15, 0.5, "right90", "rotate",
         idx, w, pivot=pivot, axis=[-1, 0, 0],
         probe={"kind": "angle_about_pivot", "vertex": L["pronasale"]})
@@ -186,34 +196,34 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int]):
     tip_y = prn[1] - 0.15 * (prn[1] - sn[1])
     dl = nearest(P, [tw, tip_y, prn[2] - 4], face_side)
     dr = nearest(P, [-tw, tip_y, prn[2] - 4], face_side)
-    idx, w = region([dl, dr], 7)
+    idx, w = region([dl, dr], R["tip_width"])
     add("tip_width", "Burun ucu genişliği", "temel", "mm", -3, 1, 0.1, "front", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [dl, dr]})
 
     al, ar = L["alar_crease_l"], L["alar_crease_r"]
-    idx, w = region([al, ar], 9)
+    idx, w = region([al, ar], R["alar_base_width"])
     add("alar_base_width", "Kanat tabanı genişliği", "temel", "mm", -4, 2, 0.1, "front", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [al, ar]})
 
     rh = pos("rhinion")
     wl = nearest(P, [5, rh[1], rh[2] - 3], face_side)
     wr = nearest(P, [-5, rh[1], rh[2] - 3], face_side)
-    idx, w = region([wl, wr], 8)
+    idx, w = region([wl, wr], R["dorsal_width"])
     add("dorsal_width", "Burun sırtı genişliği", "temel", "mm", -2, 2, 0.1, "front", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [wl, wr]})
 
-    idx, w = region([L["nasion"]], 12)
+    idx, w = region([L["nasion"]], R["radix"])
     add("radix", "Burun kökü", "ek", "mm", -3, 3, 0.1, "right90", "translate",
         idx, w, [[0, 0, 1]] * len(idx),
         probe={"kind": "displacement_along", "vertex": L["nasion"], "direction": [0, 0, 1]})
 
-    idx, w = region([L["pronasale"]], 14)
+    idx, w = region([L["pronasale"]], R["nasal_length"])
     add("nasal_length", "Burun uzunluğu", "ek", "mm", -5, 5, 0.1, "right90", "translate",
         idx, w, [dorsum] * len(idx),
         probe={"kind": "axis_length", "from": "nasion", "to": "pronasale"})
 
     col = L["columella"]
-    idx, w = region([col], 6)
+    idx, w = region([col], R["columella_show"])
     add("columella_show", "Delikler arası köprü", "ek", "mm", -3, 3, 0.1, "right90", "translate",
         idx, w, [[0, -1, 0]] * len(idx),
         probe={"kind": "displacement_along", "vertex": col, "direction": [0, -1, 0]})
@@ -221,18 +231,18 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int]):
     a = pos("alar_crease_l")
     fl = nearest(P, [a[0] + 1, a[1] + 5, a[2] + 3], face_side)
     fr = nearest(P, [-a[0] - 1, a[1] + 5, a[2] + 3], face_side)
-    idx, w = region([fl, fr], 7)
+    idx, w = region([fl, fr], R["alar_flare"])
     add("alar_flare", "Kanat açıklığı", "ek", "mm", -2, 2, 0.1, "bottom", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [fl, fr]})
 
     mid_nose = nearest(P, (nas + prn) / 2 + np.array([0, 0, 3]), face_side)
-    idx, w = region([mid_nose], 30)
+    idx, w = region([mid_nose], R["deviation_correction"])
     add("deviation_correction", "Eğrilik düzeltme", "ek", "%", 0, 100, 1, "front", "symmetrize",
         idx, w, probe={"kind": "asymmetry"})
 
     st = L["supratip"]
     n_st = unit(sag_n + np.array([0, 0.2, 0]))
-    idx, w = region([st], 6)
+    idx, w = region([st], R["supratip_break"])
     add("supratip_break", "Uç üstü çukurluğu", "ek", "mm", -2, 2, 0.1, "right45", "translate",
         idx, w, [n_st] * len(idx),
         probe={"kind": "displacement_along", "vertex": st, "direction": r3(n_st)})
@@ -256,3 +266,55 @@ def measurements(P: np.ndarray, L: dict[str, int]) -> dict:
         "goode_ratio": round(float((p("pronasale")[2] - al[2]) / np.linalg.norm(p("pronasale") - p("nasion"))), 3),
         "nasal_length_mm": round(float(np.linalg.norm(p("nasion") - p("subnasale"))), 1),
     }
+
+
+# ---------------------------------------------------------------- doğrulama (noseTools.js ile aynı matematik)
+
+
+def apply_tools_np(P: np.ndarray, tools: list[dict], values: dict, mirror=None) -> np.ndarray:
+    """frontend/src/tools/noseTools.js applyTools'un numpy karşılığı (uç değer testleri için)."""
+    out = P.astype(float).copy()
+    for t in tools:
+        v = float(np.clip(values.get(t["id"], 0.0), t["min"], t["max"]))
+        if not v:
+            continue
+        idx, w = np.array(t["vertices"]), np.array(t["weights"])
+        if t["type"] == "translate":
+            out[idx] += v * w[:, None] * np.array(t["directions"])
+        elif t["type"] == "rotate":
+            k = unit(t["axis"])
+            piv = np.array(t["pivot"])
+            ang = np.radians(v * w)[:, None]
+            p = P[idx] - piv
+            kxp = np.cross(k, p)
+            rot = p * np.cos(ang) + kxp * np.sin(ang) + k * (p @ k)[:, None] * (1 - np.cos(ang))
+            out[idx] += rot - p
+        elif t["type"] == "symmetrize" and mirror is not None:
+            m = P[np.asarray(mirror)[idx]] * np.array([-1, 1, 1])
+            out[idx] += (v / 100) * w[:, None] * (m - P[idx]) / 2
+    return out
+
+
+def count_flipped(faces: np.ndarray, A: np.ndarray, B: np.ndarray) -> int:
+    """Normali ters dönen üçgen sayısı (noseTools.js countFlippedTriangles ile aynı eşik)."""
+    a0, a1, a2 = A[faces[:, 0]], A[faces[:, 1]], A[faces[:, 2]]
+    n0 = np.cross(a1 - a0, a2 - a0)
+    ok = np.linalg.norm(n0, axis=1) > 1e-6 * np.linalg.norm(a1 - a0, axis=1) * np.linalg.norm(a2 - a0, axis=1)
+    b0, b1, b2 = B[faces[:, 0]], B[faces[:, 1]], B[faces[:, 2]]
+    n1 = np.cross(b1 - b0, b2 - b0)
+    return int(((n0 * n1).sum(1) <= 0)[ok].sum())
+
+
+def extreme_flips(P: np.ndarray, faces: np.ndarray, tools: list[dict], mirror=None) -> dict:
+    """Her araç tek başına min/max ve hepsi birlikte min/max: ters üçgen sayıları (yalnız > 0 olanlar)."""
+    bad = {}
+    for t in tools:
+        for v in (t["min"], t["max"]):
+            n = count_flipped(faces, P, apply_tools_np(P, tools, {t["id"]: v}, mirror))
+            if n:
+                bad[f"{t['id']}={v}"] = n
+    for side in ("min", "max"):
+        n = count_flipped(faces, P, apply_tools_np(P, tools, {t["id"]: t[side] for t in tools}, mirror))
+        if n:
+            bad[f"hepsi={side}"] = n
+    return bad

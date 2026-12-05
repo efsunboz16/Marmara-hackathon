@@ -162,8 +162,7 @@ describe('uç değerlerde mesh bütünlüğü', () => {
   // Bilinen hatalar: test hatanın sürdüğünü (ters üçgen > 0) doğrular. Ağırlıklar düzelince
   // test kırmızıya döner; o zaman satırı buradan sil. Ayrıntı: docs/progress/talha.md.
   const KNOWN_FOLDS = {
-    // Uç üstünde ~2 mm aralıklı komşu köşelerde w 0,73 → 0,32; +13°'den itibaren katlanma (mock_meta).
-    'tip_rotation:15': 'ağırlık geçişi çok dik (Efsun: tools.py / make_tools)',
+    // (boş) tip_rotation:15 düzeldi: tools.py RADII_MM tip_rotation 12 → 36 mm (Efsun).
   }
 
   for (const tool of meta.tools) {
