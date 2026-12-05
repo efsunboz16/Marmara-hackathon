@@ -92,13 +92,16 @@
   - 6'dan fazla görünümde düğmeler yerine açılır liste; ön fotoğraf yoksa öne en yakın görünüm seçili gelir.
   - Çoklu fotoğraf seçimi dosya adıyla eşleniyor (`views_used[].file`, `job` ya da `report`'tan); yüklemeden `photos: [File]` dizisi gelirse de aynı eşleme.
   - Tarayıcıda denendi: gerçek fit + 10 sentetik ek kamera ve sentetik dama görselleri (gerçek fotoğraf yok). 15 görünüm doğru etiketli, arka/üst/alt kameralarda model çiziliyor, eski 5 yuvalı akış aynen çalışıyor.
+- GOREVLER §9 görev 12, ikinci kısım (dal `feat/arka-ust-gorunum`): görünüm düğmelerine "Arka" ve "Üstten" (`viewer/cameras.js` `EXTRA_VIEWS`).
+  - Yalnız FLAME kafada (yedek model yalnız yüz maskesi). Hedef kafa merkezine kaydırılıyor; gerçek fit'te arka ön görünümle aynı ölçekte, üst kareye sığıyor.
+  - Pafta 6 standart görünümde kaldı. `meta.views` aynı adla tanım verirse o kullanılır.
 - README: WHENet modeli ve `ai-edge-litert` lisans satırları (Efsun'un isteği). 300W-LP eğitim verisi araştırma amaçlı diye işaretli.
 
 ## Yarım kalan iş
 - Yok.
 
 ## Sıradaki işler
-(GOREVLER §9 sonrası sıra.) Görev 12'nin kalanı: isteğe bağlı arka/üst görünüm düğmeleri; karnede görünüm başına saklı test hatası (`report.heldout`, Efsun'un görev 9'u gelince). Görev 13: sunum (Ramazan'la).
+(GOREVLER §9 sonrası sıra.) Görev 12'nin kalanı: karnede görünüm başına saklı test hatası (`report.heldout`, Efsun'un görev 9'u gelince). Görev 13: sunum (Ramazan'la).
 1. (Bitti) README lisans tablosu.
 2. Kaynak doğrulama (sunumdan önce): BJORL 2014 (Türk) çalışmasının ölçüm yöntemi; ikinci bir nokta yöntemi normu (tercihen 3D, Türk ya da Avrupa).
 3. Gerçek dokulu model gelince (Muharrem) yeniden gölgelemenin gücünü ayarla (`ambient`, clamp 0,7-1,3).

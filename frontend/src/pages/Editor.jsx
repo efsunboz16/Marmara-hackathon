@@ -24,7 +24,7 @@ import {
 } from '../tools/measure'
 import { diffColors, diffScale, legendGradient, signedDisplacement, topoNormals } from '../features/diffmap'
 import { applyTools, limitToFoldFree, maxDisplacement, toolById } from '../tools/noseTools'
-import { VIEW_LABELS } from '../viewer/cameras'
+import { EXTRA_VIEWS, extraViewIds, VIEW_LABELS } from '../viewer/cameras'
 import { inputCamera, Overlay, photoForSlot } from '../viewer/overlay'
 import { defaultView, matchPhotos, normalizePhotos, overlayViews } from '../features/inputViews'
 import { Viewer } from '../viewer/Viewer'
@@ -447,6 +447,10 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
         <div className="toolbar">
           {Object.entries(VIEW_LABELS).map(([id, label]) => (
             <button key={id} className={view === id ? 'on' : ''} onClick={() => goView(id)}>{label}</button>
+          ))}
+          {extraViewIds(meta).map((id) => (
+            <button key={id} className={`extra${view === id ? ' on' : ''}`} onClick={() => goView(id)}
+              title="Ekranda bakmak için; paftada 6 standart görünüm var">{EXTRA_VIEWS[id].label}</button>
           ))}
           <span className="sep" />
           {[['single', 'Tek'], ['side', 'Yan yana'], ['curtain', 'Perde']].map(([id, label]) => (
