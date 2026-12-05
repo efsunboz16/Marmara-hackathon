@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 import main
 import views
 from errors import ApiError
-from views import assign_slots, resolve
+from views import assign_slots, merge_pipeline_views, resolve
 
 JPG = b"\xff\xd8\xff\xe0" + b"\x00" * 16
 
@@ -101,7 +101,7 @@ def test_resolve_builds_slots_and_views(tmp_path):
                               "p03": photo("side=left"), "p04": photo(""), "video": b"x"})
     out, vu, warns = resolve(inputs, {"p00": "a.jpg"}, measure=fake_measure, right_sign=1.0)
     assert out["front"].name == "p01" and out["right45"].name == "p00" and out["left90"].name == "p03"
-    assert [p.name for p in out["photos"]] == ["p00", "p01", "p02", "p03", "p04"]
+    assert [p.name for p in out["photos"]] == ["p04"]          # yalnız yuvasızlar; atananlar yuva adıyla (çift girmez)
     assert "p00" not in out and out["video"].name == "video"
     assert len(vu) == 5 and vu[0]["file"] == "a.jpg" and vu[0]["slot"] == "right45" and vu[0]["used"]
     back = vu[4]
@@ -137,6 +137,18 @@ def test_resolve_model_error_is_not_no_face(tmp_path):
     inputs = write(tmp_path, {"p00": photo("model")})
     with pytest.raises(RuntimeError):                                    # PIPELINE_FAILED olur, NO_FACE değil
         resolve(inputs, measure=fake_measure, right_sign=1.0)
+
+
+def test_merge_pipeline_views():
+    vu = [{"name": "p00", "used": True, "reason": None}, {"name": "p01", "used": False, "reason": "x"},
+          {"name": "p02", "used": True, "reason": None}, {"name": "p03", "used": False, "reason": "y"}]
+    pipe = [{"name": "front", "file": "p00", "used": True}, {"name": "p01", "file": "p01", "used": True},
+            {"name": "right90", "file": "p02", "used": False}, {"name": "p02", "file": "p03"}]   # used yok: dokunma
+    merge_pipeline_views(vu, pipe)
+    assert [v["view"] for v in vu] == ["front", "p01", "right90", "p02"]
+    assert [v["used"] for v in vu] == [True, True, False, False]
+    assert vu[1]["reason"] is None and vu[2]["reason"] == "Hat bu fotoğrafı kullanamadı." and vu[3]["reason"] == "y"
+    merge_pipeline_views(vu, None)                                       # mock / level 0: değişmez
 
 
 # ---------------------------------------------------------------- API: POST /api/jobs photos

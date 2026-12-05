@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Callable
 
 from errors import ApiError
+from views import merge_pipeline_views
 
 STAGES = ["quality", "video", "david", "fit", "profile", "nose_refine", "scale", "texture", "export"]
 OUTPUT_FILES = {"model.glb", "meta.json", "report.json", "model_obj.zip", "export.zip"}
@@ -248,6 +249,8 @@ class JobManager:
             job.warnings += res.get("warnings", [])
             slots = res.get("slots_used", {s: s for s in inputs})
             job.slots_used = {k: v for k, v in slots.items() if k not in ("photos", "video")}
+            if job.views_used:
+                merge_pipeline_views(job.views_used, res.get("views_used"))
             job.progress, job.stage, job.status = 1.0, None, "done"
         except Cancelled:
             self._purge(jid)

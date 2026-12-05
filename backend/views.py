@@ -5,8 +5,9 @@ Kullanıcı 1-24 fotoğrafı açı etiketi olmadan yükler (`photos`). Her foto�
   - bulunmazsa kişi maskesinin baş bandında, başın orta çizgisinin iki yanındaki ten pikseli payı → profil
     yönü (yüz tarafı ten, kafa arkası saç) → kind "silhouette". Ten payı düşükse arka/üst fotoğrafı.
 Bugünkü hat (pipeline/real.py) adlandırılmış yuvalar bekler (front, right45, left45, right90, left90): her yuvaya
-hedef açıya en yakın fotoğraf atanır; elle verilen yuva her zaman önceliklidir. Bütün fotoğraflar ayrıca
-`inputs["photos"]` ile hatta gider (N görünümlü hat, Efsun; §9 görev 3-4).
+hedef açıya en yakın fotoğraf atanır; elle verilen yuva her zaman önceliklidir. Yuvaya atanmayanlar
+`inputs["photos"]` ile hatta gider (N görünümlü hat, pipeline/views.classify): atananlar yuva adıyla ipucu olur,
+böylece hiçbir fotoğraf hatta iki kez girmez. Level 0 ve mock hat yalnız yuvaları kullanır.
 
 Geliştirme seti (5 kişi + Talha'nın 10 açılı seti, 5 Ara): ön/45° 15/15 doğru yuva; profillerde yüz 11/12'de
 bulunamıyor, ten payıyla profil yönü 12/12 doğru; gerçek 90° MediaPipe'ta 61° ölçülebiliyor (PROFILE_MIN).
@@ -156,10 +157,24 @@ def _reason(v: dict, slot: str | None) -> str | None:
     if slot:
         return None
     if v["kind"] == "face" and abs(v["pitch_deg"]) > PITCH_MAX:
-        return "Üstten/alttan çekim; çok açılı hat gelince kullanılacak."
+        return "Üstten/alttan çekim: yuvaya atanmadı, hatta ek görünüm olarak gider."
     if v["kind"] == "silhouette" and v.get("side") is None:
-        return "Yüz görünmüyor (arka/üst); çok açılı hat gelince kullanılacak."
-    return "Bu açı için daha uygun bir fotoğraf seçildi."
+        return "Yüz görünmüyor (arka/üst): yuvaya atanmadı, hatta siluet görünümü olarak gider."
+    return "Bu açı için daha uygun bir fotoğraf seçildi; hatta ek görünüm olarak gider."
+
+
+def merge_pipeline_views(views_used: list[dict], pipeline_views: list[dict] | None) -> None:
+    """İş bitince hattın kendi görünüm listesiyle (report views_used, pipeline.views.classify) birleştirir:
+    `view` hattaki görünüm adı, `used` hattın gerçekten kullanıp kullanmadığı. Eşleşme dosya adıyla (diskte p00…)."""
+    by_file = {p.get("file"): p for p in pipeline_views or [] if p.get("file")}
+    for v in views_used:
+        p = by_file.get(v["name"])
+        if p is None:
+            continue
+        v["view"] = p.get("name")
+        if "used" in p:
+            v["used"] = bool(p["used"])
+            v["reason"] = None if v["used"] else (v["reason"] or "Hat bu fotoğrafı kullanamadı.")
 
 
 def resolve(inputs: dict[str, Path], labels: dict[str, str] | None = None, measure=measure_photo,
@@ -187,7 +202,7 @@ def resolve(inputs: dict[str, Path], labels: dict[str, str] | None = None, measu
     by_name = {n: s for s, n in slots.items()}
     out = {k: v for k, v in inputs.items() if not PHOTO_KEY.match(k)}
     out |= {slot: inputs[name] for slot, name in slots.items()}
-    out["photos"] = [inputs[k] for k in photo_keys]
+    out["photos"] = [inputs[k] for k in photo_keys if k not in by_name]   # atananlar yuva adıyla zaten gidiyor
     views_used = []
     for v in views:
         slot = by_name.get(v["name"])
