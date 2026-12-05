@@ -48,8 +48,9 @@
 ## Hackathon ritmi
 - Uzun bir oturuma başlamadan önce: `devir yukle` skill'i
 - Molaya/uykuya giderken veya bağlam dolunca: `devir kaydet` skill'i → bağlamı temizle
-- Saat 18'den sonra yeni özellik yok; sadece hata düzeltme ve cila.
-- Son 6 saat: sunum hazırlığı (Claude'da pitch-coach ajanı) → `demo-kontrol` skill'i → prova.
+- Takvim: başlangıç 5 Aralık 13:30, bitiş/teslim 6 Aralık 13:30 (24 saat).
+- 6 Aralık saat 07:30'dan sonra yeni özellik yok; sadece hata düzeltme ve cila.
+- Son 6 saat (07:30–13:30): sunum hazırlığı (Claude'da pitch-coach ajanı) → `demo-kontrol` skill'i → prova.
 - API sözleşmesi değişirse: AGENTS.md'yi güncelle ve `docs/progress/` notuna "Başkalarına söylenecekler" olarak yaz.
 
 ## Çoklu AI ajan çalışma kuralları
