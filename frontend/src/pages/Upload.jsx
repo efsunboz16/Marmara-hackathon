@@ -429,7 +429,7 @@ export default function Upload({ onDone }) {
               </svg>
               <div>
                 <strong>Yükleme gizliliği</strong>
-                <p>Yüklediğiniz fotoğraflar işlem bitince sunucudan silinir. Örnek pozlar şematik çizimlerle gösterilir.</p>
+                <p>Fotoğraflar yerel sunucuda işlenir ve işlem bitince silinir. Oluşan 3B model “Yeni kişi” ile hemen, en geç 6 saat sonra kendiliğinden silinir. Örnek pozlar şematik çizimlerle gösterilir.</p>
               </div>
             </div>
             <p className="medical-note">

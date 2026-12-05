@@ -4,7 +4,9 @@
 - Çıktı önce `outputs/{id}.tmp/` altına yazılır; GLB doğrulanınca klasör atomik olarak
   `outputs/{id}/` adını alır. Yarım dosya hiçbir zaman `done` olarak görünmez.
 - Her işin iptal bayrağı var; işçi her aşama sınırında kontrol eder.
-- Yüklenen dosyalar iş bitince silinir (kişisel veri, §8.12).
+- Yüklenen dosyalar iş bitince silinir (kişisel veri, §8.12). Çıktılar (dokulu kafa = yüz verisi):
+  istemci `DELETE` ile ("Yeni kişi"), en geç `ttl_s` sonra; açılışta da hiçbir işe bağlı olmayan eski
+  klasörler silinir (yeniden başlatınca iş listesi bellekten düşer, o dosyalara API'den ulaşılamaz).
 - prepare (isteğe bağlı): hattan önce, işçide çalışır; açısız fotoğrafları yuvalara atar (views.resolve, §9.1).
 """
 
@@ -66,6 +68,7 @@ class Job:
     cancel: threading.Event = field(default_factory=threading.Event)
     t0: float | None = None
     _stage_t: float | None = None
+    finished: float | None = None                   # time.monotonic(): done/error anı (süre dolumu için)
 
     def public(self) -> dict:
         done = self.status == "done"
@@ -99,11 +102,15 @@ Runner = Callable[..., dict]
 class JobManager:
     def __init__(self, runner: Runner, data_dir: Path, max_queue: int = 3,
                  fallback: Runner | None = None, no_face_types: tuple[type[Exception], ...] = (),
-                 prepare: Callable[[dict, dict], tuple[dict, list, list]] | None = None):
+                 prepare: Callable[[dict, dict], tuple[dict, list, list]] | None = None,
+                 ttl_s: float | None = None, purge_on_start: bool = True):
         """fallback: runner hata verirse çalışan level 0 hattı (§13.3). no_face_types: yedek hattın
         "yüz yok" istisnaları; iş bunlarla NO_FACE koduyla biter. prepare(inputs, labels) →
-        (inputs, views_used, uyarılar): hattan önce bir kez (açısız fotoğraflar → yuvalar)."""
+        (inputs, views_used, uyarılar): hattan önce bir kez (açısız fotoğraflar → yuvalar).
+        ttl_s: biten iş bu kadar saniye sonra silinir (None = süresiz). purge_on_start: data_dir'deki
+        eski iş klasörleri açılışta silinir (bu süreçte hiçbir işe ait değiller)."""
         self.runner = runner
+        self.ttl_s = ttl_s
         self.prepare = prepare
         self.fallback = fallback
         self.no_face_types = no_face_types
@@ -111,6 +118,11 @@ class JobManager:
         self.outputs = data_dir / "outputs"
         self.uploads.mkdir(parents=True, exist_ok=True)
         self.outputs.mkdir(parents=True, exist_ok=True)
+        if purge_on_start:
+            for d in (self.uploads, self.outputs):
+                for p in d.iterdir():
+                    if p.is_dir() and p.name.startswith("j_"):     # yalnız iş klasörleri
+                        shutil.rmtree(p, ignore_errors=True)
         self.jobs: dict[str, Job] = {}
         self.q: queue.Queue[str] = queue.Queue()
         self.max_queue = max_queue
@@ -183,9 +195,28 @@ class JobManager:
             job.progress = max(job.progress, min(1.0, progress))
         return cb
 
+    def sweep(self, now: float | None = None) -> list[str]:
+        """Süresi dolan (ttl_s) biten işleri siler; silinen iş kimliklerini döndürür."""
+        if self.ttl_s is None:
+            return []
+        now = time.monotonic() if now is None else now
+        with self.lock:
+            old = [j.id for j in self.jobs.values()
+                   if j.status in ("done", "error") and j.finished is not None and now - j.finished > self.ttl_s]
+            for jid in old:
+                self.jobs.pop(jid, None)
+        for jid in old:
+            self._purge(jid)
+        return old
+
     def _loop(self) -> None:
         while True:
-            jid = self.q.get()
+            try:
+                jid = self.q.get(timeout=60)
+            except queue.Empty:
+                self.sweep()
+                continue
+            self.sweep()
             job = self.jobs.get(jid)
             if job is None or job.cancel.is_set():
                 self._purge(jid)
@@ -264,6 +295,7 @@ class JobManager:
                 job.error = {"code": "PIPELINE_FAILED", "message": "Model üretilemedi.", "field": None,
                              "detail": type(exc).__name__}
         finally:
+            job.finished = time.monotonic()
             shutil.rmtree(self.uploads / jid, ignore_errors=True)
             if job.cancel.is_set():
                 self._purge(jid)

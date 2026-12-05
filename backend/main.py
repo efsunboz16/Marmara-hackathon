@@ -36,6 +36,10 @@ load_dotenv()
 VERSION = "0.1.0"
 BASE = Path(__file__).resolve().parent
 DATA_DIR = Path(os.getenv("DATA_DIR", BASE / "data"))
+# Çıktılar yüz verisi: biten iş en geç JOB_TTL_HOURS sonra silinir (0 = süresiz). PURGE_ON_START=0:
+# açılışta eski iş klasörlerine dokunma (önceden hazırlanmış çıktıyı elle incelemek için).
+JOB_TTL_HOURS = float(os.getenv("JOB_TTL_HOURS", "6"))
+PURGE_ON_START = os.getenv("PURGE_ON_START", "1") != "0"
 FRONTEND_DIST = BASE.parent / "frontend" / "dist"
 
 @asynccontextmanager
@@ -70,7 +74,8 @@ def _runner(inputs, out_dir, options, on_stage):
                         bake_texture=partial(bake_texture, paths=inputs))
 
 
-manager = JobManager(_runner, DATA_DIR, fallback=run_level0, no_face_types=(NoFace,), prepare=resolve_views)
+manager = JobManager(_runner, DATA_DIR, fallback=run_level0, no_face_types=(NoFace,), prepare=resolve_views,
+                     ttl_s=JOB_TTL_HOURS * 3600 or None, purge_on_start=PURGE_ON_START)
 
 
 @app.exception_handler(ApiError)
