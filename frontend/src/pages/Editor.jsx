@@ -10,6 +10,7 @@ import {
   SUBJECTS,
   validateChanges,
 } from '../features/exportPackage'
+import { buildPafta, downloadBlob } from '../features/pafta'
 import { createMeasureOverlay } from '../features/measureOverlay'
 import { createHistory } from '../tools/history'
 import {
@@ -27,6 +28,8 @@ import { Viewer } from '../viewer/Viewer'
 
 const UNIT = { mm: 'mm', deg: '°', '%': '%' }
 // Kaydırıcıyı klavyeyle değiştiren tuşlar (Tab vb. geçmişe kayıt açmasın).
+// Ağır senkron iş (pafta çizimi) başlamadan durum yazısı ekrana gelsin.
+const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)))
 const SLIDER_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'])
 const fmt = (t, v) => `${v.toFixed(t.step < 1 ? 1 : 0)}${t.unit === 'deg' ? '' : ' '}${UNIT[t.unit] ?? t.unit}`
 
@@ -195,22 +198,65 @@ export default function Editor({ job, elapsedS, onBack }) {
     bump((x) => x + 1)
   }
 
+  const makeChanges = async () => buildChanges({
+    meta, job, values, history: history.entries(), base, edited, measBefore, measAfter,
+    glbSha256: await sha256Hex(glbBuf.current), maxDisplacementMm: maxDisplacement(base, edited), subject,
+  })
+
+  // Pafta görüntüleyicinin geçici durumunu değiştirir (çizgiler, fark haritası); sonra ekrandaki duruma dönülür.
+  const makePafta = (changes) => {
+    try {
+      return buildPafta({ viewer: viewer.current, overlay: overlay.current, meta, base, edited, faces, changes, measBefore, measAfter })
+    } finally {
+      overlay.current?.setVisible(showMeas)
+      if (showMeas) overlay.current?.update(base, edited, meta)
+      overlay.current?.setView(view)
+      viewer.current?.setDiffColors(diff?.colors ?? null)
+    }
+  }
+
+  const [busy, setBusy] = useState(null)
   const doExport = async () => {
     setError(null)
+    setBusy('Teslim paketi hazırlanıyor…')
+    await nextPaint()
     try {
-      const changes = buildChanges({
-        meta, job, values, history: history.entries(), base, edited, measBefore, measAfter,
-        glbSha256: await sha256Hex(glbBuf.current), maxDisplacementMm: maxDisplacement(base, edited), subject,
-      })
+      const changes = await makeChanges()
       // Şema denetimi teslimi ENGELLEMEZ (test üretiminde süre kritik); sorun varsa ekranda yazar.
       const problems = validateChanges(changes, meta)
-      if (problems.length) setError(`changes.json uyarısı: ${problems.join('; ')}`)
-      // TODO(Talha): pafta.js ile PDF üret ve üçüncü argüman olarak gönder.
-      const res = await exportPackage(job.job_id, changes, null)
-      if (res.mock || !res.zip_url) downloadJson(changes, `${changes.subject}_changes.json`)
+      const warnings = problems.length ? [`changes.json uyarısı: ${problems.join('; ')}`] : []
+      // Pafta üretilemezse paket paftasız gider (teslim engellenmez).
+      let pafta = null
+      try {
+        pafta = makePafta(changes)
+      } catch (e) {
+        warnings.push(`Pafta üretilemedi, paket paftasız: ${e.message}`)
+      }
+      const res = await exportPackage(job.job_id, changes, pafta?.base64 ?? null)
+      if (res.mock || !res.zip_url) {
+        downloadJson(changes, `${changes.subject}_changes.json`)
+        if (pafta) downloadBlob(pafta.blob, pafta.filename)
+      }
       setExportInfo({ ...res, subject: changes.subject })
+      if (warnings.length) setError(warnings.join(' · '))
     } catch (e) {
       setError(`Dışa aktarılamadı: ${e.message}`)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const doPafta = async () => {
+    setError(null)
+    setBusy('Pafta hazırlanıyor…')
+    await nextPaint()
+    try {
+      const pafta = makePafta(await makeChanges())
+      downloadBlob(pafta.blob, pafta.filename)
+    } catch (e) {
+      setError(`Pafta üretilemedi: ${e.message}`)
+    } finally {
+      setBusy(null)
     }
   }
 
@@ -339,9 +385,11 @@ export default function Editor({ job, elapsedS, onBack }) {
               {SUBJECTS.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </label>
-          <button className="primary" onClick={doExport} disabled={!meta}>Teslim paketini indir</button>
+          <button className="primary" onClick={doExport} disabled={!meta || !!busy}>Teslim paketini indir</button>
+          <button onClick={doPafta} disabled={!meta || !!busy}>Pafta (PDF)</button>
           <button onClick={onBack}>Yeni kişi</button>
         </div>
+        {busy && <p className="hint" role="status">{busy}</p>}
         {exportInfo?.zip_url && (
           <a href={exportInfo.zip_url} download={`${exportInfo.subject}_teslim.zip`}>
             {exportInfo.subject}_teslim.zip ({exportInfo.files.join(', ')})

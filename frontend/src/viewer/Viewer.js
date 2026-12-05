@@ -283,12 +283,17 @@ export class Viewer {
     }
   }
 
-  /** Pafta için tek görünümü ekran dışında çizer; kamera ve mod geri yüklenir. */
+  /**
+   * Pafta için tek görünümü ekran dışında çizer; kamera ve mod geri yüklenir.
+   * Tek bir ekran dışı renderer yeniden kullanılır (her çağrıda yeni WebGL bağlamı açmak, tarayıcının
+   * ~16 bağlam sınırında ana görüntüleyiciyi düşürebilirdi). Sonuç bağımsız bir 2D canvas'a kopyalanır.
+   */
   renderView(id, which = 'after', size = 768) {
     const prev = { view: this.view, mode: this.mode, pos: this.camera.position.clone(), tgt: this.controls.target.clone() }
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = size
-    const r = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
+    this._offscreen ??= new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+    const r = this._offscreen
+    r.setPixelRatio(1)
+    r.setSize(size, size, false)
     this.setView(id)
     const cam = this.camera.clone()
     cam.aspect = 1
@@ -296,18 +301,22 @@ export class Viewer {
     this.before.visible = which === 'before'
     this.after.visible = which !== 'before'
     r.render(this.scene, cam)
-    r.dispose()
+    const out = document.createElement('canvas')
+    out.width = out.height = size
+    out.getContext('2d').drawImage(r.domElement, 0, 0)
     this.camera.position.copy(prev.pos)
     this.controls.target.copy(prev.tgt)
+    this.controls.update()
     this.view = prev.view
     this.setMode(prev.mode)
-    return canvas
+    return out
   }
 
   dispose() {
     cancelAnimationFrame(this._raf)
     window.removeEventListener('resize', this._resize)
     this.controls.dispose()
+    this._offscreen?.dispose()
     this.renderer.dispose()
     this.renderer.domElement.remove()
   }
