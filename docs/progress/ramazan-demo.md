@@ -19,10 +19,10 @@ Bu doküman, 3 dakikalık mock demo akışını, sunum iskeletini ve jüri soru-
 
 1. **Problem:** Çok açılı fotoğraftan kişiye özgü burun simülasyonu; bugün hangi çıktıyı gösteriyoruz?
 2. **Kullanıcı akışı:** Fotoğraf yuvaları → kalite kontrolü → model üretimi → editör → teslim. Mock ve gerçek hat ayrımını görsel olarak etiketle.
-3. **Mimari:** React/Three.js istemcisi, FastAPI işleri, mock akış ve gerçek FLAME hattının sınırı.
+3. **Mimari:** React/Three.js istemcisi, FastAPI işleri, mock akış ve gerçek FLAME hattının sınırı. Bu klonda beş ön fotoğraf Level 0 fallback ile işlendi; FLAME çoklu-görünüm hattı henüz çalıştırılmadı.
 4. **Düzenleme:** Altı görünüm, tek/yan yana/perde, 12 araç, undo/redo, ölçüm overlay'i.
 5. **Kanıt:** Mock akışın ~4,1 sn yerel örnek turu ve tarayıcı kabul kontrolü; bunu gerçek hat latency'si olarak sunma. Mock editör ekran görüntüsü: `ramazan-mock-editor.png`.
-6. **Sınırlamalar ve güven:** FLAME ağırlıkları ve gönüllü test fotoğrafları bu çalışma alanında yok; gerçek uyum, doku ve hat hızı ölçülmedi. Fotoğraflar biyometrik kişisel veridir; rıza ve yerel saklama ilkesi.
+6. **Sınırlamalar ve güven:** Beş ön fotoğraftan Level 0 modeli üretildi; bu FLAME çoklu-görünüm testi değil. FLAME ağırlıkları ve kalan 20 fotoğrafın açı eşlemesi yok. Efsun'un makinesindeki test sonuçlarını kendi demo kabul testimiz gibi sunma. Fotoğraflar biyometrik kişisel veridir; rıza ve yerel saklama ilkesi.
 7. **Sonraki kilometre taşları:** İzinli geliştirme seti → gerçek pipeline → hata/latency raporu → kör demo provası → jüri teslimi.
 
 ## Jüri için soru-cevap
@@ -31,7 +31,7 @@ Bu doküman, 3 dakikalık mock demo akışını, sunum iskeletini ve jüri soru-
 Hayır. Bu gösterim `VITE_USE_MOCK=1` ile sabit örnek GLB kullanıyor. Gerçek fotoğraf hattı ayrıca doğrulanmalı.
 
 **Gerçek hat hangi yöntemi kullanıyor?**  
-Backend’deki gerçek yol MediaPipe yüz noktaları ve FLAME çoklu görünüm uyumlamasını kullanıyor. Kodda video kare seçimi, DAViD segmentasyonu, burun inceltme kabulü ve gerçek fotoğraftan doku aşamaları henüz tamamlanmış olarak görünmüyor.
+Efsun'un 5 Aralık 21:16 tarihli notu MediaPipe + FLAME çoklu görünüm uyumlaması, profil hizalama, burun inceltme ve doku aşamalarının kendi demo makinesinde çalıştırıldığını bildiriyor. Biz bu klonda beş ön fotoğrafı yalnızca MediaPipe tabanlı Level 0 fallback ile işledik; FLAME hattını bağımsız doğrulamadık. Jüri demosunda gösterilen akış mock modudur.
 
 **Milimetrik/klinik doğruluk iddianız var mı?**  
 Hayır. Ölçek tahmini belirsizlik taşıyor; mevcut ölçümler ve referans aralıkları klinik karar desteği değildir. Bağımsız 3B taramalarla doğrulama yapılmadan doğruluk iddiası kurmuyoruz.
@@ -40,7 +40,7 @@ Hayır. Ölçek tahmini belirsizlik taşıyor; mevcut ölçümler ve referans ar
 Test için açık rıza gerekir. Yüz fotoğrafı ve türetilen model yerel, erişimi sınırlı ve amaçla sınırlı tutulmalı; repoya veya herkese açık depoya konmamalıdır. Tutma/silme süresi ürünleştirme öncesi tanımlanmalıdır.
 
 **Üretim süreniz 4,1 saniye mi?**  
-Hayır. Bu, yerel mock UI akışının ölçümüdür. Isınmış gerçek hat ve gerçek fotoğrafla ölçülmüş sonuç değildir.
+Hayır. 4,1 saniye bu klondaki mock UI turunun süresidir. Efsun gerçek hattı kendi makinesinde yaklaşık 10–12 saniye ölçtüğünü bildiriyor; bu değer burada gerçek fotoğrafla doğrulanmadı.
 
 **Kullanıcı yüzü yanlış açıyla yüklerse ne olur?**  
 Yükleme ekranında açı yönergeleri ve kontrol uçları var. Otomatik poz uyarıları gerçek tarayıcı/API uçtan uca senaryosunda ayrıca doğrulanmalı.
