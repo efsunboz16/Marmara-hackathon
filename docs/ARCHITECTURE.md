@@ -1,0 +1,976 @@
+# ARCHITECTURE: Fotoğraftan 3D Burun Simülasyonu (Pro Sicht)
+
+Durum: **KESİN KARAR** (hakem, 5 Aralık 2026). Girdi: `docs/council/00-brief.md` + 4 öneri (Muharrem, Efsun, Talha, Ramazan'ın 3 PDF'i).
+Bu dosya projenin tek mimari kaynağıdır. API sözleşmesinin özeti `AGENTS.md`'de; ayrıntısı burada (§12).
+
+İçindekiler
+1. Karar özeti
+2. Puanlama (jüri kriterleri)
+3. Seçim: hibrit ve parçaların kaynağı
+4. Red-team itirazları ve çözümleri
+5. Nihai mimari (diyagram, teknoloji, hat)
+6. F1-F19 kapsama tablosu
+7. 12 burun aracı: uygulama ayrıntısı
+8. Önerilerin hiçbirinin ele almadığı boşluklar
+9. Teknik riskler ve B planları
+10. Lisanslar
+11. Önerilerin çeliştiği noktalar ve kararlar
+12. API sözleşmesi ve JSON şemaları
+13. İş bölümü (4 kişi) ve mock'larla bağımsız başlangıç
+14. Saatlik yol haritası, kontrol noktaları, kesme kriterleri
+15. Demo senaryosu ve jüri soruları
+16. Bonus fırsatları
+
+---
+
+## 1. Karar özeti
+
+**Fikir ve konumlandırma.** Telefonla çekilmiş 3 fotoğraf (ve varsa video) yerel bir GPU makinesinde ~30 sn içinde **FLAME 2023 Open** sabit topolojili kafa şablonuna çok görünümlü oturtulur. Burun, **profil siluetleri** (±90° fotoğraf veya videonun profil kareleri) ve **DAViD yüzey normalleriyle** ayrı bir aşamada kişiye özgü hale getirilir. Doku fotoğrafların kendisinden, dikişsiz çok bantlı harmanlamayla pişirilir. Ölçek iris çapıyla gerçek mm'ye bağlanır. 12 burun aracı tarayıcıda, sabit topoloji üzerinde önceden hesaplanmış jeodezik ağırlıklarla anlık çalışır ve her kaydırıcının yanında **geometriden ölçülen** değer gösterilir. Çekirdek yığının tamamı ticari kullanıma açık lisanslıdır (Pro Sicht kullanım hakkı açısından önemli). Hiçbir veri internete çıkmaz.
+
+**Kazanan:** Talha'nın önerisi omurga olarak alındı; üstüne Muharrem'in katmanlı B planı, Efsun'un perspektif/ölçek/ölçüm titizliği ve Ramazan'ın iş (job) API'si ile doğrulama disiplini eklendi. **Hibrit.**
+Tek cümlelik gerekçe: Talha'nın önerisi, gizli sette en belirleyici bilgi kaynağı olan **profil/video karelerini** ele alan tek öneri; lisansı temiz, Windows'ta derleme gerektirmiyor ve 24 saate sığıyor.
+
+**İskelet kararı:** Mevcut `backend/` (FastAPI) ve `frontend/` (React + Vite) iskeleti **kullanılır**. Ürün bir web demosu (yükle → 3D model → düzenle → karşılaştır → dışa aktar). LLM yok: `anthropic` ve `openai` bağımlılıkları kaldırılabilir. Supabase kullanılmaz (yüz verisi internete çıkamaz).
+
+**İsim-rol eşlemesi belirsiz.** AGENTS.md'de Efsun = AI/model; Üye2/3/4 isimsiz. Muharrem, Talha ve Ramazan'ın hangi rolü aldığı hiçbir belgede yazmıyor. Öneri (ekip ilk 15 dakikada onaylasın): Muharrem = Üye2 Backend (demo/test makinesi RTX 5060 onda), Talha = Üye4 Entegrasyon + araçlar + sunum (12 araç tablosunu ve lisans araştırmasını o yazdı), Ramazan = Üye3 Frontend (3D editör ve iş akışı ekranlarını tasarladı). Eşleme farklıysa yalnız §13'teki isimler değişir; görevler aynı kalır.
+
+---
+
+## 2. Puanlama (brief'teki jüri kriterleriyle)
+
+Puanlar "öneri yazıldığı gibi 24 saatte uygulanırsa beklenen jüri puanı"dır: hem önerinin tavanını hem 24 saatte gerçekleşme riskini içerir. Hiçbiri ölçülmedi; karşılaştırma içindir.
+
+### 2.1 Ana tablo
+
+| Kriter (puan) | Muharrem | Efsun | Talha | Ramazan (3 PDF) |
+|---|---|---|---|---|
+| A. Benzerlik ve gerçekçilik (40) | 26 | 27 | **29** | 20 |
+| B. Burun araçları (30) | 25 | 24 | **27** | 22 |
+| C. Karşılaştırma (20) | 16 | 18 | **18** | 14 |
+| D. Sunum ve teknik derinlik (10) | 7 | **9** | **9** | 7 |
+| **Temel toplam (100)** | 74 | 78 | **83** | 63 |
+| Beklenen bonus (en fazla 35) | +25 | +25 | **+30** | +10 |
+| **Beklenen toplam (135)** | 99 | 103 | **113** | 73 |
+| 24 saatte uygulanabilirlik | Yüksek | Düşük-orta (kapsam çok geniş) | Yüksek | Düşük (nvdiffrast, MICA, iki farklı yaklaşım) |
+
+### 2.2 Kriter başına gerekçe
+
+**A. Benzerlik (40)**
+- Muharrem 26: FLAME çok görünümlü fit + yalnız burunda serbest ofset doğru yön. Ama burun inceltmesi yalnız MediaPipe noktaları ve "siluet uyumu"na dayanıyor; MediaPipe'ın profilde nokta vermediği ve ±45°'de burun konturunun yanağa karşı olduğu ele alınmamış. Saç yok (A1).
+- Efsun 27: tavanı en yüksek (perspektif düzeltme, kontur + normal, saç kabuğu, MRF doku, SH ışık ayrıştırma). Ama 8-10 bileşenin hepsi 24 saatte bitmez; yarısı kesilince geriye Talha'nınkine yakın bir hat kalır. Risk ayarlı puan bu yüzden düşük.
+- Talha 29: profil sorununu açıkça tanımlayıp çözen tek öneri (siluet chamfer ile profil hizalama, video profil kareleri). DAViD tek modelde maske + normal veriyor. Çok bantlı harmanlama A2 için doğru seçim. Saç hacmi yok.
+- Ramazan 20: üç PDF iki farklı yaklaşım anlatıyor. İlk ikisi MediaPipe + "ışın uyumu" ile serbest yüzey (tam kafa topolojisi ve burun bölgesi tanımı belirsiz). Üçüncüsü MICA + nvdiffrast; ikisi de ticari değil, nvdiffrast Windows'ta derleme ister. Ölçek sabit IPD = 63 mm (kişiler arası ±3-4 mm, yani ~%6 ölçek hatası).
+
+**B. Burun araçları (30)**
+- Muharrem 25: anchor + kosinüs düşüş, 6 temel araç net; ek araçlar ayrıntısız. Öklid mesafesiyle düşüş, kolumelladan üst dudağa taşma riskini açık bırakıyor.
+- Efsun 24: veriden öğrenilmiş ayrıştırılmış yönler fikri derin ama FLAME β uzayında kemer gibi ölçülerin yeterli varyasyonu belirsiz (kendisi de "doğrulanmalı" diyor). Yedek biharmonik iyi. Birim testi fikri çok değerli.
+- Talha 27: 12 aracın her biri için anchor/yöntem/kamera tablosu, "her seferinde temelden hesapla", birim testi ±0,05 mm, ayna çiftleri. Kusur: eğrilik düzeltme formülü (`x' = x + t·(x_ayna − x)`) t=1'de burnu simetrik değil **aynalanmış** yapar (bkz. §7, düzeltildi).
+- Ramazan 22: morph target + Rodrigues dönüşü uygun; deformasyon denetimi (ters üçgen) iyi fikir. Ayrıntı az; ilk iki PDF'te yalnız 6 araç.
+
+**C. Karşılaştırma (20)**
+- Hepsi yan yana + perde + 6 görünüm diyor. Talha ve Efsun ayrıca örtüşme modu / benzerlik aynası (fotoğraf ile aynı kameradan render) ekliyor; bu jürinin A puanını gözle verirken işini kolaylaştırır. Ramazan'da ölçüm çizgileri ve pafta yalnız üçüncü PDF'te geçiyor.
+
+**D. Sunum ve teknik derinlik (10)**
+- Efsun: perspektif kaynaklı burun büyümesi, Frankfort düzlemi, klinik açı referansları; en güçlü anlatı. Talha: elenen 10 alternatif + lisans tablosu + organizatöre sorular. Muharrem: net ve kısa. Ramazan: veri bölme (fit/doğrulama ayrımı) disiplini çok iyi; ancak lisans tablosunda nvdiffrast'ı BSD-3 olarak yazması yanlış (NVIDIA Source Code License, ticari değil).
+
+**Bonus:** Hız <1 dk (+20) Muharrem, Talha ve hibritte gerçekçi; Ramazan'ın nvdiffrast + 160 iterasyon iddiası (14,3 sn) RTX 5050 üzerinde ölçülmemiş ve Windows derlemesine bağlı. Video (+5): Talha ve Efsun'da hattın parçası; Muharrem'de geç saate bırakılmış. Kişi 2-3 (+10): sağlam yedek seviyeleri olan önerilerde gerçekçi.
+
+### 2.3 İkincil tablo (yenilik / derinlik / uygulanabilirlik / demo / iş değeri, 1-10)
+
+| | Yenilik %25 | Teknik derinlik %25 | Uygulanabilirlik 24 sa %20 | Demo etkisi %20 | İş değeri %10 | Ağırlıklı |
+|---|---|---|---|---|---|---|
+| Muharrem | 6 | 7 | 9 | 7 | 7 | 7,15 |
+| Efsun | 9 | 9 | 5 | 8 | 8 | 7,90 |
+| Talha | 7 | 8 | 8 | 8 | 8 | 7,75 |
+| Ramazan | 6 | 6 | 5 | 6 | 7 | 5,90 |
+
+Not: Bu genel tabloda Efsun öne çıkıyor çünkü yenilik ve derinlik ağırlığı yüksek. Yarışmayı **brief'teki jüri kriterleri** belirlediği için karar §2.1'e göre verildi; Efsun'un düşük maliyetli derinlik parçaları hibrite alındı (§3).
+
+### 2.4 Güçlü yanlar, zayıf yanlar, riskler
+
+**Muharrem**
+- Güçlü: Sade, uygulanabilir, net B planı (MediaPipe yüz ağı + ön foto dokusu ilk 3-4 saatte). Diferansiyellenebilir rasterleştirici yok. Kesilecekler listesi doğru sırada.
+- Zayıf: Profilde nokta yok sorunu ele alınmamış; video geç; ölçüm/fark/pafta ayrıntısız; senkron API'de ilerleme göstergesi yok.
+- Risk: Burun "FLAME ortalaması + biraz nokta uyumu" olarak kalır → A3/A4 düşük.
+
+**Efsun**
+- Güçlü: Gizli sorunları en iyi gören öneri (perspektif, dokuya gömülü ışık, görünmeyen taraf, Frankfort, kanıtlanabilir benzerlik). Birim testi, benzerlik karnesi, kilometre taşları.
+- Zayıf: Kapsam 24 saatin çok üstünde (BiSeNet + MoGe-2 + MRF + Poisson + SH + saç kabuğu + öğrenilmiş yönler + Gaussian + VGGT). İki aşamalı v0/v1 teslimi ve SSE ek karmaşıklık. BiSeNet ağırlıkları araştırma amaçlı veriyle eğitilmiş.
+- Risk: Her şey yarım kalır; entegrasyon gecenin sonuna sıkışır.
+
+**Talha**
+- Güçlü: Profil siluet hizalama + video profil kareleri; DAViD (MIT) ile Pixel3DMM'nin (NC) yerine geçmesi; katmanlı B planı (level alanı); canlı saat; örtüşme modu; 12 araç tablosu; elenen alternatifler; süre bütçesi.
+- Zayıf: ±45°'de burun konturu yanağa karşı olduğu için DAViD ön plan maskesi orada burun konturu vermez (öneri bunu "±45° siluet chamfer" diye yazıyor; maske dış sınırı burnu yalnız uç noktada içerir). Eğrilik formülü hatalı. metrical-tracker embedding'i NC. GLB köşe sırası/UV dikişi sorunu yok sayılmış.
+- Risk: Profil karesi yoksa (yalnız 3 foto) burun yine noktalara yaslanır. Hibritte bu durum için normal kaybı ve ±45° burun penceresi kenar kaybı var (§5.3).
+
+**Ramazan**
+- Güçlü: İş API'si (202 + iş kimliği + durum), hata dalları (A-E), deformasyon denetimi, veri bölme ve saklı profil ile doğrulama, "benzerlik ve hız yalnız gerçek ölçümle raporlanır" ilkesi, "tek değişkeni aç" deney disiplini.
+- Zayıf: Üç PDF tutarsız (MediaPipe+OpenCV çekirdeği ile FLAME+MICA+nvdiffrast ayrı yaklaşımlar; RTX 4060 ve RTX 5050 farklı donanımlar). MICA ve InsightFace buffalo_l ağırlıkları ticari değil; nvdiffrast ticari değil ve Windows derlemesi gerekir. IPD 63 mm sabiti. Gaussian PLY katmanı jürinin baktığı GLB'ye puan katmaz.
+- Risk: "Yerel rekonstrüksiyon ve GLB/PLY kodu depoda var" ifadesi: brief'e göre **çekirdek akış yarışma süresince yazılmalı**. Önceden yazılmış kod çekirdekte kullanılamaz; yalnız fikir/referans olarak bakılabilir.
+
+---
+
+## 3. Seçim: hibrit ve her parçanın kaynağı
+
+| Parça | Kaynak | Not |
+|---|---|---|
+| Omurga: FLAME 2023 Open + MediaPipe + çok görünümlü fit, rasterleştiricisiz | Muharrem, Talha, Efsun (ortak) | |
+| Profil hizalama siluet chamfer ile; videodan profil kareleri | **Talha** | Gizli sette video veriliyor; A3'ün ana kaynağı |
+| DAViD ONNX: ön plan maskesi + yüzey normali | **Talha** | MoGe-2 / Pixel3DMM yerine |
+| Burun inceltme: serbest ofset + Laplacian + sınırda sıfır + kabul testi | Muharrem + Talha | Kabul testi Talha'dan |
+| Tam perspektif kamera, EXIF odak, perspektif burun büyümesi gerekçesi | **Efsun** | |
+| Poz başlangıcı MediaPipe dönüşüm matrisinden | Efsun (kapalı form fikri) + hakem | |
+| Frankfort'a hizalanmış kafa çerçevesi | **Efsun** | FLAME şablonundaki tragion/orbitale köşelerinden |
+| İris ölçeği + tutarlılık kontrolü + belirsizlik alanı | Muharrem, Talha, Efsun | IPD sabiti (Ramazan) reddedildi |
+| Doku: görünürlük ağırlığı, renk eşitleme, çok bantlı harmanlama, göz bölgesi yalnız ön foto | Talha + Muharrem | MRF/Poisson (Efsun) kesildi |
+| Unlit malzeme + isteğe bağlı oran tabanlı yeniden gölgeleme | Talha + hakem (Efsun'un SH fikrinin ucuz sürümü) | §8.9 |
+| Katmanlı B planı (level 0/1/2) + aşama zaman sınırı | Muharrem + Talha | |
+| İş API'si: `POST /api/jobs` → 202, `GET /api/jobs/{id}` yoklama | **Ramazan** | SSE (Efsun) yerine |
+| Hata dalları ve deformasyon denetimi | **Ramazan** | |
+| Saklı profil ile doğrulama, fit/doğrulama ayrımı | **Ramazan** + Efsun | §8.1 |
+| 12 araç tablosu, temelden yeniden hesaplama, birim testi | Talha + Efsun | Eğrilik formülü düzeltildi |
+| Jeodezik, önceden hesaplanmış araç ağırlıkları | Hakem | Öklid düşüşün dudağa taşmasını önler |
+| Canlı saat + kronometre + aşama süreleri | Talha | Test üretimi ekran kaydı için |
+| Benzerlik karnesi + örtüşme modu | Efsun + Talha | |
+| Otomatik yuva atama (yanlış kutu tespiti) | Talha | Test üretiminde zaman kazandırır |
+
+**Bilerek dışarıda bırakılanlar:** Gaussian katmanı (Efsun, Ramazan), VGGT, Pixel3DMM, MICA, InsightFace, nvdiffrast/PyTorch3D, MoGe-2, BiSeNet (çekirdekte), veriden öğrenilmiş araç yönleri, MRF görünüm seçimi, Poisson, v0/v1 iki aşamalı teslim (yalnız 05:00'te süre >60 sn çıkarsa açılır), Depth Anything 3.
+
+---
+
+## 4. Red-team itirazları ve çözümleri
+
+`04-red-team.md` yazılmadı; itirazları hakem kendisi çıkardı.
+
+| # | İtiraz | Çözüm |
+|---|---|---|
+| R1 | "FLAME burnu ortalamaya çeker." | Burun bölgesinde FLAME uzayı dışı serbest ofset; profil siluet + normal + nokta kayıpları; kabul testi (saklı profilde hata düşmezse ofset atılır). Sunumda "yalnız FLAME" ve "bizim" profili yan yana. |
+| R2 | "Gizli sette profil fotoğrafı olmayabilir." | Gizli sette **video verileceği** brief'te yazıyor; videonun uç kareleri profil siluetini verir. Video da yoksa: ±45° burun penceresinde kenar kaybı + DAViD normali + noktalar (§5.3). Uyarı: arayüz "profil fotoğrafı eklerseniz burun profili daha doğru olur" der. |
+| R3 | "MediaPipe profilde nokta vermez; profil karesi hizalanamaz." | Profil karelerinde şekil sabit tutulup yalnız R, t siluet chamfer ile çözülür; başlangıç yaw = ±90° ve ön fit'in ölçeği. Video karelerinde komşu karelerin pozundan başlatılır. |
+| R4 | "±45° fotoğrafta burun konturu arka plana değil yanağa karşı; maske yetmez." | ±45° için siluet kaybı **kullanılmaz**; burun penceresinde DAViD normal haritasının süreksizliğinden (normal açısı farkı > eşik) çıkarılan kenar ile mesh'in örtme konturu arasında zayıf ağırlıklı chamfer + normal kaybı. Kenar güvenilmezse (az piksel) kayıp kapanır. |
+| R5 | "mm değeri kurgu; ölçek yanlışsa her şey yanlış." | İki ayrı iddia ayrılır: (1) **Model içi doğruluk**: kaydırıcı 2 mm ise model koordinatlarında tam 2 mm (birim testi ±0,05 mm + arayüzde geometriden ölçülen değer). (2) **Gerçek kişiye ölçek**: iris (±%4), tutarlılık kontrolleri, isteğe bağlı elle girilen bilinen ölçü ve cetvelle doğrulama (§8.2). |
+| R6 | "RTX 5060 (Blackwell) + Windows'ta CUDA çalışmaz." | Çekirdekte derleme gerektiren paket yok. PyTorch cu128 tekerleği ilk saatte test edilir; olmazsa **tüm hat CPU'da** çalışır (5023 köşe, 300 iterasyon CPU'da saniyeler; DAViD ONNX CPU'da kare başına ~1 sn). Bütçe CPU'da da <60 sn hedefli. |
+| R7 | "Doku dikişleri ve renk farkı görünür (A2)." | Görünüm başına kanal kazancı eşitleme, çok bantlı harmanlama, kenar uzaklığı ağırlığı, UV ada kenarı dolgusu (padding), göz bölgesi tek görünümden. §8.3. |
+| R8 | "Kişi 1 modeli 10 dk'da çıkmazsa sıfır puan." | Level 2 → 1 → 0 düşüşü, aşama başına zaman sınırı, toplam 120 sn tavan, ısınmış sunucu, iki tam ekran kaydı provası, uyarılar akışı asla durdurmaz. |
+| R9 | "Lisans: ürün Pro Sicht'in; NC parça sorun." | Çekirdek yığında NC parça yok (§10). MediaPipe→FLAME eşlemesinin lisansı belirsizse kendi eşlememiz üretilir. |
+| R10 | "GLB'ye yazınca köşe sırası değişir, araç indeksleri kayar." | UV dikişlerinde köşeler bölünür; `meta.json` içinde `glb_to_topo` eşlemesi zorunlu, deformasyon topoloji köşelerinde hesaplanıp GLB köşelerine dağıtılır. Testi var (§8.6). |
+| R11 | "Unlit malzemede önden genişlik/kemer değişimi görünmez." | Doku köşelerle birlikte hareket ettiği için kanat çizgileri yer değiştirir; ayrıca isteğe bağlı oran tabanlı yeniden gölgeleme (§8.9) ve fark haritası. |
+| R12 | "Önceden yazılmış kod kuralı ihlal eder." | Ramazan'ın önceden yazdığı kod çekirdeğe alınmaz; tüm çekirdek bu 24 saatte yazılır, git geçmişi bunu kanıtlar. |
+| R13 | "Fotoğraf internete gider." | Tüm hesap yerel; bulut/LLM yok; fotoğraflar iş bitince silinir; örtüşme modu fotoğrafı tarayıcı belleğinden kullanır; `data/` gitignore'da. |
+| R14 | "Sağ/sol karışır." | Sözleşmede tanım: `right45` = kişinin **sağ yanağı** görünür (kamera kişinin sağında). Sunucu yaw işaretinden yanlış yuvayı tespit edip uyarır ve otomatik düzeltir. |
+
+---
+
+## 5. Nihai mimari
+
+### 5.1 Sistem diyagramı
+
+```mermaid
+flowchart LR
+  subgraph FE["Frontend: React + Vite + three.js (tarayıcı)"]
+    UP["Yükleme: 3 yuva + profil + video<br/>tarayıcıda MediaPipe poz rehberi<br/>otomatik yuva atama"]
+    CLK["Canlı saat + kronometre + aşama süreleri"]
+    VW["Görüntüleyici: unlit doku, 6 sabit kamera,<br/>OrbitControls"]
+    TL["noseTools.js: 12 araç, temelden hesap,<br/>ölçülen değer göstergesi, geri al/sıfırla"]
+    CMP["Karşılaştırma: yan yana + perde,<br/>ölçüm çizgileri, fark haritası, örtüşme"]
+    EXP["Dışa aktarma: original.glb + changes.json<br/>+ pafta PDF/PNG"]
+    UP --> VW --> TL --> CMP --> EXP
+  end
+  subgraph BE["Backend: FastAPI, tek GPU işçisi, yerel"]
+    API["/api/check-photo, /api/jobs"]
+    Q["0. Kalite + noktalar<br/>MediaPipe 478 + poz matrisi"]
+    V["1. Video kare seçimi<br/>yaw + netlik"]
+    D["2. DAViD ONNX<br/>maske + normal"]
+    F["3. FLAME çok görünümlü fit<br/>tam perspektif"]
+    P["4. Profil hizalama<br/>siluet chamfer"]
+    N["5. Burun inceltme<br/>ofset + kabul testi"]
+    S["6. Ölçek: iris<br/>Frankfort hizası"]
+    T["7. Doku pişirme<br/>çok bantlı harmanlama"]
+    G["8. GLB + meta.json + report.json"]
+    API --> Q --> V --> D --> F --> P --> N --> S --> T --> G
+  end
+  subgraph AS["Hazır varlıklar (bir kez, ilk saatler)"]
+    FL["FLAME 2023 Open + UV"]
+    MP["MediaPipe → FLAME eşlemesi"]
+    TR["tool_regions.json<br/>12 araç: köşe, jeodezik ağırlık, yön"]
+    MI["Ayna köşe çiftleri, ölçüm köşeleri"]
+  end
+  UP -- "multipart" --> API
+  G -- "GLB + meta" --> VW
+  FL -.-> F
+  MP -.-> F
+  TR -.-> G
+  MI -.-> G
+  F -. "hata: level 0" .-> L0["Level 0: MediaPipe yüz ağı<br/>+ ön foto dokusu"]
+  N -. "kabul testi başarısız: level 1" .-> S
+  L0 -.-> G
+```
+
+### 5.2 Teknoloji yığını ve gerekçe
+
+| Katman | Seçim | Gerekçe | Lisans |
+|---|---|---|---|
+| Yüz noktaları, poz, iris, ifade | MediaPipe Face Landmarker (Python `mediapipe`, tarayıcıda `@mediapipe/tasks-vision`) | 478 nokta + iris + 52 blendshape + dönüşüm matrisi; ms düzeyinde | Apache-2.0 |
+| Kafa şablonu | FLAME 2023 Open (5023 köşe) | Sabit topoloji: araç bölgeleri, ayna çiftleri ve ölçüm köşeleri bir kez tanımlanır; metrik | CC-BY-4.0 (kayıt + atıf) |
+| Maske + yüzey normali | DAViD (Microsoft) ONNX, `onnxruntime-gpu` (yedek: CPU) | Tek modelde yumuşak ön plan maskesi + normal + göreli derinlik | MIT (kod + model) |
+| Fit ve inceltme | PyTorch (CUDA cu128 tekerleği; yedek CPU), Adam | Nokta, chamfer ve normal kayıpları rasterleştiricisiz yazılır → Windows'ta derleme yok | BSD-3 |
+| Görünürlük | NumPy z-buffer (üçgen rasterleştirme, `cv2.fillConvexPoly` ile) veya Open3D raycast | Doku ve normal kaybı için görünür köşe/texel | Apache-2.0 / MIT |
+| Doku | OpenCV + NumPy: Laplacian piramidi, `cv2.inpaint` | Çok bantlı harmanlama, dikişsiz | Apache-2.0 |
+| GLB | `trimesh` (`process=False`) | Gömülü dokulu GLB; köşe sırası korunur | MIT |
+| Video çözme | OpenCV (`opencv-python`, FFmpeg gömülü); yedek `av` (PyAV) | MOV/MP4, HEVC | Apache-2.0 / BSD (FFmpeg LGPL) |
+| HEIC | `pillow-heif` | iPhone fotoğrafları | BSD-3 (libheif LGPL) |
+| API | FastAPI + uvicorn (mevcut iskelet) | Hazır | MIT / BSD |
+| 3D görüntüleyici | three.js (vanilla, React bileşeni içinde): GLTFLoader, OrbitControls, `setScissor` | Çoklu görünüm, perde, ekran dışı pafta çizimi için en az soyutlama; R3F kullanılmaz | MIT |
+| Pafta | jsPDF | 6 görünüm × öncesi/sonrası tek sayfa | MIT |
+| Birim testi (frontend) | Vitest | `noseTools.js` için "1,00 mm uygula → 1,00 mm ölç" | MIT |
+| Ürün içinde LLM | Yok | Konu görüntü + 3D; yüz verisi dışarı çıkamaz | — |
+
+Python sürümü: mevcut `backend/.venv` ilk saatte `import mediapipe, torch, onnxruntime` ile denenir; tekerlek eksikse Python 3.12 ile yeni venv kurulur. Sürümler `requirements.txt`'e `==` ile yazılır.
+
+### 5.3 AI hattı ayrıntısı
+
+Sunucu açılışında tüm modeller yüklenir ve boş bir iş çalıştırılır (ısınma). İşler tek işçi kuyruğunda sırayla çalışır.
+
+**Aşama 0: Kalite ve noktalar (~0,5 sn).** EXIF döndürme, HEIC çözme, uzun kenar 1536 px. MediaPipe: 478 nokta, `facial_transformation_matrixes` → yaw/pitch/roll, blendshape → ifade. Kalite kontrolleri §8.4. Yaw işaretinden yuva doğrulama; ters ise yuvalar değiştirilir ve uyarı yazılır.
+
+**Aşama 1: Video (varsa, ~2-4 sn).** 480p'de ~6 fps örnekle, her karede MediaPipe (VIDEO modu) yaw. Hedef açılar 0°, ±20°, ±45°, ±70° için en net kare (Laplacian varyansı). MediaPipe'ın kaybettiği uç kareler: son izlenen yaw yönüne göre ±90° **profil adayı**. Seçilen kareler tam çözünürlükte yeniden okunur. Toplam görünüm 3-9.
+
+**Aşama 2: DAViD (~0,5 sn GPU / ~3 sn CPU).** Her görünüm için yüz kutusu çevresinden kırpılmış 384² girdide ön plan maskesi ve kamera uzayında normal haritası.
+
+**Aşama 3: FLAME çok görünümlü fit (~2-4 sn).**
+- Değişkenler: ortak şekil β (ilk 100-300 bileşen), görünüm başına R, t, ortak odak f, görünüm başına küçük ifade ψ ve çene pozu.
+- Kamera: tam perspektif. f = EXIF'teki 35 mm eşdeğeri odaktan; EXIF yoksa 26 mm eşdeğeri önsel ve fit içinde zayıf düzenlileştirmeyle serbest.
+- Başlangıç: MediaPipe dönüşüm matrisinden R; t, FLAME ortalamasıyla PnP (`cv2.solvePnP`).
+- Kayıp: MediaPipe→FLAME eşlemeli noktaların izdüşüm hatası (burun noktaları ×3 ağırlık; yüz konturu noktaları yalnız görünür tarafta) + β, ψ düzenlileştirme. Sıra: 100 iterasyon poz, 200 iterasyon poz + şekil.
+
+**Aşama 4: Profil hizalama (~1-2 sn).** ±90° fotoğraflar ve video profil kareleri: şekil sabit, yalnız R, t optimize edilir. Kayıp: mesh örtme konturunun (komşu yüzlerin n·v işaret değiştirdiği kenarlar) izdüşümü ile DAViD maske sınırı arasında çift yönlü chamfer; burun-alın-dudak penceresi ×5 ağırlık; omuz/boyun hariç (çene seviyesinin altı kırpılır).
+
+**Aşama 5: Burun inceltme (~3-6 sn, bayrakla açılır/kapanır).**
+- Değişken: FLAME burun maskesindeki köşelere serbest 3D ofset δ (~400 köşe). Maske kenarında δ yumuşak ağırlıkla 0'a iner.
+- Kayıplar: (a) profil karelerinde burun penceresi siluet chamfer; (b) ±45° burun penceresinde normal süreksizliği kenarına zayıf chamfer (R4); (c) görünür köşelerde DAViD normali ile mesh normali arasında 1 − cos; (d) burun noktalarının izdüşüm hatası; (e) Laplacian düzgünlük; (f) zayıf simetri (eğriliği silmemek için düşük ağırlık); (g) ters üçgen cezası.
+- **Kabul testi:** saklı tutulan görünümde (§8.1) burun konturu hatası düşmüyorsa veya ters üçgen varsa δ atılır, level 1 kullanılır.
+
+**Aşama 6: Ölçek ve hizalama (~0,1 sn).** İris çapı (§8.2) ile metrik ölçek; FLAME şablonundaki tragion ve orbitale köşelerinden Frankfort düzlemi; orta sagital düzlem X=0. Model bu çerçeveye taşınır.
+
+**Aşama 7: Doku (~3-6 sn).** FLAME UV (2048²). §8.3.
+
+**Aşama 8: Çıktı (~0,5 sn).** `model.glb` (metre, gömülü sRGB doku, düzenlenmemiş), `meta.json` (§12.5), `report.json` (benzerlik karnesi). İstek sonunda yüklenen fotoğraflar silinir.
+
+### 5.4 Süre bütçesi (tahmini; ilk ölçüm K2'de)
+
+| Aşama | GPU hedefi | CPU yedeği | Zaman sınırı (aşılırsa) |
+|---|---|---|---|
+| 0 Kalite + noktalar | 0,5 sn | 1 sn | 10 sn → iş hatası (yüz yok) |
+| 1 Video | 3 sn | 5 sn | 20 sn → video atlanır |
+| 2 DAViD | 0,5 sn | 3-6 sn | 20 sn → normal/siluet kayıpları kapanır |
+| 3 FLAME fit | 3 sn | 8 sn | 30 sn → level 0 |
+| 4 Profil hizalama | 1,5 sn | 3 sn | 10 sn → profil kareleri atlanır |
+| 5 Burun inceltme | 5 sn | 12 sn | 20 sn → level 1 |
+| 6 Ölçek | 0,1 sn | 0,1 sn | — |
+| 7 Doku | 4 sn | 6 sn | 30 sn → tek görünüm ağırlıklı ortalama |
+| 8 GLB | 0,5 sn | 0,5 sn | — |
+| Tarayıcıda GLB yükleme | 0,5 sn | 0,5 sn | — |
+| **Toplam** | **~18 sn** | **~40 sn** | Tavan 120 sn |
+
+Süre tanımı (organizatöre sorulacak; varsayım): "Oluştur" düğmesine basıştan, düzenlenebilir modelin ilk karesinin ekrana gelmesine kadar. Kronometre bunu ölçer.
+
+---
+
+## 6. F1-F19 kapsama tablosu
+
+"Öneriler" sütunu, dört önerinin o maddeyi nasıl karşıladığını özetler (M = Muharrem, E = Efsun, T = Talha, R = Ramazan). "Hibrit" sütunu nihai durumdur.
+
+| Kod | Gereksinim | Öneriler | Hibrit | Bileşen | Eksik / yapılacak |
+|---|---|---|---|---|---|
+| F1 | 3 zorunlu fotoğraf yükleme | Hepsi var | **Var** | `Upload.jsx`, `POST /api/jobs` | Sürükle-bırak çoklu dosya + otomatik yuva atama; HEIC desteği |
+| F2 | Uygunsuz fotoğrafta anlaşılır uyarı | M, E, T var; R kısmen | **Var** | Tarayıcı MediaPipe + `POST /api/check-photo` | Eşik ve mesaj tablosu hiçbir öneride yoktu → §8.4 |
+| F3 | Kişiye özgü 3D kafa, kendi burnu | Hepsi iddia ediyor; kanıt yalnız E, T, R'de | **Var** | Aşama 3-5 | Ölçüm ve kanıt yöntemi §8.1; saç hacmi yok (sınır olarak söylenir) |
+| F4 | Fotoğraflardan ten dokusu | Hepsi var | **Var** | Aşama 7 | Dikiş, renk, UV dolgusu, burun altı ayrıntısı §8.3 |
+| F5 | Döndürme, yakınlaştırma | Hepsi var | **Var** | OrbitControls (dokunma dahil) | Yakınlaştırma sınırı (min/max mesafe) |
+| F6 | 6 temel araç, değer görünür | Hepsi var | **Var** | `noseTools.js` + `tool_regions.json` | Değerin yanında "ölçülen" değer |
+| F7 | Araç seçilince referans görünüm | Hepsi var | **Var** | `cameras.js` tween (0,4 sn) | Araç başına görünüm §7 |
+| F8 | Öncesi/sonrası yan yana | Hepsi var | **Var** | Tek renderer, iki `setScissor` görüntü alanı, aynı kamera | Etiketler her zaman görünür |
+| F9 | Perde | Hepsi var | **Var** | `setScissor` ile bölme, sürüklenebilir tutamak | Dokunmatik sürükleme |
+| F10 | 6 standart görünüm tek tık | Hepsi var | **Var** | `cameras.js` | Açı tanımları §12.6; "alt" görünüm için yükseklik −65° |
+| F11 | Sıfırla ve geri al | Hepsi var | **Var** | Değişiklik yığını | Yinele (redo) bonus |
+| F12 | GLB/OBJ + doku + değişiklik JSON | Hepsi var; şema yalnız E'de | **Var** | `GET /api/jobs/{id}/model.glb`, `changes.json` | JSON şeması §12.7; OBJ+MTL+PNG ek seçenek; teslim zip'i |
+| F13 | Video ile model | E, T, R hatta; M geç | **Var** | Aşama 1 | HEVC/MOV çözme riski §9 |
+| F14 | 6 ek araç | T, R ayrıntılı; M, E yüzeysel | **Var** | `noseTools.js` | Eğrilik formülü düzeltildi; kök aracının yorumu §7 |
+| F15 | Ölçüm çizgileri | M, E, T var | **Var** | `measure.js` (orta hat profil eğrisi) | Ölçüm tanımları §8.7 |
+| F16 | mm fark haritası | Hepsi var | **Var** | Köşe rengi, ıraksak renk ölçeği | İşaretli (içe/dışa) gösterim + lejant |
+| F17 | 6 görünüm pafta PNG/PDF | M, E, T var | **Var** | Ekran dışı çizim + jsPDF | Kişi adı yerine "Kişi 1", tarih, araç değerleri tablosu |
+| F18 | Yüklemeden modele süre | T (canlı saat), E, M kısmen | **Var** | Kronometre + `timings` | Canlı saat başlıkta (ekran kaydı için) |
+| F19 | Mobil uyumlu arayüz | M, T var | **Kısmen** | CSS ızgara, dokunmatik kontroller | Kesilecekler listesinde; yalnız düzen + büyük kaydırıcılar |
+
+Özet: Must maddelerinin (F1-F12) tamamı K3 (02:00) kontrol noktasına kadar bitmelidir. Nice maddelerinden F13 ve F18 hattın parçası olduğu için Must gibi ele alınır.
+
+---
+
+## 7. 12 burun aracı: uygulama ayrıntısı
+
+### 7.1 Ortak çatı
+
+- **Topoloji sabittir.** Araç bölgeleri bir kez, FLAME şablonu üzerinde tanımlanır (`tool_regions.json`, Efsun üretir). Kişi başına değişen yalnız köşe konumlarıdır.
+- **Ağırlıklar jeodeziktir.** Şablonun kenar grafiğinde Dijkstra ile anchor'a jeodezik uzaklık; `w = wendland(d / r)` (C2 sürekli, r'de sıfır) × burun maskesi kenar yumuşatması. Öklid düşüş kullanılmaz: kolumelladan üst dudağa, kanattan yanağa sızar.
+- **Üç deformasyon tipi** (tarayıcıda genel kod):
+  - `translate`: `v' = v + w_i · değer · d_i`. `d_i` köşe başına birim yön (backend kişinin geometrisine göre hesaplar).
+  - `rotate`: `v' = p + R(a, w_i · değer) · (v − p)`; p pivot, a eksen.
+  - `symmetrize`: `v' = v + w_i · (değer/100) · ((v + M(v_ayna))/2 − v)`; M orta sagital düzleme göre yansıtma.
+- **Uygulama sırası sabittir ve her değişimde temelden hesaplanır:** symmetrize → tüm translate'ler toplanır → rotate'ler. Birikimli kayma yoktur.
+- **Değer = tepe yer değiştirmesi.** Her araçta "probe" (ölçüm) tanımı vardır; w = 1 olan köşede ölçülen nicelik kaydırıcı değerine eşittir. Arayüzde kaydırıcının yanında **geometriden ölçülen** değer gösterilir (kaydırıcının yankısı değil).
+- **Simetri:** yanal araçlarda `d_i = (sign(x_i) · 0,5, 0, 0)`, yani her taraf Δ/2, toplam genişlik değişimi Δ. Ayna çiftleri `meta.mirror` ile.
+- **Sınırlama:** değerler brief aralığına clamp. Her değişimden sonra ters dönmüş üçgen kontrolü (yüz normali işaret değişimi); varsa son geçerli değerde kalınır ve küçük bir uyarı gösterilir (Ramazan'ın D dalı).
+- **Normaller** her değişimde yeniden hesaplanır (`computeVertexNormals`); UV değişmez, doku bozulmaz.
+- **Yerel burun çerçevesi** (backend hesaplar, `meta.nose_frame`): X = kafa çerçevesinin X'i (kişinin solu); sırt ekseni s = normalize(pronasale − nasion); sagital normal n_s = normalize(X × s) yönü öne bakacak şekilde.
+
+### 7.2 Araç tablosu
+
+| # | Araç (id) | Seviye | Tip | Bölge / anchor | Yön ve formül | Probe (birim testi) | Kamera | Durum |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Burun sırtı kemeri (`dorsal_hump`) | Temel | translate | Sırtın orta üçte biri; tepe = nasion-pronasale doğrusuna en uzak orta hat köşesi (rhinion çevresi) | d = n_s (sagital normal); w sırt boyunca kosinüs penceresi × yanal düşüş (orta hatta 1, yan duvar altında 0) | Tepe köşesinin nasion-pronasale doğrusuna uzaklığı değişimi = değer | Sağ profil | Var; kemersiz burunda tepe "rhinion" anchor'ına düşer |
+| 2 | Uç çıkıklığı (`tip_projection`) | Temel | translate | Uç lobülü (domlar, infratip, kolumella üstü); kanat tabanı w=0 | d = +Z (Frankfort'a göre öne) | Pronasale Z değişimi = değer | Sağ profil, alt | Var |
+| 3 | Uç kalkıklığı (`tip_rotation`) | Temel | rotate | Uç lobülü + kolumella; sırtın alt üçte birinde azalan w | Eksen = X, pivot = orta hatta alar-yüz birleşim noktası (alar crease alt noktalarının ortası, subnasale seviyesi) | Pivot→pronasale vektörünün sagital düzlemdeki açı değişimi = değer (°); nasolabial açı ayrıca canlı gösterilir | Sağ profil | Var |
+| 4 | Uç genişliği (`tip_width`) | Temel | translate | Domlar (uç tanımlayıcı noktalar) çevresi | d = (sign(x)·0,5, 0, 0) | Sol-sağ dom köşeleri arası X mesafesi değişimi = değer | Ön, alt | Var |
+| 5 | Kanat tabanı genişliği (`alar_base_width`) | Temel | translate | Alar crease alt noktaları; düşüş yanağa 5-8 mm uzanır | d = (sign(x)·0,5, 0, 0) | Sol-sağ alar crease köşeleri arası mesafe değişimi = değer | Ön, alt | Var |
+| 6 | Burun sırtı genişliği (`dorsal_width`) | Temel | translate | Sırt yan duvarları, üst ve orta üçte bir; orta hat w≈0, sırt estetik çizgilerinde w=1 | d = (sign(x)·0,5, 0, 0) | Orta sırt seviyesinde sol-sağ sırt çizgisi köşeleri arası mesafe = değer | Ön | Var |
+| 7 | Burun kökü (`radix`) | Ek | translate | Nasion çevresi; glabella ve iç kantus w→0 | d = +Z | Nasion Z değişimi = değer | Sağ profil | Var. Brief "gözler arası başlangıç yüksekliği" diyor: kök **çıkıklığı** (öne/geri) olarak yorumlandı; jüri sorarsa söylenir |
+| 8 | Burun uzunluğu (`nasal_length`) | Ek | translate | Uç lobülü + alt sırt; nasion w=0 | d = s (sırt ekseni) | Nasion-pronasale mesafe değişimi = değer | Sağ profil | Var |
+| 9 | Delikler arası köprü (`columella_show`) | Ek | translate | Kolumella alt kenarı; burun delikleri iç kenarı azalan | d = −Y (aşağı) | Kolumella en alt köşesinin Y değişimi = −değer | Sağ profil, alt | Var |
+| 10 | Kanat açıklığı (`alar_flare`) | Ek | translate | Kanat kenarının en dış noktası (alar rim); kanat tabanı w düşük | d = (sign(x)·0,5, 0, 0) | En geniş kanat noktaları arası mesafe değişimi = değer | Alt, ön | Var |
+| 11 | Eğrilik düzeltme (`deviation_correction`) | Ek | symmetrize | Tüm burun; maske kenarında 0 | **Düzeltilmiş formül:** ayna çiftinin ortalamasına doğru (Talha'daki `x + t(x_ayna − x)` burnu aynalar, simetrik yapmaz) | %100'de burun köşelerinin X-ayna asimetrisi ≈ 0 | Ön | Var; simetri düzlemi yüz noktalarından (glabella, filtrum, çene, göz ortası), burundan değil |
+| 12 | Uç üstü çukurluğu (`supratip_break`) | Ek | translate | Supratip: uç tanımlayıcı noktanın 4-8 mm üstü, orta hat | d = yüzey normali (şablon normaliyle sabitlenmiş) | Supratip köşesinin normal yönünde yer değiştirmesi = değer | Sağ profil, sağ 45° | Var |
+
+**Eksik kalanlar ve dürüst sınırlar:**
+- Araçlar geometrik deformasyondur, kıkırdak/kemik modeli değildir. "Anatomik olarak makul" kısıtı ağırlık şekli ve aralık sınırıyla sağlanır, biyomekanik simülasyon yoktur.
+- Uç kalkıklığında w'nin sırta doğru azalması, aralık uçlarında (±15°) supratipte hafif kıvrım yapabilir; aralık uçlarında görsel kontrol (K3) zorunlu.
+- Kanat tabanı ile kanat açıklığı bölgeleri örtüşür; ikisi aynı anda uçlarda kullanılırsa toplam etki görsel kontrol ister.
+- Veriden öğrenilmiş ayrıştırılmış yönler (Efsun) bu sürümde yok; bir araç diğer ölçüyü de biraz değiştirebilir (ör. uzunluk aracı çıkıklığı artırır). Sunumda sınır olarak söylenir.
+
+### 7.3 Doğrulama
+
+- `frontend/src/tools/noseTools.test.js` (Vitest): her araç için +1, −1, min, max değerlerinde probe hatası < 0,05 mm / 0,1°; ters üçgen yok; w=0 bölgesinde köşe hareketi 0.
+- Mock (FLAME ortalama kafa) + takımın 2 gerçek fit'i üzerinde çalıştırılır. Gerçek fit'ler repoya girmez; test yalnız yerelde koşar (`TEST_FITS_DIR` ortam değişkeni).
+
+---
+
+## 8. Önerilerin hiçbirinin (tam olarak) ele almadığı boşluklar
+
+### 8.1 Kişiye özgü burun doğruluğu: nasıl ölçülür ve kanıtlanır
+
+Jüri otomatik ölçüm yapmıyor ama "ortalama burun değil" iddiasını kanıtlamamız gerekiyor (jüri sorusu 4). Plan:
+
+1. **Geliştirme seti (ilk 1 saat, yerel, git dışında):** 4 takım üyesinden her biri için ön, ±45°, ±90° fotoğraf ve 8 sn video, aynı telefonla. `C:\pro-sicht-dev\` gibi repo dışı bir klasörde durur.
+2. **Fit/doğrulama ayrımı (Ramazan'ın disiplini):** fit yalnız zorunlu 3 fotoğraf (+ video) ile yapılır. ±90° fotoğraflardan biri **saklı** tutulur ve yalnız ölçüm için kullanılır. Aynı fotoğraf hem fit hem kanıt için kullanılmaz.
+3. **Metrikler (`report.json`, arayüzde "Benzerlik karnesi"):**
+   - Burun profil kontur hatası (mm): saklı profilde, burun penceresinde (nasion-subnasale arası), render konturu ile DAViD maske konturu arasında çift yönlü ortalama chamfer. Piksel → mm: `mm/px = Z_burun / f_px`.
+   - Siluet IoU (görünüm başına).
+   - Nokta izdüşüm hatası (piksel, gözlerarası mesafeye normalize).
+4. **Ablasyon (sunum slaytı):** aynı kişide (a) FLAME ortalaması, (b) yalnız nokta fit'i, (c) + profil, (d) + normal. Her biri için profil kontur hatası. Beklenen: (a) > (b) > (c) ≥ (d). Bu tablo jüri sorusu 4'ün cevabıdır.
+5. **Fiziksel doğrulama (15 dk):** her takım üyesinde cetvel/kumpasla kanat tabanı genişliği ve nasion-uç uzunluğu ölçülür, modeldeki değerle karşılaştırılır (hedef ±2 mm). Ölçek doğrulamasının da kanıtı.
+6. **Örtüşme modu:** girdi fotoğrafı ile aynı kameradan çizilmiş render üst üste, opaklık kaydırıcılı. Jüri burnu gözle karşılaştırır.
+
+Kesme kriteri: K4'te (05:00) burun inceltmesi geliştirme setinin en az 3/4 kişisinde saklı profil hatasını düşürmüyorsa bayrak kapatılır (level 1).
+
+### 8.2 Ölçek kalibrasyonu
+
+- **Birincil:** MediaPipe iris noktaları (her gözde 5) → iris çapı piksel. Yalnız ön fotoğraf ve ±45°'de kameraya yakın göz kullanılır (eğik göz elips olur). Görünür iris çapı (HVID) ≈ 11,7 mm (yetişkinlerin büyük kısmı 11,0-12,5 mm) → tek ölçümde ~±%4 belirsizlik.
+- **Derinlik:** iris ölçeği yalnız göz derinliğinde geçerlidir; tam perspektif fit ile kamera-göz uzaklığı birlikte çözülür. Zayıf perspektif kullanılmaz (Efsun'un uyarısı: 30 cm'den çekimde burun ~%30 büyük görünür).
+- **Tutarlılık kontrolleri** (uyarı verir, durdurmaz): iç kantuslar arası 26-38 mm, dış kantuslar arası 80-105 mm, FLAME fit'inin kendi metrik ölçeği ile iris ölçeği farkı < %10. Fark büyükse iki ölçeğin ters-varyans ağırlıklı ortalaması alınır.
+- **İsteğe bağlı elle ölçü:** yükleme ekranında "bilinen ölçü (isteğe bağlı): göz bebekleri arası mm" alanı. Girilirse iris ölçeğinin önüne geçer.
+- **Belirsizlik** `meta.scale.uncertainty_pct` olarak yazılır ve arayüzde gösterilir ("ölçek ±%4").
+- Ramazan'ın sabit IPD = 63 mm kabulü reddedildi: kişiler arası standart sapma ~3,5 mm, yani ~%6 sistematik hata.
+
+### 8.3 Doku dikişleri
+
+1. **Texel → görünüm ağırlığı:** `w = max(0, n·v)^4 × maske kenar uzaklığı (8-20 px rampa) × netlik × (göz/ağız bölgesi ise yalnız ön fotoğraf = 1, diğerleri 0)`.
+2. **Görünürlük:** z-buffer, %1 derinlik toleransı; kendini örten kanat/yanak bölgeleri.
+3. **Renk eşitleme:** ön fotoğraf referans; her görünüm için örtüşen görünür ten texel'lerinde kanal başına kazanç + ofset (en küçük kareler, aykırı %10 atılır).
+4. **Çok bantlı harmanlama:** 5 seviyeli Laplacian piramidi, ağırlıklar Gauss piramidinde.
+5. **UV adası kenarı dolgusu:** atlas ada sınırlarından dışarı 16 px dilatasyon (mipmap'te siyah dikiş çizgisini önler). Önerilerin hiçbirinde yoktu.
+6. **Burun altı ve kapalı bölgeler:** burun altı ±45° ve alt yüzden kısmen görünür; görünmeyen texel'ler önce X-ayna eşinden (simetrik tamamlama), sonra `cv2.inpaint` (Telea), en son ortalama ten rengi.
+7. **Parlama:** örtüşen görünümlerde parlaklığı medyandan çok yüksek olan (speküler) örnek düşük ağırlık alır.
+8. **Arka kafa ve saç:** kafa derisi texel'leri ±45° görünümlerdeki saç renginden; arka kafa ortalama saç rengi + hafif gürültü. Saç hacmi yok (§8.10).
+9. **Doğrulama:** UV atlası PNG olarak kaydedilir; K2'den sonra her saat 4 kişide görsel kontrol.
+
+### 8.4 Fotoğraf kalite uyarıları (F2)
+
+Tarayıcıda anında (MediaPipe tasks-vision) + sunucuda tekrar. Uyarılar akışı **durdurmaz**; yalnız "yüz bulunamadı" o yuvayı engeller.
+
+| Kod | Kontrol | Eşik (ilk değer; K2'de ayarlanır) | Mesaj (kullanıcıya) |
+|---|---|---|---|
+| `NO_FACE` | Yüz bulunamadı | — | "Bu fotoğrafta yüz bulamadık. Yüzünüz kadrajın ortasında ve açıkta olsun." (engeller) |
+| `MULTI_FACE` | Birden çok yüz | ≥2 | "Fotoğrafta birden fazla kişi var. Yalnız sizin yüzünüzün olduğu bir fotoğraf seçin." |
+| `WRONG_ANGLE` | Yaw hedeften sapma | ön \|yaw\|>12°; çapraz 30°-60° dışı | "Bu fotoğraf {yuva} için fazla düz/fazla yan. Başınızı biraz daha {sağa/sola} çevirin." |
+| `SWAPPED` | Sağ/sol yer değiştirmiş | yaw işareti ters | "Sağ ve sol fotoğraflar yer değiştirmiş görünüyor; düzelttik." |
+| `TILT` | Pitch veya roll | \|pitch\|>15° veya \|roll\|>12° | "Başınızı dik tutun; çene ne yukarı ne aşağı." |
+| `BLUR` | Yüz kırpıntısında Laplacian varyansı (256 px'e ölçekli) | < 60 | "Fotoğraf bulanık. Telefonu sabit tutup yeniden çekin." |
+| `DARK` / `BRIGHT` | Yüz bölgesi ortalama parlaklık; patlamış piksel oranı | < 70 / > 200; patlamış > %5 | "Işık yetersiz / çok parlak. Yüzünüze eşit ışık gelecek bir yerde çekin." |
+| `UNEVEN_LIGHT` | Sol/sağ yanak parlaklık oranı (yalnız ön) | > 1,6 | "Yüzünüzün bir tarafı karanlık. Işığa karşıdan bakın." |
+| `SMALL_FACE` | Yüz kutusu yüksekliği / görüntü yüksekliği | < 0,35 | "Yüzünüz küçük görünüyor. Biraz yaklaşın (ama 50 cm'den yakın değil)." |
+| `TOO_CLOSE` | İris çapı piksel / görüntü genişliği (perspektif) | yüz kutusu > %95 | "Çok yakından çekilmiş; burun olduğundan büyük görünebilir. Bir adım geri çekilin." |
+| `EXPRESSION` | Blendshape: gülümseme > 0,4, göz kırpma > 0,5, ağız açık > 0,2 | | "Nötr ifadeyle, gözler açık ve ağız kapalı çekin." |
+| `LOW_RES` | Kısa kenar | < 720 px | "Fotoğraf çözünürlüğü düşük." |
+| `GLASSES` | Otomatik tespit yok (BiSeNet çekirdekte değil) | — | Yükleme ekranında kalıcı not: "Gözlüğünüzü çıkarın, alnınız açık olsun." |
+| `PROFILE_MISSING` | Profil fotoğrafı ve video yok | — | "Profil fotoğrafı veya kısa video eklerseniz burun profili daha doğru çıkar." (bilgi) |
+
+Ayrıca: dosya tipi (jpg, png, heic, mp4, mov), boyut (foto ≤ 25 MB, video ≤ 200 MB), EXIF döndürme.
+
+### 8.5 Dışa aktarma formatı
+
+- **Teslim paketi (kişi başına):** `kisi1_original.glb` (düzenlenmemiş, gömülü doku, metre), `kisi1_changes.json` (§12.7), `kisi1_pafta.pdf`. İsteğe bağlı: `kisi1_edited.glb` (GLTFExporter ile), `kisi1_original_obj.zip` (OBJ + MTL + PNG, trimesh).
+- `original.glb` **sunucudaki dosyanın kendisidir** (tarayıcıda yeniden dışa aktarılmaz); böylece "düzenlenmemiş" garanti edilir ve SHA-256'sı `changes.json`'a yazılır.
+- Birimler: GLB metre (glTF standardı), JSON'lar mm ve derece.
+- `POST /api/jobs/{id}/export` changes.json ve pafta PDF'ini sunucuya da kaydeder ve tek zip döndürür; test üretiminde hackathon sitesine yüklemeyi hızlandırır.
+
+### 8.6 GLB köşe sırası ve UV dikişleri
+
+FLAME UV'sinde dikişler var; glTF köşe başına tek UV tuttuğu için dikişteki köşeler bölünür, GLB köşe sayısı 5023'ten büyük olur. Çözüm: `meta.topology.glb_to_topo` (GLB köşesi → FLAME köşesi). Araçlar topoloji köşelerinde hesaplanır, GLB köşelerine bu eşlemeyle kopyalanır; bölünmüş köşeler aynı konumu alır, dikiş açılmaz. Frontend `mergeVertices` veya benzeri bir işlem **çağırmaz**. Backend testi: GLB'yi geri okuyup eşlemenin konumları birebir verdiğini doğrular.
+
+### 8.7 Ölçüm çizgisi tanımları (F15)
+
+Orta hat profil eğrisi: X≈0 düzlemine en yakın köşe zinciri (şablonda önceden seçilmiş).
+- **Alın-burun açısı (nasofrontal):** glabella-nasion doğrusu ile nasion-rhinion (sırt teğeti) arasındaki açı. Referans 115-130°.
+- **Burun-dudak açısı (nasolabial):** kolumella teğeti (subnasale→kolumella noktası) ile subnasale→labrale superius arasındaki açı. Referans erkek 90-95°, kadın 95-110° (Talha'nın verdiği kaynaklar; sunumdan önce doğrulanır).
+- **Uç çıkıklığı (Goode oranı):** alar crease → pronasale (Frankfort'a paralel) / nasion → pronasale. Referans 0,55-0,60.
+- **Burun uzunluğu:** nasion → pronasale, mm.
+Görüntü: profil görünümünde 3D çizgi + etiket; değer referans aralıktaysa yeşil, değilse turuncu. Klinik tavsiye değildir; arayüzde "bilgi amaçlı" notu.
+
+### 8.8 Fallback (katmanlı)
+
+| Level | İçerik | Ne zaman |
+|---|---|---|
+| 2 `refined` | FLAME fit + profil + burun inceltme + doku | Normal yol |
+| 1 `flame` | FLAME fit + doku, inceltme yok | İnceltme kabul testi başarısız / zaman aşımı / bayrak kapalı |
+| 0 `fallback` | MediaPipe kanonik yüz ağı (468 köşe, UV'li) + ön fotoğraf dokusu; araç bölgeleri MediaPipe indeksleriyle ayrı `tool_regions_mp.json` | FLAME fit hata/zaman aşımı. Puan kaybı büyük ama "model çıktı" şartını korur |
+
+Ek yedekler: GPU yoksa CPU; DAViD yoksa siluet/normal kayıpları kapanır; video çözülemezse video atlanır; doku harmanlama hata verirse ağırlıklı ortalama. **Demo yedeği:** takım üyesinin önceden üretilmiş modeli `outputs/` altında; canlı demo çökerse "Örnek modeli aç" düğmesi.
+
+### 8.9 Işık: unlit + oran tabanlı yeniden gölgeleme (Should)
+
+Fotoğraftaki ışık dokuda olduğu için malzeme unlit (`MeshBasicMaterial`), `renderer.toneMapping = NoToneMapping`, doku `SRGBColorSpace`. Sorun: kemer küçültülünce parlama eski yerinde kalır. Ucuz çözüm: shader'da `renk = doku × clamp((n_yeni·l + a) / (n_eski·l + a), 0,7, 1,3)`; `n_eski` orijinal normal (ek attribute), l sabit ön-üst ışık. Düzenlenmemiş modelde oran = 1, yani görüntü birebir fotoğraf dokusu. Efsun'un SH ayrıştırmasının 1 saatlik sürümü. K5'e kadar bitmezse kesilir.
+
+### 8.10 Saç, kulak, arka kafa
+
+FLAME'de saç hacmi yok; A1 (tanınırlık) bundan etkilenir. Çekirdek: saç rengi kafa derisine dokuyla boyanır. Should: "saç kabuğu": kafa derisi köşeleri, ön ve ±45° görünümlerde DAViD ön plan maskesine (saç dahil, çene altı hariç) normal yönünde, ≥ 0 ve düzgün bir skaler ofsetle itilir (aynı chamfer altyapısı, ~2 saat). Kesme kriteri §14.
+
+### 8.11 Koordinat ve yuva tanımları
+
+- Kafa çerçevesi (glTF ile uyumlu, sağ el): **+X kişinin solu, +Y yukarı, +Z kişinin baktığı yön**. Frankfort düzlemi XZ'ye paralel; orta sagital düzlem X=0; orijin iki tragion'un orta noktası.
+- `right45` / `right90`: kişinin **sağ** tarafı görünür (kamera kişinin sağında, −X tarafında). Görünüm azimutu θ: kamera konumu = hedef + D·(−sin θ·cos φ, sin φ, cos θ·cos φ). Ön θ=0; sağ çapraz θ=+45; sağ profil θ=+90; sol θ negatif; alt θ=0, φ=−65°.
+- Standart görünümlerde dikey FOV 15° (klinik fotoğraftaki uzun odak etkisine yakın, perspektif bozulmasını azaltır); D başı çerçeveye sığdıracak şekilde sabit. Öncesi ve sonrası aynı kamera nesnesiyle çizilir.
+
+### 8.12 Kişisel veri yaşam döngüsü
+
+- Yüklenen dosyalar `backend/data/uploads/{job_id}/`; iş bitince silinir. Çıktılar `backend/data/outputs/{job_id}/`; `DELETE /api/jobs/{id}` ile ve etkinlik sonunda tümü silinir (`scripts/purge_data.ps1`).
+- `backend/data/` `.gitignore`'a eklenmeli (Üye2; bu belge yalnız karar verir).
+- Mock GLB gerçek yüz içermez: FLAME ortalama kafa + düz ten rengi + dama doku.
+- Log'larda dosya adı ve EXIF (konum!) yazılmaz; EXIF yalnız odak için okunur, GPS alanları hiç okunmaz.
+
+### 8.13 Test üretimi prosedürü (12:30-13:00)
+
+1. Sunucu 12:15'te açık ve ısınmış; tarayıcı yükleme ekranında; başlıkta canlı saat; ekran kaydı (OBS veya Xbox Game Bar) tüm ekranı ve Windows saatini kapsar.
+2. Kişi başına: dosyaları tek seferde sürükle-bırak → otomatik yuva atama → "Oluştur" → model → 2 araç hızlı dene → "Teslim paketi" indir. Hedef kişi başına < 3 dk.
+3. Bir kişide hata olursa: aynı dosyalarla tekrar; yine olursa level 0 zorlayan "Güvenli mod" düğmesi.
+4. 12:55'te üç zip ve ekran kaydı hazır; 13:00'te yükleme.
+
+---
+
+## 9. Teknik riskler ve B planları
+
+| # | Risk | Olasılık / etki | Azaltma | B planı | Kontrol zamanı |
+|---|---|---|---|---|---|
+| 1 | RTX 5060 (Blackwell, sm_120) için PyTorch CUDA tekerleği çalışmaz | Orta / orta | İlk saatte `torch.cuda.is_available()` + küçük matmul testi; cu128 tekerleği | Tüm hat CPU'da (bütçe ~40 sn); DAViD CPU veya `onnxruntime-directml` | K0 14:30 |
+| 2 | `onnxruntime-gpu` CUDA/cuDNN DLL uyumsuzluğu | Orta / düşük | Önce CPU provider ile çalıştır, sonra GPU | CPU provider (DAViD 384² kare başına ~0,5-1 sn) | K0 |
+| 3 | FLAME kaydı/indirmesi gecikir | Düşük-orta / yüksek | 13:30'da kayıt; o sırada level 0 ile ilerle | Level 0 hattı + MediaPipe kanonik ağıyla tüm frontend | K0 |
+| 4 | FLAME 2023 Open paketinde UV yok | Düşük-orta / yüksek | Paket açılınca kontrol | FLAME 2020 UV dosyasının yalnız UV'si lisans açısından belirsiz → `xatlas` ile kendi UV'miz (MIT) | K0 |
+| 5 | MediaPipe→FLAME eşlemesinin lisansı belirsiz/NC | Orta / orta | FLAME indirme sayfasındaki lisans okunur | Kendi eşlememiz: MediaPipe kanonik yüz modelini FLAME ortalamasına ICP + 20 elle seçilmiş nokta ile hizala, her MediaPipe noktası için en yakın üçgen + barisentrik (1 saat, Efsun) | K1 |
+| 6 | Burun inceltmesi burnu bozar veya iyileştirmez | Orta / yüksek | Kabul testi, ters üçgen cezası, Laplacian | Level 1 (bayrak kapalı) | K4 05:00 |
+| 7 | Profil karesi hizalaması yanlış yerel minimuma düşer | Orta / orta | Videoda komşu karenin pozundan başlat; birden fazla yaw başlangıcı (±80, ±90, ±100) dene, en düşük kayıp | Profil kareleri atlanır | K3 |
+| 8 | Video (HEVC/MOV) OpenCV ile açılmaz | Orta / düşük | Geliştirme setinde iPhone + Android videosuyla test | PyAV; o da olmazsa video atlanır, uyarı | K3 |
+| 9 | Doku dikişi / renk farkı | Orta / yüksek (A2) | §8.3 | Tek görünüm baskın ağırlık (ön foto yüz, çapraz yanlar) | Her saat K2 sonrası |
+| 10 | Süre > 60 sn | Düşük / orta (bonus) | Isınma, iterasyon sayısı, doku 1024², DAViD kare sayısı ≤ 5 | Efsun'un v0/v1 fikri: level 1 hazır olunca model gönderilir, inceltilmiş model sonra değiştirilir (sözleşmede `preview_glb_url` alanı ayrılmış) | K4 |
+| 11 | Gizli sette zor kişi (sakal, uzun saç, koyu ten, gözlük izi) | Orta / orta | Geliştirme setini çeşitlendir; eşikleri koyu tende test et | Uyarı + akış devam | K5 |
+| 12 | Araçlar aralık ucunda kıvrım/ters üçgen | Orta / orta (B) | Vitest + 2 gerçek fit'te uç değer görsel kontrol | Aralık içinde güvenli sınıra clamp + uyarı | K3 |
+| 13 | GLB köşe eşlemesi hatası → dikiş açılır | Düşük / yüksek | §8.6 testi | Dikişsiz tek UV (xatlas'sız) yerine köşe başına doku rengi; son çare | K2 |
+| 14 | Demo makinesi çöker / ağ yok | Düşük / yüksek | Her şey yerel; ikinci makinede kurulum provası (Ramazan'ın önerisi) | İkinci makine + önceden üretilmiş modeller | 10:30 |
+| 15 | Entegrasyon gecenin sonuna kalır | Orta / yüksek | Sözleşme ve mock'lar 14:30'da sabit; K1'de uçtan uca level 0 | Kesme listesi §14.4 | K1, K2 |
+
+---
+
+## 10. Lisanslar
+
+Ürün kullanım hakkı Pro Sicht'e ait olduğu için **çekirdek yığında ticari kullanıma kapalı (NC) parça yoktur**. NC olanlar ya hiç kullanılmaz ya da isteğe bağlıdır ve README'de işaretlenir.
+
+| Bileşen | Lisans | Ticari kullanım | Durum | Not |
+|---|---|---|---|---|
+| MediaPipe Face Landmarker (kod + model) | Apache-2.0 | Evet | **Çekirdek** | |
+| FLAME 2023 Open | CC-BY-4.0 | Evet (atıf) | **Çekirdek** | FLAME sitesinde doğrulandı. Önceki FLAME sürümleri akademik/NC: **kullanılmaz** |
+| FLAME doku uzayı (texture space) | Ayrı doku lisansı (BFM tabanlı, NC) | Hayır | **Kullanılmaz** | Doku fotoğraflardan gelir |
+| FLAME köşe maskeleri, MediaPipe gömme dosyası | Sayfada açık lisans yazmıyor | Belirsiz | Kullanılabilir, README'de işaretli | Belirsizlik kalırsa kendi maskelerimiz/eşlememiz (§9 #5) |
+| metrical-tracker MediaPipe gömme dosyası | MPG lisansı (NC) | Hayır | **Kullanılmaz** | Talha'nın ilk saat önerisiydi |
+| DAViD (kod + ONNX modeller) | MIT | Evet | **Çekirdek** | Repo sayfasında doğrulandı; eğitim verisi SynthHuman CDLA-2.0 |
+| PyTorch | BSD-3 | Evet | Çekirdek | |
+| ONNX Runtime | MIT | Evet | Çekirdek | |
+| OpenCV | Apache-2.0 | Evet | Çekirdek | Gömülü FFmpeg LGPL |
+| trimesh, Open3D, NumPy, FastAPI, three.js, React, jsPDF, Vitest | MIT / BSD | Evet | Çekirdek | |
+| xatlas | MIT | Evet | Yedek | |
+| PyAV, pillow-heif | BSD (FFmpeg/libheif LGPL) | Evet (dinamik bağlama) | Yedek | |
+| Pixel3DMM | CC-BY-NC | Hayır | **Kullanılmaz** | |
+| MICA | MPI lisansı, NC | Hayır | **Kullanılmaz** | Ramazan PDF 3 |
+| InsightFace `buffalo_l` ağırlıkları | Yalnız ticari olmayan araştırma | Hayır | **Kullanılmaz** | Kod MIT ama ağırlıklar NC |
+| nvdiffrast | NVIDIA Source Code License (ticari değil; ticari için NVIDIA ile lisans) | Hayır | **Kullanılmaz** | Ramazan PDF'inde "BSD-3" yazması hatalı; ayrıca Windows'ta derleme |
+| PyTorch3D | BSD-3 | Evet | Kullanılmaz | Windows derleme riski, gerek yok |
+| rembg / U²-Net | MIT / Apache-2.0 | Evet | Gerekirse DAViD yedeği | |
+| BiSeNet face-parsing | Kod MIT; ağırlıklar CelebAMask-HQ (araştırma amaçlı veri) ile eğitilmiş | Gri | Kullanılmaz (çekirdekte) | |
+| face-alignment | Kod BSD-3; eğitim verileri araştırma amaçlı | Gri | Kullanılmaz | |
+| VGGT | Orijinal ağırlıklar NC; Commercial sürüm başvuruyla | — | Kullanılmaz | |
+| MoGe-2 | Kod MIT | Evet (ağırlık lisansı doğrulanmadı) | Kullanılmaz | DAViD yerine geçebilir |
+
+README'de lisans tablosu Üye4'ün işidir (K5'e kadar). Doğrulanmadan bırakılan maddeler: FLAME maske/gömme dosyalarının lisansı, MoGe-2 ağırlık lisansı.
+
+---
+
+## 11. Önerilerin çeliştiği noktalar ve kararlar
+
+| # | Konu | Seçenekler | Karar | Gerekçe |
+|---|---|---|---|---|
+| 1 | Diferansiyellenebilir rasterleştirici | Yok (M, E, T) / nvdiffrast (R) | **Yok** | NC lisans + Windows derleme; kontur/normal kayıpları rasterleştiricisiz yazılabiliyor |
+| 2 | Kimlik başlangıcı | FLAME ortalaması + PnP (M, T) / kapalı form (E) / MICA (R) | **Ortalama + MediaPipe poz matrisi + PnP** | MICA NC; kapalı form ek iş, Adam 300 iterasyon zaten saniyeler |
+| 3 | Ölçek | İris 11,7 mm (M, E, T) / IPD 63 mm (R) / ölçülen dış kantus (R) / füzyon (E) | **İris + tutarlılık + isteğe bağlı elle ölçü** | §8.2 |
+| 4 | Normal ipucu | DAViD (T) / MoGe-2 (E) / Pixel3DMM (M) | **DAViD** | MIT, tek modelde maske + normal, ONNX, Windows |
+| 5 | Segmentasyon | DAViD (T) / BiSeNet (E) / rembg (R) | **DAViD** | Ek model yok; BiSeNet ağırlıkları gri lisans |
+| 6 | API akışı | Senkron (M, T) / SSE (E) / iş + yoklama (R) | **İş + yoklama (500 ms)** | İlerleme ve aşama süreleri gösterilir; SSE'den basit; senkron isteğin zaman aşımı riski yok |
+| 7 | Araç uygulaması | Tarayıcıda alan deformasyonu (M, T) / GLB morph target (E, R) / öğrenilmiş yönler (E) | **Tarayıcıda deformasyon, ağırlıklar `meta.json`'da** | Frontend mock ile bağımsız; GLB "düzenlenmemiş" kalır; birim testi JS'te |
+| 8 | Işık | Unlit (T) / SH ayrıştırma (E) | **Unlit + oran tabanlı yeniden gölgeleme (Should)** | §8.9 |
+| 9 | Teslim aşaması | Tek model (M, T, R) / v0 + v1 (E) | **Tek model**; v1 > 60 sn olursa v0 açılır | Karmaşıklık; bütçe ~18 sn |
+| 10 | Gaussian katmanı | Var (E, R) / yok (M, T) | **Yok** | Jüri GLB'ye bakıyor; 24 saatte ek risk |
+| 11 | Saç | Yok (M, T, R) / saç kabuğu (E) | **Should, 04:00 kesme kriterli** | A1'e katkı, maliyet ~2 saat |
+| 12 | Uç kalkıklığı pivotu | Subnasale ekseni (M, T, R) / alar crease yakını (E) | **Orta hatta alar-yüz birleşimi, subnasale seviyesi** | Klinik rotasyon merkezine daha yakın; subnasale pivotu kolumellayı ezer |
+| 13 | Eğrilik formülü | `x + t(x_ayna − x)` (T) | **Ayna çifti ortalamasına doğru** | T'nin formülü %100'de burnu aynalar |
+| 14 | Baş hizası | Nokta tabanlı (M, T) / Frankfort (E) | **Frankfort** (FLAME tragion + orbitale köşelerinden) | Klinik standart, maliyeti düşük |
+| 15 | Görüntüleyici | Vanilla three.js (M, T) / R3F (T isteğe bağlı, R) | **Vanilla three.js** | Scissor, ekran dışı pafta ve köşe düzenlemesinde doğrudan kontrol |
+| 16 | MediaPipe→FLAME eşlemesi | metrical-tracker (T, NC) / FLAME sayfası (M, E) / kendi | **FLAME sayfasındaki; lisans belirsizse kendi** | §9 #5 |
+| 17 | Doku birleştirme | Ağırlıklı ortalama + inpaint (M) / çok bantlı (T, R) / MRF + Poisson (E) | **Çok bantlı + renk eşitleme** | A2 için yeterli, MRF'den çok daha ucuz |
+| 18 | Önceden yazılmış kod (R) | Kullan / kullanma | **Çekirdekte kullanılmaz** | Brief: çekirdek akış yarışmada yazılır |
+| 19 | Hedef donanım | RTX 5060 (M, E) / 4070 (T yedek) / 4060, 5050 (R) | **Test üretimi RTX 5060 makinesinde** (brief'te Muharrem'in) | Brief'teki takım bağlamı |
+
+---
+
+## 12. API sözleşmesi (ilk taslak, v1)
+
+Taban adres: `http://localhost:8000`. Tüm JSON alanları `snake_case`. Hata gövdesi her yerde aynı:
+```json
+{ "error": { "code": "NO_FACE", "message": "Ön fotoğrafta yüz bulamadık.", "field": "front" } }
+```
+
+### 12.1 Uç noktalar
+
+| Method | Path | İstek | Yanıt | Sahip |
+|---|---|---|---|---|
+| GET | `/health` | — | `{"status":"ok","gpu":true,"models_loaded":true,"version":"0.1.0"}` | Üye2 |
+| POST | `/api/check-photo` | multipart: `file`, `slot` (`front`, `right45`, `left45`, `right90`, `left90`) | §12.2 | Üye2 |
+| POST | `/api/jobs` | multipart: `front`, `right45`, `left45` (zorunlu); `right90`, `left90`, `video`, `known_ipd_mm`, `subject_label` (isteğe bağlı) | 202 + §12.3 | Üye2 |
+| GET | `/api/jobs/{job_id}` | — | §12.4 (500 ms aralıkla yoklanır) | Üye2 |
+| GET | `/api/jobs/{job_id}/model.glb` | — | `model/gltf-binary`, düzenlenmemiş | Üye2 |
+| GET | `/api/jobs/{job_id}/meta.json` | — | §12.5 | Üye2 (içerik Efsun) |
+| GET | `/api/jobs/{job_id}/report.json` | — | §12.8 | Üye2 (içerik Efsun) |
+| GET | `/api/jobs/{job_id}/model_obj.zip` | — | OBJ + MTL + PNG (isteğe bağlı) | Üye2 |
+| POST | `/api/jobs/{job_id}/export` | JSON: `{"changes": <changes.json>, "pafta_pdf_base64": "..."}` | `{"zip_url":"/api/jobs/{id}/export.zip","files":["kisi1_original.glb","kisi1_changes.json","kisi1_pafta.pdf"]}` | Üye2 |
+| GET | `/api/jobs/{job_id}/export.zip` | — | zip | Üye2 |
+| DELETE | `/api/jobs/{job_id}` | — | `{"deleted":true}` | Üye2 |
+
+Hata kodları: `NO_FACE`, `MISSING_FILE`, `BAD_FILE_TYPE`, `FILE_TOO_LARGE`, `JOB_NOT_FOUND`, `JOB_NOT_READY`, `PIPELINE_FAILED`, `BUSY` (kuyruk dolu, 429).
+
+### 12.2 `POST /api/check-photo` yanıtı
+
+```json
+{
+  "slot": "right45",
+  "ok": true,
+  "detected_slot": "right45",
+  "yaw_deg": 43.8,
+  "pitch_deg": -3.1,
+  "roll_deg": 1.2,
+  "blur": 142.5,
+  "brightness": 128.0,
+  "face_ratio": 0.52,
+  "neutral": true,
+  "warnings": [
+    { "code": "UNEVEN_LIGHT", "severity": "warn", "message": "Yüzünüzün bir tarafı karanlık. Işığa karşıdan bakın." }
+  ]
+}
+```
+`severity`: `info` | `warn` | `block`. Yalnız `block` olan yuva "Oluştur"u engeller.
+
+### 12.3 `POST /api/jobs` yanıtı (202)
+
+```json
+{ "job_id": "j_20261205_181203_a1b2", "status": "queued", "created_at": "2026-12-05T18:12:03+03:00" }
+```
+
+### 12.4 `GET /api/jobs/{job_id}` yanıtı
+
+```json
+{
+  "job_id": "j_20261205_181203_a1b2",
+  "status": "running",
+  "stage": "nose_refine",
+  "progress": 0.62,
+  "level": null,
+  "timings": {
+    "quality_s": 0.41, "video_s": 2.8, "david_s": 0.52, "fit_s": 2.9,
+    "profile_s": 1.3, "nose_refine_s": null, "scale_s": null, "texture_s": null,
+    "export_s": null, "total_s": 7.9
+  },
+  "warnings": [
+    { "code": "SWAPPED", "severity": "info", "message": "Sağ ve sol fotoğraflar yer değiştirmiş görünüyor; düzelttik." }
+  ],
+  "slots_used": { "front": "front", "right45": "left45", "left45": "right45", "video_frames": 6, "profile_frames": 2 },
+  "result": null,
+  "error": null
+}
+```
+`status`: `queued` | `running` | `done` | `error`. `stage` sırası: `quality`, `video`, `david`, `fit`, `profile`, `nose_refine`, `scale`, `texture`, `export`.
+`done` olunca:
+```json
+"level": "refined",
+"result": {
+  "glb_url": "/api/jobs/j_20261205_181203_a1b2/model.glb",
+  "meta_url": "/api/jobs/j_20261205_181203_a1b2/meta.json",
+  "report_url": "/api/jobs/j_20261205_181203_a1b2/report.json",
+  "preview_glb_url": null
+}
+```
+`level`: `refined` | `flame` | `fallback`. `preview_glb_url` yalnız v0/v1 modu açılırsa dolar (§9 #10).
+
+### 12.5 `meta.json` şeması
+
+Uzunluklar mm, açılar derece, koordinatlar kafa çerçevesinde (§8.11). Köşe dizileri JSON sayı dizisi (5023 köşe için boyut sorun değil).
+
+```json
+{
+  "schema": "prosicht.meta/1",
+  "job_id": "j_20261205_181203_a1b2",
+  "level": "refined",
+  "units": { "glb": "m", "meta": "mm" },
+  "frame": { "axes": "+X kişinin solu, +Y yukarı, +Z ileri", "aligned_to": "frankfort", "origin": "tragion_mid" },
+  "scale": { "method": "iris", "iris_mm": 11.7, "uncertainty_pct": 4.0,
+             "checks": { "intercanthal_mm": 31.8, "outer_canthal_mm": 92.4, "flame_vs_iris_pct": 3.1 } },
+  "topology": { "name": "flame2023_open", "n_vertices": 5023, "glb_to_topo": [0, 1, 2, 2, 3] },
+  "mirror": [0, 1, 2],
+  "landmarks": {
+    "nasion":     { "v": 3560, "pos": [0.0, 32.1, 88.4] },
+    "rhinion":    { "v": 3520, "pos": [0.0, 15.0, 101.2] },
+    "pronasale":  { "v": 3526, "pos": [0.0, -8.4, 112.0] },
+    "subnasale":  { "v": 3534, "pos": [0.0, -18.9, 96.3] },
+    "alar_crease_l": { "v": 2750, "pos": [17.2, -14.0, 88.0] },
+    "alar_crease_r": { "v": 1610, "pos": [-17.1, -14.1, 88.2] },
+    "glabella":   { "v": 3555, "pos": [0.0, 45.0, 90.0] },
+    "labrale_superius": { "v": 3547, "pos": [0.0, -30.0, 95.0] }
+  },
+  "nose_frame": { "x": [1, 0, 0], "dorsum": [0.0, -0.88, 0.47], "sagittal_normal": [0.0, 0.47, 0.88] },
+  "midline_chain": [3555, 3560, 3520, 3526, 3534, 3547],
+  "tools": [
+    {
+      "id": "dorsal_hump", "label": "Burun sırtı kemeri", "level": "temel",
+      "unit": "mm", "min": -4, "max": 2, "step": 0.1, "view": "right90",
+      "type": "translate",
+      "vertices": [3520, 3521, 3519],
+      "weights":  [1.0, 0.82, 0.40],
+      "directions": [[0.0, 0.47, 0.88], [0.0, 0.47, 0.88], [0.05, 0.46, 0.88]],
+      "pivot": null, "axis": null,
+      "probe": { "kind": "point_line_distance", "vertex": 3520, "line": ["nasion", "pronasale"] }
+    },
+    {
+      "id": "tip_rotation", "label": "Burun ucu kalkıklığı", "level": "temel",
+      "unit": "deg", "min": -15, "max": 15, "step": 0.5, "view": "right90",
+      "type": "rotate",
+      "vertices": [3526, 3527], "weights": [1.0, 0.9],
+      "directions": null,
+      "pivot": [0.0, -18.0, 86.0], "axis": [1, 0, 0],
+      "probe": { "kind": "angle_about_pivot", "vertex": 3526 }
+    }
+  ],
+  "views": {
+    "front":   { "azimuth_deg": 0,   "elevation_deg": 0 },
+    "right45": { "azimuth_deg": 45,  "elevation_deg": 0 },
+    "right90": { "azimuth_deg": 90,  "elevation_deg": 0 },
+    "left45":  { "azimuth_deg": -45, "elevation_deg": 0 },
+    "left90":  { "azimuth_deg": -90, "elevation_deg": 0 },
+    "bottom":  { "azimuth_deg": 0,   "elevation_deg": -65 }
+  },
+  "camera": { "fov_deg": 15, "target": [0.0, 0.0, 60.0], "distance_mm": 900 },
+  "input_cameras": [
+    { "slot": "front", "width": 1536, "height": 2048, "fx": 1720.0, "fy": 1720.0, "cx": 768.0, "cy": 1024.0,
+      "R": [[1,0,0],[0,1,0],[0,0,1]], "t": [0.0, 0.0, 420.0] }
+  ],
+  "measurements_before": { "nasofrontal_deg": 128.4, "nasolabial_deg": 97.2, "goode_ratio": 0.58, "nasal_length_mm": 46.9 },
+  "timings": { "total_s": 18.2 }
+}
+```
+Sayılar yer tutucudur. `probe.kind` değerleri: `displacement_along` (`vertex`, `direction`), `point_line_distance`, `pair_distance` (`vertices: [i, j]`), `angle_about_pivot`, `asymmetry` (eğrilik), `axis_length` (`from`, `to`).
+`input_cameras`: örtüşme modu için (fotoğraf tarayıcı belleğinden gelir, sunucudan indirilmez).
+
+### 12.6 Standart görünümler
+
+`meta.views` + `meta.camera`. Frontend kamera konumunu §8.11 formülüyle hesaplar; öncesi ve sonrası aynı `PerspectiveCamera` nesnesiyle çizilir.
+
+### 12.7 `changes.json` şeması (dışa aktarılan)
+
+```json
+{
+  "schema": "prosicht.changes/1",
+  "subject": "kisi1",
+  "created_at": "2026-12-06T12:41:10+03:00",
+  "model": { "file": "kisi1_original.glb", "sha256": "9f2c...", "job_id": "j_20261206_123901_c3d4", "level": "refined" },
+  "units": { "length": "mm", "angle": "deg", "model": "m" },
+  "frame": "+X kişinin solu, +Y yukarı, +Z ileri; Frankfort",
+  "scale": { "method": "iris", "uncertainty_pct": 4.0 },
+  "final": [
+    { "tool": "dorsal_hump",  "label": "Burun sırtı kemeri", "value": -2.0, "unit": "mm",  "range": [-4, 2],   "measured": -2.00 },
+    { "tool": "tip_rotation", "label": "Burun ucu kalkıklığı", "value": 10.0, "unit": "deg", "range": [-15, 15], "measured": 10.0 },
+    { "tool": "alar_base_width", "label": "Kanat tabanı genişliği", "value": -2.0, "unit": "mm", "range": [-4, 2], "measured": -2.00 }
+  ],
+  "history": [
+    { "seq": 1, "tool": "dorsal_hump", "from": 0.0, "to": -2.0, "t": "2026-12-06T12:40:01+03:00" },
+    { "seq": 2, "tool": "tip_rotation", "from": 0.0, "to": 10.0, "t": "2026-12-06T12:40:20+03:00" },
+    { "seq": 3, "tool": "alar_base_width", "from": 0.0, "to": -2.0, "t": "2026-12-06T12:40:41+03:00" }
+  ],
+  "measurements": {
+    "before": { "nasofrontal_deg": 128.4, "nasolabial_deg": 97.2, "goode_ratio": 0.58, "nasal_length_mm": 46.9 },
+    "after":  { "nasofrontal_deg": 131.0, "nasolabial_deg": 106.8, "goode_ratio": 0.57, "nasal_length_mm": 45.8 }
+  },
+  "max_displacement_mm": 2.6,
+  "app_version": "0.1.0"
+}
+```
+Kurallar: `final` yalnız değeri 0 olmayan araçları içerir (değişiklik yoksa boş dizi). `history` geri alınanları da içerir (geri alma bir kayıttır: `from`/`to` ters). `measured` geometriden ölçülen değerdir.
+
+### 12.8 `report.json` (benzerlik karnesi)
+
+```json
+{
+  "level": "refined",
+  "landmark_err_px": { "front": 2.1, "right45": 2.8, "left45": 2.6 },
+  "silhouette_iou": { "right90": 0.962, "left90": 0.958 },
+  "nose_profile_err_mm": { "flame_only": 2.4, "refined": 1.1, "view": "right90", "held_out": true },
+  "scale_uncertainty_pct": 4.0,
+  "nose_refine_accepted": true
+}
+```
+`held_out` = ölçülen görünüm fit'e girmedi. Gizli sette saklı görünüm yoksa `held_out: false` ve arayüz bunu "fit görünümünde ölçüldü" diye yazar.
+
+### 12.9 Frontend modülleri arası sözleşme (JS)
+
+```js
+// frontend/src/tools/noseTools.js
+export function applyTools(basePositions /* Float32Array, topo köşeleri, mm */, meta, values /* {tool_id: number} */)
+  // → Float32Array (yeni konumlar, mm). Saf fonksiyon, her çağrıda temelden hesaplar.
+export function measureProbe(positions, meta, toolId) // → number (mm veya derece)
+export function scatterToGlb(topoPositions, meta, glbPositionAttr) // glb_to_topo ile kopyalar, mm → m
+// frontend/src/tools/measure.js
+export function measurements(positions, meta) // → {nasofrontal_deg, nasolabial_deg, goode_ratio, nasal_length_mm}
+```
+
+---
+
+## 13. İş bölümü ve mock'larla bağımsız başlangıç
+
+### 13.1 Klasör yapısı ve sahiplik
+
+```
+backend/
+  main.py              # rotalar (Üye2)
+  jobs.py              # tek işçili kuyruk, durum, süreler (Üye2)
+  quality.py           # F2 kontrolleri (Üye2)
+  video.py             # video kare seçimi (Üye2)
+  david.py             # DAViD ONNX sarmalayıcı: infer(img) -> (mask, normals) (Üye2)
+  texture/             # doku pişirme, renk eşitleme, çok bantlı harmanlama (Üye2)
+  export/              # GLB (trimesh), OBJ, zip (Üye2)
+  pipeline/            # Efsun: run.py, fit.py, profile.py, nose_refine.py, scale.py, report.py
+  pipeline/assets/     # Efsun: tool_regions.json, mirror.json, landmarks.json, mp2flame (lisansa göre)
+  models/              # FLAME pkl, DAViD onnx, mediapipe .task  (gitignore; scripts/download_models.ps1)
+  data/                # uploads/, outputs/  (gitignore; kişisel veri)
+  scripts/             # download_models.ps1, purge_data.ps1, run_devset.py
+  tests/
+frontend/src/
+  api.js               # tüm backend çağrıları + VITE_USE_MOCK (Üye3)
+  App.jsx, pages/Upload.jsx, pages/Editor.jsx   (Üye3)
+  viewer/              # Viewer.js, cameras.js, compare.js (yan yana + perde), overlay.js (Üye3)
+  tools/               # noseTools.js, measure.js, history.js, *.test.js (Üye4)
+  features/            # diffmap.js, pafta.js, exportPackage.js, relight.js (Üye4)
+shared/mock/           # mock_head.glb, mock_meta.json (Efsun); mock_report.json, mock_changes.json (Üye4)
+```
+Başkasının klasöründe değişiklik gerekiyorsa AGENTS.md kuralı geçerli: `docs/progress/<isim>.md` içine not.
+
+### 13.2 Roller
+
+| Rol | Kişi (öneri, onaylanacak) | Sorumluluk | Bağımsız başlamak için gereken | Teslim ettiği arayüz |
+|---|---|---|---|---|
+| AI / model | **Efsun** | FLAME yükleme, MediaPipe→FLAME eşlemesi, çok görünümlü fit, profil hizalama, burun inceltme, ölçek, Frankfort çerçevesi, `tool_regions.json` üretici, kişi başına araç yönleri ve pivotlar, `meta.json` + `report.json`, geliştirme seti ölçümleri ve ablasyon | FLAME dosyaları + geliştirme seti (repo dışı). API'ye ihtiyaç yok: `python -m pipeline.run --front a.jpg --right45 b.jpg --left45 c.jpg --out out/` CLI'ı. DAViD hazır değilse `david.infer` yerine sıfır döndüren taslak | `run_pipeline(inputs, out_dir, options, on_stage) -> dict` (§13.3); `shared/mock/mock_head.glb` + `mock_meta.json` (14:30'a kadar) |
+| Backend | **Üye2** (öneri: Muharrem; demo makinesi onda) | API, iş kuyruğu, `check-photo`, video kare seçimi, DAViD ONNX, doku pişirme, GLB/OBJ/zip, aşama zaman sınırları ve level düşüşü, ısınma, veri silme, ortam ve model indirme betiği | `run_pipeline` taslağı: 3 sn bekleyip `shared/mock` dosyalarını döndürür ve `on_stage` çağırır. Level 0 hattını kendisi yazar (FLAME'e bağımlı değil) | §12 uç noktaları; `david.infer`; `bake_texture(mesh, uv, views, cams) -> png` |
+| Frontend | **Üye3** (öneri: Ramazan) | Yükleme ekranı + tarayıcıda poz rehberi + otomatik yuva atama, ilerleme ve kronometre + canlı saat, three.js görüntüleyici, 6 kamera ve araç seçiminde geçiş, yan yana + perde, örtüşme modu, düzen, mobil | `VITE_USE_MOCK=1`: `api.js` sahte iş durumlarını 500 ms aralıkla ilerletir ve `shared/mock` dosyalarını döndürür. Backend beklenmez | Görüntüleyici API'si: `setPositions(topoPositions)`, `setView(id)`, `renderView(id, which) -> canvas` (pafta için) |
+| Entegrasyon + araçlar + sunum | **Üye4** (öneri: Talha) | `noseTools.js` (12 araç) + Vitest, `measure.js` + ölçüm çizgileri, fark haritası, geri al/sıfırla geçmişi, `changes.json`, pafta, teslim paketi, oran tabanlı gölgeleme, benzerlik karnesi paneli; README (lisans tablosu), slaytlar, test üretimi provası, demo kaydı | `mock_meta.json` (FLAME ortalaması üzerinde 12 araç bölgesi). Arayüz olmadan saf fonksiyon + test | §12.9 fonksiyonları |
+
+Not: Efsun ve Üye2 en yoğun iki rol. 02:00'den sonra Üye3, Üye2'ye doku/hata düzeltmede yardım eder.
+
+### 13.3 Python iç sözleşmesi (Efsun ↔ Üye2)
+
+```python
+# backend/pipeline/run.py  (Efsun)
+def run_pipeline(
+    inputs: dict[str, "Path | list[np.ndarray]"],   # "front", "right45", "left45", isteğe bağlı "right90", "left90", "video_frames"
+    out_dir: Path,
+    options: dict,            # {"known_ipd_mm": float|None, "nose_refine": bool, "time_budget_s": float}
+    on_stage: Callable[[str, float], None],         # (stage_adı, progress 0-1)
+    david: Callable,          # Üye2'nin david.infer'i (test için taslak verilebilir)
+    bake_texture: Callable,   # Üye2'nin doku fonksiyonu
+) -> dict:
+    # dönüş: {"level": "refined|flame|fallback", "glb": Path, "meta": Path, "report": Path,
+    #         "timings": {"fit_s": ..., ...}, "warnings": [{"code","severity","message"}]}
+```
+Kural: `run_pipeline` istisna fırlatırsa `jobs.py` level 0'ı çalıştırır. Hiçbir koşulda iş GLB'siz bitmez (yüz yoksa hariç).
+
+### 13.4 Mock dosyaları (14:30'a kadar)
+
+- `shared/mock/mock_head.glb`: FLAME ortalama kafa, düz ten rengi + 8×8 dama doku (gerçek yüz yok). FLAME gelmeden önce geçici olarak MediaPipe kanonik yüz ağı.
+- `shared/mock/mock_meta.json`: §12.5 şemasının tamamı, ortalama kafada 12 aracın gerçek köşe/ağırlık listesiyle (ilk sürümde 6 temel araç yeterli).
+- `shared/mock/mock_report.json`, `shared/mock/mock_changes.json`: §12.7-12.8 örnekleri.
+- Sözleşme değişirse: önce mock dosyası ve bu belge güncellenir, sonra AGENTS.md ve `docs/progress/` notu.
+
+---
+
+## 14. Saatlik yol haritası (5 Aralık 13:30 → 6 Aralık 13:30)
+
+### 14.1 Kontrol noktaları
+
+| Kod | Saat | Geçme şartı (hepsi) |
+|---|---|---|
+| K0 | 14:30 | Roller onaylı; demo makinesinde `torch.cuda` + `onnxruntime` + `mediapipe` denendi (sonuç yazıldı); FLAME indirildi veya kayıt beklemede; mock dosyaları `shared/mock`'ta; geliştirme seti çekildi (repo dışı) |
+| K1 | 18:00 | **Yürüyen iskelet:** gerçek fotoğraf yükle → `POST /api/jobs` → level 0 GLB → görüntüleyicide döner → 1 araç kaydırıcısı köşeleri oynatır |
+| K2 | 22:00 | Level 1 uçtan uca (FLAME fit + doku); 6 temel araç; 6 görünüm; araçla kamera geçişi; yan yana + perde; `original.glb` + `changes.json` indirme; toplam süre ölçüldü |
+| K3 | 02:00 | Tüm Must (F1-F12) bitti; F2 uyarı tablosu; video kare seçimi; profil hizalama; ölçek; level düşüşleri test edildi |
+| K4 | 05:00 | Burun inceltme karar (kabul/bayrak kapalı); süre < 60 sn; 6 ek araç; ölçüm çizgileri; fark haritası; pafta |
+| K5 | 07:30 | **Özellik dondurma.** Bundan sonra yalnız hata düzeltme, ayar, cila, sunum |
+| K6 | 10:30 | Tam prova: 3 kişi, ekran kaydıyla, saat görünür, kişi başı < 3 dk; ikinci makinede temiz kurulum |
+| K7 | 12:00 | Sürüm adayı; 12:15 sunucu ısınmış; **12:30 kod dondurma, `git tag`** |
+
+### 14.2 Saat saat plan
+
+| Saat | Efsun (AI) | Üye2 (Backend) | Üye3 (Frontend) | Üye4 (Entegrasyon + sunum) |
+|---|---|---|---|---|
+| 13:30-14:30 | Brief + bu belge (15 dk, herkes). FLAME kaydı/indirme; FLAME'i torch'ta yükle; mock GLB + mock meta | Demo makinesinde ortam: torch cu128, onnxruntime-gpu, mediapipe, trimesh, opencv; model indirme betiği | three.js, jsPDF, vitest kur; `api.js` mock modu; boş Upload/Editor sayfaları | Geliştirme seti çekimi (4 kişi: 3 foto + 2 profil + video; repo dışı); cetvel ölçümleri; rol onayı |
+| 14:30-15:30 | MediaPipe→FLAME eşlemesi (lisans kontrolü; gerekirse kendi eşleme) | FastAPI: `jobs` kuyruğu, durum, dosya servis; `run_pipeline` taslağı | GLTFLoader + OrbitControls + 6 kamera (`cameras.js`) | `noseTools.js` iskeleti: `applyTools`, `measureProbe`, translate tipi + Vitest |
+| 15:30-16:30 | `tool_regions.json` üretici: anchor köşeleri, jeodezik ağırlık, 6 temel araç | Level 0 hattı: MediaPipe kanonik ağı + ön foto dokusu → GLB | Upload: 3 yuva + isteğe bağlı profil/video, tarayıcıda MediaPipe poz rehberi | Araç 1-3 (kemer, çıkıklık, kalkıklık: rotate tipi) + probe testleri |
+| 16:30-17:30 | Çok görünümlü FLAME fit (yalnız noktalar), geliştirme setinde | `check-photo` + `quality.py` (§8.4 tablosu) | Yan yana + perde (`setScissor`) | Araç 4-6 + `history.js` (geri al/sıfırla); araç seçiminde `setView` çağrısı |
+| 17:30-18:00 | **K1 entegrasyonu (herkes)** | | | |
+| 18:00-19:00 | Tam perspektif + EXIF odak + iris ölçeği | Doku pişirme v1: görünürlük + ağırlıklı ortalama, FLAME UV | İş durumu yoklama + ilerleme çubuğu + kronometre + canlı saat | `changes.json` üretimi + indirme; `scatterToGlb` |
+| 19:00-20:00 | Frankfort çerçevesi; kişi başına araç yön/pivotları; `meta.json` yazıcı | GLB yazıcı (`glb_to_topo`) + geri okuma testi | Görünüm düğmeleri, etiketler, araç paneli düzeni | `measure.js` (4 ölçüm) + profil görünümünde çizgiler |
+| 20:00-21:00 | Yemek (30 dk). Efsun + Üye2: level 1 entegrasyonu | (Efsun ile) | Gerçek `meta.json` ile görüntüleyici | Araçları gerçek fit üzerinde dene |
+| 21:00-22:00 | **K2 entegrasyonu (herkes)**; süre ölçümü; ilk görsel inceleme | | | |
+| 22:00-23:00 | Profil hizalama (siluet chamfer; DAViD taslağıyla başla) | DAViD ONNX entegrasyonu (`david.infer`); renk eşitleme | Fark haritası altyapısı (köşe rengi) Üye4 ile | Araç 7-9 (kök, uzunluk, kolumella) |
+| 23:00-00:00 | Video karelerinden profil kullanımı | Video kare seçimi (`video.py`); çok bantlı harmanlama | Örtüşme modu (`input_cameras`) | Araç 10-12 (kanat açıklığı, eğrilik [düzeltilmiş], supratip); ters üçgen kontrolü |
+| 00:00-01:00 | Burun inceltme: nokta + profil siluet kayıpları | UV dolgusu, burun altı ayna dolgusu, inpaint; HEIC; SWAPPED otomatik düzeltme | Pafta: ekran dışı 6 görünüm × 2 + jsPDF | Fark haritası lejantı; `POST /export` + teslim zip'i |
+| 01:00-02:00 | Burun inceltme: normal kaybı + kabul testi | Aşama zaman sınırları, level düşüşü testleri | Hata/boş durum metinleri; büyük kontroller | **Uyku 01:00-03:00** |
+| 02:00 | **K3** | | | |
+| 02:00-03:00 | `report.json`: saklı profil hatası, IoU, nokta hatası | Süre profili; iterasyon/çözünürlük ayarı | Mobil düzen (F19, temel) | (uyku) |
+| 03:00-04:00 | Ablasyon tablosu (4 kişi × 4 varyant) | Saç kabuğu (Should; K3 yeşilse) | **Uyku 03:00-05:00** | Oran tabanlı gölgeleme (Should); 12 aracın uç değer görsel kontrolü |
+| 04:00-05:00 | Kayıp ağırlıklarını geliştirme setinde ayarla | Saç kabuğu devam | (uyku) | Benzerlik karnesi paneli |
+| 05:00 | **K4** kararları (§14.3) | | | |
+| 05:00-06:00 | Zor durumlar: sakal, gözlük izi, karanlık foto | 4 kişi × farklı ışık sağlamlık testi | Üye2'ye doku/hata desteği | README: kurulum, donanım, modeller, lisans tablosu |
+| 06:00-07:30 | Son ayar; varsayılan parametreleri dondur | Isınma, temiz başlatma, `purge_data.ps1` | Arayüz cilası | Slayt taslağı (pitch-coach), demo senaryosu provası |
+| 07:30 | **K5: özellik dondurma** | | | |
+| 07:30-09:30 | **Uyku** | Hata düzeltme | Hata düzeltme | Test üretimi provası #1 (ekran kaydı, saat görünür) |
+| 09:30-10:30 | Jüri soruları için ölçüm sayıları | **Uyku 08:30-10:00**; sonra ikinci makinede temiz kurulum | Demo kaydı (2-3 dk) Üye4 ile | Demo kaydı, slaytlar |
+| 10:30 | **K6: tam prova** (3 kişi, kişi başı < 3 dk) | | | |
+| 10:30-12:00 | Yalnız hata düzeltme | Yalnız hata düzeltme | Yalnız hata düzeltme | Sunum provası ×2, jüri soru-cevap |
+| 12:00-12:30 | K7: sürüm adayı, 12:15 ısınma, **12:30 tag** | | | |
+| 12:30-13:00 | **Test üretimi** (§8.13) | | | |
+| 13:00-13:30 | Ekran kaydı + dosyalar hackathon.prosicht.com'a (takım kodu) | | | |
+
+### 14.3 Kesme kriterleri
+
+| Zaman | Koşul | Karar |
+|---|---|---|
+| K0 14:30 | CUDA çalışmıyor | CPU yoluna geç, GPU'yu yalnız arka planda dene (en fazla 1 saat) |
+| 15:30 | FLAME indirilemedi | Efsun fit'i MediaPipe kanonik ağıyla yazmaya başlar; FLAME gelince şablon değişir (köşe indeksleri dosyadan) |
+| K1 18:00 | Yürüyen iskelet yok | Herkes yeni özelliği bırakıp entegrasyona |
+| K2 22:00 | FLAME fit nokta hatası gözlerarası mesafenin > %5'i veya doku bozuk | Level 0 demo yolu olarak korunur; Efsun yalnız fit'e odaklanır; inceltme 00:00'a kadar beklemeye |
+| K3 02:00 | Video çözülemiyor | Video yalnız kare seçimi olmadan "isteğe bağlı" kalır; +5 bonus riske girer |
+| K3 02:00 | Profil hizalama kararsız | Profil kareleri kapalı; inceltme yalnız nokta + normal |
+| K4 05:00 | İnceltme 4 kişinin en az 3'ünde saklı profil hatasını düşürmüyor | `nose_refine=false` varsayılan (level 1) |
+| K4 05:00 | Toplam süre > 60 sn | İterasyon −%40, doku 1024², DAViD ≤ 5 kare; hâlâ fazlaysa v0/v1 (`preview_glb_url`) |
+| K4 05:00 | Saç kabuğu bitmedi veya yüzü bozuyor | Kes |
+| K5 07:30 | Bitmemiş her şey | Aşağıdaki listeye göre kes |
+
+### 14.4 Kesilecekler listesi (ilk atılan en üstte)
+
+1. Mobil uyum (F19) ayrıntısı
+2. OBJ dışa aktarma, `edited.glb`
+3. Saç kabuğu
+4. Oran tabanlı gölgeleme
+5. Benzerlik karnesi paneli (`report.json` kalır, sunumda slayt olarak gösterilir)
+6. Örtüşme modu
+7. Pafta (F17)
+8. Fark haritası (F16)
+9. 6 ek araçtan uzunluk, kök, eğrilik dışındakiler
+10. Ölçüm çizgileri (F15)
+11. Video (F13)
+12. Burun inceltme (level 1'e düş)
+
+**Asla kesilmeyecekler:** Kişi 1 akışı (her koşulda GLB), fotoğraf dokusu, 6 temel araç + mm/derece göstergesi, araçla kamera geçişi, 6 görünüm, yan yana + perde, geri al/sıfırla, `original.glb` + `changes.json`, temel F2 uyarıları, kronometre + canlı saat.
+
+---
+
+## 15. Demo senaryosu ve jüri soruları
+
+### 15.1 Demo (3 dk; sunumun tamamı en fazla 5 dk)
+
+Demo, onay vermiş bir takım üyesinin yüzüyle yapılır (gönüllü/gizli set yüzü portföyde gösterilemez). Yedek: aynı kişinin önceden üretilmiş modeli.
+
+| Zaman | Ne gösterilir | Hangi puanı hedefler |
+|---|---|---|
+| 0:00-0:25 | Başlıkta canlı saat. 3 foto + video tek seferde sürüklenir; sistem yuvalara otomatik yerleştirir ve bilerek ters konmuş sağ/sol fotoğrafı "düzelttik" diye bildirir; bilerek bulanık bir fotoğrafta Türkçe uyarı | F1, F2 |
+| 0:25-0:50 | "Oluştur" → ilerleme çubuğu aşama adlarıyla, kronometre ~20 sn'de durur, aşama süreleri görünür | F18, hız bonusu |
+| 0:50-1:20 | Dokulu kafa döner; 6 görünüm düğmesi. **Örtüşme modu:** profil karesi ile render üst üste; "yalnız FLAME" ve "bizim" profil yan yana; karnede burun profil hatası (gerçek ölçülen değer) | A1-A5, D |
+| 1:20-2:10 | Kemer aracı → kamera kendiliğinden profile döner; −2,0 mm → "ölçülen: 2,00 mm"; alın-burun açısı canlı değişir. Uç kalkıklığı +10° → burun-dudak açısı referans aralığa girip yeşile döner. Kanat tabanı −2 mm → kamera alta döner | B, F6, F7, F15 |
+| 2:10-2:40 | Yan yana, sonra perde alt görünümde sürüklenir; fark haritası (tepe −2,0 mm); geri al, sıfırla | C, F8-F11, F16 |
+| 2:40-3:00 | "Teslim paketi": `original.glb` + `changes.json` + pafta PDF açılır. Son cümle: "Her şey bu dizüstünde, internete hiçbir fotoğraf gitmedi; yığının tamamı ticari kullanıma açık lisanslı." | F12, F17, D |
+
+### 15.2 Jüri sorularına hazır cevaplar
+
+1. **Hangi modeli hangi adımda kullandınız?** Noktalar, poz ve iris: MediaPipe Face Landmarker. Kafa şablonu: FLAME 2023 Open. Maske ve yüzey normali: DAViD. Fit, profil hizalama ve burun inceltme: kendi PyTorch optimizasyonumuz. Doku: kendi çok bantlı harmanlamamız. Araçlar: kendi tarayıcı deformasyon motorumuz.
+2. **Neden bu model, başka ne denediniz?** 3 fotoğraf + 1 dk + GLB/doku + sabit burun bölgesi + 8 GB + ticari lisans kısıtlarını birlikte karşılayan tek yol şablon fit'i + hedefli burun inceltmesi. Elenenler ve nedenleri: Gaussian splatting (dakikalar, mesh yok), görselden 3D (TRELLIS, Hunyuan: ayrıntı uyduruyor, topoloji sabit değil), MICA/DECA (NC, burun ortalamada), nvdiffrast (NC + Windows derlemesi), Pixel3DMM (NC, yavaş). Ablasyon tablosu slaytta.
+3. **Hazır modelin üstüne ne eklediniz?** Çok görünümlü tam perspektif fit, profil siluet hizalama (MediaPipe profilde çalışmadığı için), FLAME uzayı dışında burun inceltme ve kabul testi, iris ölçeği, Frankfort hizası, dikişsiz doku, 12 araçlı jeodezik deformasyon motoru ve birim testleri, benzerlik karnesi.
+4. **Burnun ortalama değil kişinin kendisi olmasını nasıl sağladınız?** Burun köşeleri FLAME'in istatistiksel uzayından çıkıp profil siluetine ve yüzey normallerine serbestçe oturuyor. Kanıt: fit'e girmeyen saklı profilde burun konturu hatası, FLAME ortalaması {x} mm → bizim {y} mm (geliştirme setinde ölçülen gerçek değerler sunumdan önce yazılır).
+5. **Kaydırıcıdaki mm değerinin doğru uygulandığını nasıl kontrol ettiniz?** Her aracın tanımlı bir ölçüm noktası var; 12 araç × 4 değer otomatik testte < 0,05 mm hata. Arayüzdeki "ölçülen" değer kaydırıcıdan değil geometriden hesaplanıyor. Gerçek kişiye ölçek iris çapıyla (±%4) ve cetvelle ölçülen burun genişliğiyle doğrulandı.
+6. **Nerede yetersiz kaldınız?** Saç hacmi yok (kafa derisine boyalı); burun altı yalnız kısmen görünür, simetrik tamamlanıyor; araçlar geometrik, doku/kıkırdak biyomekaniği yok; ölçek iris varsayımına bağlı (±%4). Daha fazla sürede: veriden öğrenilmiş ayrıştırılmış araç yönleri, ışık ayrıştırma, saç modeli, alt görünüm fotoğrafı.
+7. **En çok süre hangi adımda, hangi donanım?** RTX 5060 Laptop 8 GB, 31 GB RAM, Windows. En uzun adımlar burun inceltme ve doku (~5 sn civarı); aşama süreleri her işte ekranda ve `timings` alanında (ölçülen değerler sunumdan önce yazılır).
+8. **Lisanslar ve yüz fotoğraflarını nasıl korudunuz?** Çekirdek yığın Apache-2.0 / CC-BY-4.0 / MIT / BSD; NC model yok. Fotoğraflar yalnız bu makinede, iş bitince siliniyor; hiçbir bulut servisine veya LLM'e gitmiyor; repoda yüz verisi yok; etkinlik sonunda `purge_data.ps1` ile tüm çıktılar silinir.
+
+---
+
+## 16. Bonus fırsatları ve demoyu güçlendiren iyileştirmeler
+
+| Fırsat | Değer | Nasıl | Durum |
+|---|---|---|---|
+| Hız < 1 dk | +20 | ~18 sn GPU / ~40 sn CPU bütçesi; ısınma; tek işçi | Çekirdek |
+| Video | +5 | Kare seçimi + profil kareleri; ayrıca A3'e katkı | Çekirdek (K3) |
+| Kişi 2 ve 3 | +5 + 5 | Aynı hat, kişi başı < 3 dk; level düşüşleri; test prosedürü §8.13 | Çekirdek |
+| F14 ek araçlar | B'nin 6 puanı | §7 | K4 |
+| F15-F17 | C puanı | §8.7, fark haritası, pafta | K4 |
+| F18 | C/D + hız kanıtı | Kronometre + aşama süreleri + canlı saat | Çekirdek |
+| F19 | Küçük | Temel düzen | Kesilebilir |
+| Otomatik yuva atama | Test üretiminde zaman | Yaw işaretinden | K3 |
+| Örtüşme modu + benzerlik karnesi | A'yı jürinin gözünde kanıtlar | `input_cameras` + `report.json` | Should |
+| Ablasyon slaytı | D | §8.1 | 03:00-04:00 |
+| "Perspektif burun büyümesi" slaytı | D (derinlik) | Aynı mesh 30 cm ve 1,5 m kameradan render | Sunum |
+| Lisans tablosu README'de | D (lisans beyanı açıkça puanlanıyor) | §10 | K5 |
+| Sınırları açıkça söylemek | D | §15.2 soru 6 | Sunum |
+
+### Organizatöre sorulacaklar (ilk saatte, Üye4)
+
+1. Gizli sette ±90° profil fotoğrafı olacak mı? Video her kişi için var mı?
+2. Süre ölçümü nereden başlıyor: dosya seçimi mi, "Oluştur" mu? Video işleme dahil mi?
+3. "Sağ çapraz" kişinin sağı mı, fotoğrafı çekenin sağı mı?
+4. Test üretiminde dosyalar hangi formatta (HEIC, MOV) gelecek?

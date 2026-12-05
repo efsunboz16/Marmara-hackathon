@@ -1,22 +1,23 @@
-# Proje: <henüz belli değil>
+# Proje: Fotoğraftan 3D Burun Simülasyonu (Pro Sicht, Marmara Hackathonu)
 
 ## Amaç
-<henüz belli değil — 1-2 cümle: ne yapıyoruz, demo'da ne gösterilecek>
+Telefonla çekilmiş 3 fotoğraftan (ön, sağ ~45°, sol ~45°; isteğe bağlı profil ve video) yerel GPU'da ~30 sn içinde kişiye benzeyen, dokulu bir 3D kafa (FLAME 2023 Open + kişiye özgü burun) üretiyoruz; burnu 12 araçla mm/derece cinsinden değiştirip 6 standart görünümde öncesi/sonrası (yan yana + perde) gösteriyor, düzenlenmemiş GLB + değişiklik JSON'u dışa aktarıyoruz. Demo: yükle → kronometre → dokulu kafa → araçlar → karşılaştırma → teslim paketi. Mimari kararın tamamı: `docs/ARCHITECTURE.md`.
 
 ## Teknoloji
 - Backend: FastAPI (Python)
 - Frontend: React + Vite
-- DB: Şimdilik yok. Konu veri saklamayı gerektirirse Supabase (hesap hazır tutulacak).
+- DB: Yok. Supabase kullanılmaz (yüz verisi internete çıkamaz). Tam yığın: `docs/ARCHITECTURE.md` §5.2.
 
-## İskelet notu (konu açıklanınca değerlendir, sonra bu bölümü sil)
-`backend/` ve `frontend/` konu açıklanmadan ÖNCE hazırlanmış boş, çalışan bir iskelettir. Kesin kullanılacağı anlamına GELMEZ.
-- Mimari tasarlanırken (mimari kurulu dahil) iskelet bir seçenek olarak değerlendirilir, zorunlu kabul edilmez.
-- Konu web demosu (girdi → AI → sonuç ekranı) istiyorsa iskeletin üzerine kurulur.
-- Saf model yarışması, mobil uygulama, belirli bir platform veya daha hızlı bir yol (ör. Streamlit) gerekiyorsa iskelet kullanılmaz ve silinebilir.
+## İskelet notu
+Karar (5 Aralık, mimari hakemi): `backend/` (FastAPI) ve `frontend/` (React + Vite) iskeleti **kullanılıyor**. Ürün web demosu. Ürün içinde LLM yok; `anthropic` ve `openai` bağımlılıkları kaldırılabilir. Supabase kullanılmaz (yüz verisi internete çıkamaz).
 
 ## Klasör yapısı
-- `backend/`: FastAPI. `main.py` (CORS ayarlı, `/health`), `requirements.txt`, `env.example`, `tests/`
-- `frontend/`: React + Vite. `src/App.jsx` (ana sayfa), `src/api.js` (tüm backend çağrıları, API adresi)
+Ayrıntı ve sahiplik: `docs/ARCHITECTURE.md` §13.1.
+- `backend/`: FastAPI. `main.py` (rotalar), `jobs.py` (iş kuyruğu), `quality.py` (fotoğraf uyarıları), `video.py`, `david.py`, `texture/`, `export/` → Üye2
+- `backend/pipeline/`: FLAME fit, profil hizalama, burun inceltme, ölçek, `meta.json`/`report.json`; `pipeline/assets/tool_regions.json` → Efsun
+- `backend/models/` (FLAME, DAViD, MediaPipe ağırlıkları) ve `backend/data/` (yüklemeler, çıktılar; kişisel veri) git'e girmez
+- `frontend/src/`: `api.js` (tüm backend çağrıları, `VITE_USE_MOCK`), `pages/`, `viewer/` → Üye3; `tools/` (noseTools, measure, history + Vitest), `features/` (fark haritası, pafta, dışa aktarma) → Üye4
+- `shared/mock/`: gerçek yüz içermeyen mock GLB ve JSON'lar (herkes bunlarla bağımsız başlar)
 - Kurulum ve çalıştırma adımları: `README.md`
 
 ## Kurallar
@@ -40,7 +41,19 @@
 - Üye4: Entegrasyon + sunum
 
 ## API sözleşmesi
-<architect agent tarafından doldurulacak>
+Tam sözleşme, JSON örnekleri ve şemalar: `docs/ARCHITECTURE.md` §12. Değişiklik önce oraya ve `shared/mock/` dosyalarına yazılır.
+- Birimler: GLB metre; tüm JSON'lar mm ve derece. Kafa çerçevesi: +X kişinin solu, +Y yukarı, +Z ileri (Frankfort). `right45`/`right90` = kişinin **sağ** tarafı görünür.
+- `GET /health` → `{status, gpu, models_loaded, version}`
+- `POST /api/check-photo` (multipart `file`, `slot`) → `{slot, ok, detected_slot, yaw_deg, pitch_deg, roll_deg, blur, brightness, face_ratio, neutral, warnings[{code, severity, message}]}`
+- `POST /api/jobs` (multipart `front`, `right45`, `left45`; isteğe bağlı `right90`, `left90`, `video`, `known_ipd_mm`, `subject_label`) → 202 `{job_id, status, created_at}`
+- `GET /api/jobs/{id}` (500 ms yoklama) → `{job_id, status: queued|running|done|error, stage, progress, level: refined|flame|fallback, timings{..., total_s}, warnings[], slots_used, result{glb_url, meta_url, report_url, preview_glb_url}, error}`
+- `GET /api/jobs/{id}/model.glb` (düzenlenmemiş, gömülü doku), `/meta.json` (landmark'lar, `glb_to_topo`, ayna çiftleri, 12 aracın köşe/ağırlık/yön/pivot/probe tanımı, görünümler, girdi kameraları, ölçümler), `/report.json` (benzerlik karnesi), `/model_obj.zip`
+- `POST /api/jobs/{id}/export` (`{changes, pafta_pdf_base64}`) → `{zip_url, files[]}`; `GET /api/jobs/{id}/export.zip`
+- `DELETE /api/jobs/{id}` → `{deleted: true}`
+- Hata gövdesi: `{"error": {"code", "message", "field"}}`. Kodlar: `NO_FACE`, `MISSING_FILE`, `BAD_FILE_TYPE`, `FILE_TOO_LARGE`, `JOB_NOT_FOUND`, `JOB_NOT_READY`, `PIPELINE_FAILED`, `BUSY`.
+- Dışa aktarılan `changes.json`: `schema: "prosicht.changes/1"`, `model{file, sha256, job_id, level}`, `final[{tool, label, value, unit, range, measured}]`, `history[{seq, tool, from, to, t}]`, `measurements{before, after}`.
+- Python iç sözleşmesi (Efsun ↔ Üye2): `run_pipeline(inputs, out_dir, options, on_stage, david, bake_texture) -> {level, glb, meta, report, timings, warnings}`.
+- JS iç sözleşmesi (Üye3 ↔ Üye4): `applyTools(basePositions, meta, values)`, `measureProbe(positions, meta, toolId)`, `scatterToGlb(...)`, `measurements(positions, meta)`.
 
 ## Öğrenilen dersler
 <AI aracı aynı hatayı iki kez yaparsa kural buraya eklenir>
