@@ -1,0 +1,205 @@
+"""Tek işçili iş kuyruğu (ARCHITECTURE §5.3, §12.1, §12.4). Sahip: Backend (Üye2).
+
+- İşler sırayla, tek arka plan iş parçacığında çalışır (GPU tek).
+- Çıktı önce `outputs/{id}.tmp/` altına yazılır; GLB doğrulanınca klasör atomik olarak
+  `outputs/{id}/` adını alır. Yarım dosya hiçbir zaman `done` olarak görünmez.
+- Her işin iptal bayrağı var; işçi her aşama sınırında kontrol eder.
+- Yüklenen dosyalar iş bitince silinir (kişisel veri, §8.12).
+"""
+
+from __future__ import annotations
+
+import queue
+import shutil
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Callable
+
+from errors import ApiError
+
+STAGES = ["quality", "video", "david", "fit", "profile", "nose_refine", "scale", "texture", "export"]
+OUTPUT_FILES = {"model.glb", "meta.json", "report.json", "model_obj.zip", "export.zip"}
+
+
+class Cancelled(Exception):
+    pass
+
+
+@dataclass
+class Job:
+    id: str
+    created_at: str
+    options: dict
+    status: str = "queued"
+    stage: str | None = None
+    progress: float = 0.0
+    level: str | None = None
+    timings: dict = field(default_factory=lambda: {f"{s}_s": None for s in STAGES} | {"total_s": None})
+    warnings: list = field(default_factory=list)
+    slots_used: dict = field(default_factory=dict)
+    error: dict | None = None
+    cancel: threading.Event = field(default_factory=threading.Event)
+    t0: float | None = None
+    _stage_t: float | None = None
+
+    def public(self) -> dict:
+        done = self.status == "done"
+        base = f"/api/jobs/{self.id}"
+        total = self.timings.get("total_s")
+        if self.status == "running" and self.t0:
+            total = round(time.perf_counter() - self.t0, 2)
+        return {
+            "job_id": self.id,
+            "status": self.status,
+            "stage": self.stage,
+            "progress": round(self.progress, 3),
+            "level": self.level,
+            "timings": self.timings | {"total_s": total},
+            "warnings": self.warnings,
+            "slots_used": self.slots_used,
+            "result": {
+                "glb_url": f"{base}/model.glb",
+                "meta_url": f"{base}/meta.json",
+                "report_url": f"{base}/report.json",
+                "preview_glb_url": None,
+            } if done else None,
+            "error": self.error,
+        }
+
+
+Runner = Callable[..., dict]
+
+
+class JobManager:
+    def __init__(self, runner: Runner, data_dir: Path, max_queue: int = 3):
+        self.runner = runner
+        self.uploads = data_dir / "uploads"
+        self.outputs = data_dir / "outputs"
+        self.uploads.mkdir(parents=True, exist_ok=True)
+        self.outputs.mkdir(parents=True, exist_ok=True)
+        self.jobs: dict[str, Job] = {}
+        self.q: queue.Queue[str] = queue.Queue()
+        self.max_queue = max_queue
+        self.lock = threading.Lock()
+        self.worker = threading.Thread(target=self._loop, name="job-worker", daemon=True)
+        self.worker.start()
+
+    # ------------------------------------------------------------ API tarafı
+    def submit(self, files: dict[str, bytes], options: dict) -> Job:
+        with self.lock:
+            waiting = sum(1 for j in self.jobs.values() if j.status in ("queued", "running"))
+            if waiting >= self.max_queue:
+                raise ApiError("BUSY", "Sırada çok iş var. Biraz sonra tekrar deneyin.")
+            now = datetime.now().astimezone()
+            jid = f"j_{now:%Y%m%d_%H%M%S}_{uuid.uuid4().hex[:4]}"
+            job = Job(id=jid, created_at=now.isoformat(timespec="seconds"), options=options)
+            d = self.uploads / jid
+            d.mkdir(parents=True)
+            for slot, data in files.items():
+                (d / slot).write_bytes(data)       # istemci dosya adı kullanılmaz
+            self.jobs[jid] = job
+        self.q.put(jid)
+        return job
+
+    def get(self, jid: str) -> Job:
+        job = self.jobs.get(jid)
+        if job is None:
+            raise ApiError("JOB_NOT_FOUND", "Bu iş bulunamadı.")
+        return job
+
+    def output_path(self, jid: str, name: str) -> Path:
+        job = self.get(jid)
+        if name not in OUTPUT_FILES:
+            raise ApiError("FILE_NOT_FOUND", "Böyle bir çıktı yok.")
+        if job.status != "done":
+            raise ApiError("JOB_NOT_READY", "Model henüz hazır değil.")
+        p = self.outputs / jid / name
+        if not p.exists():
+            raise ApiError("FILE_NOT_FOUND", "Bu çıktı üretilmedi.")
+        return p
+
+    def output_dir(self, jid: str) -> Path:
+        job = self.get(jid)
+        if job.status != "done":
+            raise ApiError("JOB_NOT_READY", "Model henüz hazır değil.")
+        return self.outputs / jid
+
+    def delete(self, jid: str) -> None:
+        job = self.get(jid)
+        job.cancel.set()
+        with self.lock:
+            self.jobs.pop(jid, None)
+        if job.status != "running":            # çalışan işi işçi kendisi temizler
+            self._purge(jid)
+
+    # ------------------------------------------------------------ işçi
+    def _purge(self, jid: str) -> None:
+        for p in (self.uploads / jid, self.outputs / jid, self.outputs / f"{jid}.tmp"):
+            shutil.rmtree(p, ignore_errors=True)
+
+    def _on_stage(self, job: Job):
+        def cb(stage: str, progress: float) -> None:
+            if job.cancel.is_set():
+                raise Cancelled()
+            now = time.perf_counter()
+            if stage != job.stage:
+                if job.stage and job._stage_t is not None:
+                    job.timings[f"{job.stage}_s"] = round(now - job._stage_t, 3)
+                job.stage, job._stage_t = stage, now
+            job.progress = max(job.progress, min(1.0, progress))
+        return cb
+
+    def _loop(self) -> None:
+        while True:
+            jid = self.q.get()
+            job = self.jobs.get(jid)
+            if job is None or job.cancel.is_set():
+                self._purge(jid)
+                continue
+            self._run(job)
+
+    def _run(self, job: Job) -> None:
+        jid = job.id
+        tmp = self.outputs / f"{jid}.tmp"
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir(parents=True)
+        inputs = {p.name: p for p in (self.uploads / jid).iterdir()}
+        job.status, job.t0 = "running", time.perf_counter()
+        on_stage = self._on_stage(job)
+        try:
+            res = self.runner(inputs=inputs, out_dir=tmp, options=job.options, on_stage=on_stage)
+            if job.cancel.is_set():
+                raise Cancelled()
+            if not (tmp / "model.glb").exists():
+                raise RuntimeError("run_pipeline model.glb üretmedi")
+            # TODO(Üye2): GLB'yi geri oku + glb_to_topo testi (§18.4), sonra yayımla.
+            final = self.outputs / jid
+            shutil.rmtree(final, ignore_errors=True)
+            tmp.rename(final)                       # atomik yayın
+            now = time.perf_counter()
+            if job.stage and job._stage_t is not None:
+                job.timings[f"{job.stage}_s"] = round(now - job._stage_t, 3)
+            job.timings |= {k: v for k, v in (res.get("timings") or {}).items() if k.endswith("_s")}
+            job.timings["total_s"] = round(now - job.t0, 2)
+            job.level = res.get("level", "refined")
+            job.warnings += res.get("warnings", [])
+            job.slots_used = res.get("slots_used", {s: s for s in inputs})
+            job.progress, job.stage, job.status = 1.0, None, "done"
+        except Cancelled:
+            self._purge(jid)
+            return
+        except Exception as exc:  # noqa: BLE001 — iş hiçbir koşulda asılı kalmaz
+            # TODO(Üye2): burada level 0 hattını çalıştır (§13.3 kuralı); şimdilik hata.
+            shutil.rmtree(tmp, ignore_errors=True)
+            job.status = "error"
+            job.timings["total_s"] = round(time.perf_counter() - job.t0, 2)
+            job.error = {"code": "PIPELINE_FAILED", "message": "Model üretilemedi.", "field": None,
+                         "detail": type(exc).__name__}
+        finally:
+            shutil.rmtree(self.uploads / jid, ignore_errors=True)
+            if job.cancel.is_set():
+                self._purge(jid)

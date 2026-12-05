@@ -1,14 +1,66 @@
-.app {
-  max-width: 640px;
-  margin: 4rem auto;
-  padding: 0 1.5rem;
-}
+/* İskelet stili. Görsel tasarım Üye3'te. */
+.app { max-width: 1400px; margin: 0 auto; padding: 1rem 1.5rem; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+header h1 { font-size: 1.3rem; margin: 0.5rem 0 1rem; }
+.health { font-size: 0.85rem; padding: 0.15rem 0.6rem; border-radius: 999px; background: #eee; }
+.health.ok { background: #e3f4e8; color: #1d6b38; }
+.health.down { background: #fbe9e9; color: #9b2424; }
 
-.status {
-  font-size: 1.25rem;
-}
+button { font: inherit; padding: 0.45rem 0.8rem; border: 1px solid #c9ccd2; background: #fff; border-radius: 6px; cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.on { background: #1f3a5f; color: #fff; border-color: #1f3a5f; }
+button.primary { background: #1f6feb; color: #fff; border-color: #1f6feb; }
+.hint { color: #555; }
+.error { color: #9b2424; }
+.warn { display: block; font-size: 0.85rem; margin-top: 0.25rem; }
+.warn.warn { color: #8a5a00; }
+.warn.block { color: #9b2424; }
+.warn.info { color: #44607f; }
 
-.hint {
-  color: #666;
-  font-size: 0.9rem;
+/* Yükleme */
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0.75rem; margin: 1rem 0; }
+.slot { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.8rem; border: 1px dashed #b9bec7; border-radius: 8px; background: #fff; }
+.slot.filled { border-style: solid; border-color: #2f9e5b; }
+.slot-title { font-weight: 600; }
+.slot em { font-weight: 400; color: #777; }
+.ok { color: #1d6b38; font-size: 0.85rem; }
+.progress { margin-top: 1.25rem; max-width: 560px; }
+.bar { height: 10px; background: #e5e7eb; border-radius: 5px; overflow: hidden; }
+.bar > div { height: 100%; background: #1f6feb; transition: width 0.3s; }
+.stopwatch { font-variant-numeric: tabular-nums; font-weight: 700; margin-left: 0.5rem; }
+.stages { font-size: 0.85rem; color: #888; columns: 2; }
+.stages .done { color: #1d6b38; }
+.stages .active { color: #1f3a5f; font-weight: 700; }
+
+/* Düzenleme */
+.editor { display: grid; grid-template-columns: 1fr 360px; gap: 1rem; }
+.viewer-col { display: flex; flex-direction: column; gap: 0.5rem; }
+.viewer { position: relative; height: 72vh; border-radius: 8px; overflow: hidden; background: #eef0f3; }
+.viewer canvas { display: block; }
+.viewer .curtain { position: absolute; bottom: 12px; left: 5%; width: 90%; z-index: 2; }
+.viewer .tag { position: absolute; top: 8px; padding: 0.1rem 0.5rem; background: rgba(0,0,0,0.55); color: #fff; border-radius: 4px; font-size: 0.8rem; }
+.viewer .tag.left { left: 8px; }
+.viewer .tag.right { right: 8px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.toolbar .sep { width: 1rem; }
+.panel { display: flex; flex-direction: column; gap: 0.6rem; max-height: 82vh; overflow-y: auto; }
+.meta-line { display: flex; gap: 0.6rem; align-items: center; font-size: 0.85rem; }
+.level { padding: 0.1rem 0.5rem; border-radius: 4px; background: #e3f4e8; }
+.level.fallback { background: #fbe9e9; }
+.level.flame { background: #fff4d6; }
+.mock { color: #8a5a00; }
+.tool-group h3 { font-size: 0.95rem; margin: 0.5rem 0 0.25rem; }
+.tool { padding: 0.4rem 0.5rem; border-radius: 6px; cursor: pointer; }
+.tool.active { background: #e8f0fe; }
+.tool-head { display: flex; justify-content: space-between; font-size: 0.9rem; }
+.tool input { width: 100%; }
+.val { font-variant-numeric: tabular-nums; color: #1f3a5f; }
+.row { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.meas { font-size: 0.85rem; border-collapse: collapse; }
+.meas td, .meas th { padding: 0.2rem 0.4rem; text-align: right; }
+.meas td:first-child { text-align: left; }
+
+@media (max-width: 900px) {
+  .editor { grid-template-columns: 1fr; }
+  .viewer { height: 55vh; }
 }

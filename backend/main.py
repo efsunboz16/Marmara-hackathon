@@ -1,23 +1,44 @@
-"""FastAPI iskeleti. Konu belli olunca endpoint'ler AGENTS.md'deki API sözleşmesine göre eklenir."""
+"""FastAPI uygulaması: API sözleşmesi docs/ARCHITECTURE.md §12. Sahip: Backend (Üye2).
 
+Çalıştırma (backend klasöründe): uvicorn main:app --reload --host 127.0.0.1
+Demo: frontend'de `npm run build` → frontend/dist varsa aynı adresten (/) sunulur.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
 import os
+import zipfile
+from functools import lru_cache
+from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from errors import ApiError
+from jobs import JobManager
+from pipeline import run_pipeline
+from quality import PHOTO_SLOTS, REQUIRED_SLOTS, check_photo, validate_photo, validate_video
 
 load_dotenv()
 
-app = FastAPI(title="Marmara Hackathon API")
+VERSION = "0.1.0"
+BASE = Path(__file__).resolve().parent
+DATA_DIR = Path(os.getenv("DATA_DIR", BASE / "data"))
+FRONTEND_DIST = BASE.parent / "frontend" / "dist"
 
-# Frontend'in (Vite: localhost:5173) backend'e istek atabilmesi için.
-# Farklı adresler gerekirse .env'de virgülle ayırarak yaz.
+app = FastAPI(title="Pro Sicht burun simülasyonu API", version=VERSION)
+
 origins = [
     o.strip()
     for o in os.getenv("FRONTEND_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
     if o.strip()
 ]
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -26,7 +47,114 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+manager = JobManager(run_pipeline, DATA_DIR)
+
+
+@app.exception_handler(ApiError)
+async def api_error_handler(_: Request, exc: ApiError):
+    return JSONResponse(status_code=exc.status, content=exc.body())
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_handler(_: Request, exc: RequestValidationError):
+    err = exc.errors()[0] if exc.errors() else {}
+    field = str(err.get("loc", ["", ""])[-1]) or None
+    code = "MISSING_FILE" if err.get("type") == "missing" else "BAD_REQUEST"
+    msg = "Eksik alan: " + (field or "?") if code == "MISSING_FILE" else "İstek geçersiz."
+    return JSONResponse(status_code=422, content={"error": {"code": code, "message": msg, "field": field}})
+
+
+@lru_cache
+def _gpu() -> bool:
+    try:
+        import torch  # noqa: PLC0415 — yavaş import, yalnız bir kez
+        return bool(torch.cuda.is_available())
+    except Exception:  # noqa: BLE001
+        return False
+
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "gpu": _gpu(), "models_loaded": True, "version": VERSION,
+            "pipeline_mode": os.getenv("PIPELINE_MODE", "mock")}
+
+
+@app.post("/api/check-photo")
+async def api_check_photo(file: UploadFile = File(...), slot: str = Form(...)):
+    if slot not in PHOTO_SLOTS:
+        raise ApiError("BAD_REQUEST", "Geçersiz yuva.", "slot")
+    return check_photo(await file.read(), slot)
+
+
+@app.post("/api/jobs", status_code=202)
+async def api_create_job(
+    front: UploadFile = File(...),
+    right45: UploadFile = File(...),
+    left45: UploadFile = File(...),
+    right90: UploadFile | None = File(None),
+    left90: UploadFile | None = File(None),
+    video: UploadFile | None = File(None),
+    known_ipd_mm: float | None = Form(None),
+    subject_label: str | None = Form(None),
+):
+    files: dict[str, bytes] = {}
+    for slot, up in (("front", front), ("right45", right45), ("left45", left45),
+                     ("right90", right90), ("left90", left90)):
+        if up is None:
+            continue
+        data = await up.read()
+        if not data:
+            if slot in REQUIRED_SLOTS:
+                raise ApiError("MISSING_FILE", f"{slot} fotoğrafı boş.", slot)
+            continue
+        validate_photo(data, slot)
+        files[slot] = data
+    if video is not None:
+        data = await video.read()
+        if data:
+            validate_video(data)
+            files["video"] = data
+    options = {"known_ipd_mm": known_ipd_mm, "subject_label": subject_label, "nose_refine": True}
+    job = manager.submit(files, options)
+    return {"job_id": job.id, "status": job.status, "created_at": job.created_at}
+
+
+@app.get("/api/jobs/{job_id}")
+def api_get_job(job_id: str):
+    return manager.get(job_id).public()
+
+
+@app.get("/api/jobs/{job_id}/{name}")
+def api_job_file(job_id: str, name: str):
+    path = manager.output_path(job_id, name)
+    media = {"glb": "model/gltf-binary", "json": "application/json", "zip": "application/zip"}[path.suffix[1:]]
+    return FileResponse(path, media_type=media, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/jobs/{job_id}/export")
+async def api_export(job_id: str, request: Request):
+    out = manager.output_dir(job_id)
+    body = await request.json()
+    changes = body.get("changes")
+    if not isinstance(changes, dict):
+        raise ApiError("BAD_REQUEST", "changes alanı gerekli.", "changes")
+    subject = "".join(c for c in str(changes.get("subject") or "kisi1") if c.isalnum() or c in "_-")[:32] or "kisi1"
+    names = [f"{subject}_original.glb", f"{subject}_changes.json"]
+    with zipfile.ZipFile(out / "export.zip", "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(out / "model.glb", names[0])
+        z.writestr(names[1], json.dumps(changes, ensure_ascii=False, indent=2))
+        if body.get("pafta_pdf_base64"):
+            names.append(f"{subject}_pafta.pdf")
+            z.writestr(names[2], base64.b64decode(body["pafta_pdf_base64"]))
+    return {"zip_url": f"/api/jobs/{job_id}/export.zip", "files": names}
+
+
+@app.delete("/api/jobs/{job_id}")
+def api_delete_job(job_id: str):
+    manager.delete(job_id)
+    return {"deleted": True}
+
+
+# Demo sürümü: derlenmiş arayüz aynı adresten (CORS gerekmez). API rotalarından SONRA bağlanır.
+if FRONTEND_DIST.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")

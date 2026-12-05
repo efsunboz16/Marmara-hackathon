@@ -1,25 +1,33 @@
+// Akış: Yükle → (kronometre) → Düzenle. Sahip: Frontend (Üye3).
 import { useEffect, useState } from 'react'
-import { API_URL, getHealth } from './api'
+import { getHealth, USE_MOCK } from './api'
+import Editor from './pages/Editor'
+import Upload from './pages/Upload'
 import './App.css'
 
 function App() {
-  const [status, setStatus] = useState('kontrol ediliyor...')
+  const [health, setHealth] = useState(null)
+  const [done, setDone] = useState(null) // {job, elapsedS}
 
   useEffect(() => {
-    getHealth()
-      .then((data) => setStatus(data.status === 'ok' ? '✅ bağlı' : '❌ beklenmeyen cevap'))
-      .catch(() => setStatus('❌ bağlanamadı (backend çalışıyor mu?)'))
+    getHealth().then(setHealth).catch(() => setHealth({ status: 'down' }))
   }, [])
 
   return (
-    <main className="app">
-      <h1>Marmara Hackathon</h1>
-      <p>Proje iskeleti. Konu belli olunca bu sayfa değiştirilecek.</p>
-      <p className="status">
-        Backend bağlantısı: <strong>{status}</strong>
-      </p>
-      <p className="hint">API adresi: {API_URL}</p>
-    </main>
+    <div className="app">
+      <header>
+        <h1>Pro Sicht · Burun simülasyonu</h1>
+        <span className={`health ${health?.status === 'ok' ? 'ok' : 'down'}`}>
+          {USE_MOCK ? 'mock mod' : health == null ? 'bağlanıyor…' : health.status === 'ok'
+            ? `sunucu hazır${health.gpu ? ' · GPU' : ''}` : 'sunucuya ulaşılamadı'}
+        </span>
+      </header>
+      {done ? (
+        <Editor job={done.job} elapsedS={done.elapsedS} onBack={() => setDone(null)} />
+      ) : (
+        <Upload onDone={(job, elapsedS) => setDone({ job, elapsedS })} />
+      )}
+    </div>
   )
 }
 
