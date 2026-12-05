@@ -3,22 +3,41 @@
 ## Son güncelleme
 2026-12-05
 
-## Tamamlananlar
-- Güncel `origin/main` içeriği yerel VS Code çalışma alanına fast-forward edildi (`884cc3b`). Çalışma dalı adı değiştirilmedi.
-- Mock simülasyonu için `frontend` bağımlılıkları `npm ci` ile kuruldu; kurulumda 0 güvenlik açığı bildirildi.
-- `VITE_USE_MOCK=1 npm run dev -- --host 127.0.0.1` ile Vite sunucusu başlatıldı (`http://127.0.0.1:5173/`). HTTP isteği 200 döndürdü ve Türkçe uygulama HTML'i sunuldu.
-- Akış ve ekran kodu incelendi: fotoğraf yükleme, mock üretim, ilerleme/kronometre, editör, altı kamera görünümü, tek/yan yana/perde karşılaştırması, ölçüm çizgileri, araç kaydırıcıları ve dışa aktarma bileşenleri mevcut.
+## Mock tarayıcı kabul kontrolü — tamamlandı
 
-## Elle tarayıcı kontrolü
-- Bu makinede tarayıcı otomasyon bağlantısı kurulamadı: CUA tarayıcı envanteri "browser access host is unavailable" hatası verdi; açık Chrome penceresi küçültülmüş durumdaydı ve etkinleştirilemedi.
-- Bu nedenle yükle→oluştur→3B editör akışı, GLB'nin görsel görünümü, kamera/geçiş davranışı, kaydırıcı/geri al/perde ve indirme işlemi elle doğrulanmış sayılmıyor. Ekran görüntüsü alınamadı. Sunucunun 200 yanıtı yalnızca uygulamanın sunulduğunu doğrular; UI kabul testi değildir.
-- Tarayıcı erişimi olan bir oturumda yapılacak kontrol: mock modda fotoğrafsız oluştur; ilerleme tamamlanınca GLB yüklenmesini gör; altı görünümü ve üç karşılaştırma modunu dene; bir aracı değiştirip geri al/yinele/sıfırla; ölçüm çizgilerini ve teslim paketini kontrol et. Görsel kusurları ekran görüntüsüyle buraya ekle.
+`VITE_USE_MOCK=1` ile yerel Vite sayfası Chrome’da açıldı. Fotoğraf seçmeden üretim başlatıldı; aşamalar işlendi ve editör yaklaşık **4,1 sn** sonra açıldı. Bu yalnız mock UI süresidir, gerçek pipeline performansı değildir.
 
-## GOREVLER §6.4 durumu
-- **Hemen / mock elle test:** Beklemede; yukarıdaki tarayıcı erişim engeli nedeniyle tamamlanamadı.
-- **K2 sonrası / gerçek hat ve zor durum fotoğrafları:** Beklemede; gerçek backend/izinli fotoğraf seti bu oturumda hazır değil.
-- **05:00 sonrası / slayt, demo provası, ekran kaydı ve jüri soruları:** Uygulama yapılmadı. Slayt kaynağı ve ekip katılımı gerektirdiğinden tamamlandı olarak işaretlenmedi.
+| Kontrol | Sonuç |
+|---|---|
+| Yükleme ekranı, zorunlu/isteğe bağlı yuvalar ve mock uyarısı | Geçti |
+| Mock üretim ilerlemesi ve editör geçişi | Geçti |
+| Altı görünüm: ön, sağ/sol 45°, sağ/sol profil, alttan | Geçti; tüm butonlar kamerayı değiştirdi |
+| Yan yana ve perde karşılaştırması, perde aralığını değiştirme | Geçti |
+| Ölçüm çizgileri ve profil etiketleri | Geçti |
+| Burun sırtı aracı, undo/redo/reset | Geçti |
+| Teslim düğmesi | `kisi1_changes.json` indirildi |
 
-## Notlar
-- Bu turda ürün kodu değiştirilmedi. Yerel Efsun notu ile araştırma/model dosyaları korunuyor; GitHub'a yalnızca bu Ramazan ilerleme notu gönderilecek.
-- Simülasyon sunucusu bu oturum boyunca açık bırakıldı. Durdurmak için Vite terminalindeki Ctrl+C kullan.
+**Görsel bulgular:** Mock kafa düşük ayrıntılı, koyu ve fasetli bir küre/oval görünümünde; burun detayı da kaba. Alttan görünümde ölçüm çizgileri burun ucuna toplanıp üst üste biniyor; bu modda ölçüm overlay’ini kapatmak veya projeksiyonu düzeltmek gerekiyor. Bu örnek gerçek rekonstrüksiyon kalitesi gibi sunulmamalı. Mock ölçümleri de referans aralıklarının dışında (alın-burun 161,7° / 115–130°, burun-dudak 149,9° / 90–105°, Goode 0,513 / 0,55–0,6); klinik sonuç değildir. Ekran kanıtları: [editör ve ölçüm çizgileri](ramazan-mock-editor.png), [alttan görünümde çakışan etiketler](ramazan-mock-bottom.png).
+
+## Gerçek hat kontrolü — engelli/beklemede
+
+- Gerçek hat kodu incelendi. FLAME modeli `backend/models/flame/flame2023_Open.pkl` konumunda bekleniyor; lisanslı ağırlık yerelde yok. `backend/data` içinde geliştirme fotoğrafı yok; gönüllülerin izinli çok açılı fotoğrafları ve zor durum seti (gözlük, sakal, düşük ışık) olmadan uçtan uca gerçek hat çalıştırılmadı.
+- `backend/pipeline/real.py` içinde video seçimi, DAViD segmentasyonu, gerçek doku callback’i ve nose-refine kabul adımları tamamlanmış görünmüyor. Bu nedenle başarı, doğruluk veya <60 sn gerçek süre iddiası yok.
+- Biyometrik görüntüleri izinsiz indirmedim ve GitHub’a koymadım. Bu aşamayı tamamlamak için ekipten izinli dört kişilik veri seti ve lisans/erişim koşullarını karşılayan FLAME ağırlığı gerekir.
+
+## Demo/sunum hazırlığı
+
+- 3 dakikalık demo akışı, 7 slaytlık içerik iskeleti, jüri soru-cevapları ve prova kontrolü [ramazan-demo.md](ramazan-demo.md) dosyasında hazırlandı.
+- Mock tarayıcı akışı bu oturumda baştan sona denendi; gerçek ekiple prova yapılmadı. Ekran görüntüsü kanıtı var; video kaydı alınmadı (sistemde ffmpeg/ekran kayıt aracı bulunmadı ve ekran genel kaydı kişisel sekmeleri içerebilirdi).
+
+## Devam edenler / gerekenler
+
+1. Ekipten rızalı fotoğraf seti ve FLAME ağırlığı sağlanınca gerçek hat testini dört kişi ve zor durumlarla çalıştır; süre, hata raporu, GLB ve profil kalitesini kaydet.
+2. Jüri sunumu için demo metnini Talha ile slaytlara dönüştürüp ekipçe süre tutarak prova et.
+3. Yalnız demo penceresi açıkken, hassas içerik olmadığını kontrol edip ekran kaydı al.
+
+## Yerel çalışma alanı ve Git
+
+- Yerel branch: `feat/frontend-upload-ux`; son görev commit’i önceki turda `f4ff4ac` ile push edilmişti.
+- Bu turda ürün kodu değiştirilmedi. Efsun’un yerel notu ile `docs/council/` ve `model/` altındaki kullanıcı dosyaları korunuyor. Push’a yalnız Ramazan ilerleme notu, demo runbook’u ve kırpılmış mock ekran kanıtları alınacak.
+- Mock Vite sunucusu `http://127.0.0.1:5173/` adresinde çalışıyor; kapatmak için ilgili terminalde Ctrl+C.
