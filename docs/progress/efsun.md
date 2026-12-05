@@ -32,5 +32,16 @@
      - 107 Vitest testinin hepsi bu kafada da geçiyor (dosya adlarını değiştirerek denedim). Kalıcı yapmak için `noseTools.test.js`'i iki meta üzerinde `describe.each` ile koşturabilirsin.
      - Testlerin FLAME'de bulduğu iki hata düzeldi: `dorsal_width` (ve `tip_width`, `alar_flare`) ölçüm çifti artık ayna eşi, yani genişlik değişimi = değer; ayna eşlemesi artık birebir (`assets/mirror_flame.json`, eşin eşi kendisi), eğrilik düzeltme ağırlıkları simetrik.
   2. Gerçek fit çıktısı: `C:\Users\efsun\Desktop\data\out\talha\` (`meta.json` + `model.glb`, dokusuz) elden/USB ile verilecek; repoya girmez.
+- **Örtüşme modu hazır (`frontend/src/viewer/overlay.js`, dal `feat/ai-overlay`).** Model, giriş fotoğrafının üstünde, fotoğrafı çeken kameranın gözünden; geometri Viewer ile paylaşılıyor (araç değişikliği fotoğrafta anında görünür). Kamera matematiği `devviz` ile birebir (Vitest, < 0,01 px). Tarayıcıda gözle kontrol henüz yapılmadı: bağlanınca Ramazan baksın.
+  - **Muharrem (`Upload.jsx`, `App.jsx`):** yüklemede seçilen dosyaları yukarı ver: `onDone(job, elapsedS, photos)` (`photos = { front: File, right45: File, left45: File }`, yükleme slotuna göre), `App` bunu `<Editor photos={photos} …/>` olarak geçsin. Dosyalar yalnız tarayıcı belleğinde kalır, sunucudan indirilmez.
+  - **Talha (`Editor.jsx`):** görüntüleme modlarına "Fotoğraf üstü" ekle; slot seçici (ön / sağ 45 / sol 45). Örnek:
+    ```js
+    import { Overlay, inputCamera, photoForSlot } from '../viewer/overlay'
+    // mode === 'photo' iken viewer kutusu yerine boş bir <div ref={ovBox}> göster
+    const ov = new Overlay(ovBox.current, viewer.current)          // bir kez
+    const { aspectMismatch } = await ov.setPhoto(photoForSlot(photos, job, slot), inputCamera(meta, slot))
+    ov.setSource('after')   // ya da 'before'; ov.setOpacity(0..1); ov.setWireframe(true|false); ov.dispose()
+    ```
+    `photoForSlot` sağ/sol yer değişikliğini (`SWAPPED`, `job.slots_used`) çözüyor. Level 0'da `input_cameras` boş → düğmeyi gizle (`inputCamera` null döner). `aspectMismatch` true ise "fotoğraf bu modele ait görünmüyor" uyarısı.
 - **Herkes:** mock kafa yeniden üretildi (aynı şema, landmark'lar biraz değişti).
 - **Talha:** `tip_rotation:15` katlanması düzeldi (`RADII_MM`: tip_rotation 12→36, columella_show 6→12, nasal_length 14→20 mm; bölgeler burun maskesinde kalıyor). `noseTools.test.js` içindeki `KNOWN_FOLDS` satırını testin kendi notuna uyarak sildim. Python'da aynı ölçüt: `pipeline.tools.extreme_flips` (mock, FLAME şablonu ve 4 kişide 0 ters üçgen).
