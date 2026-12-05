@@ -26,9 +26,11 @@ import { diffColors, diffScale, legendGradient, signedDisplacement, topoNormals 
 import { applyTools, limitToFoldFree, maxDisplacement, toolById } from '../tools/noseTools'
 import { VIEW_LABELS } from '../viewer/cameras'
 import { inputCamera, Overlay, photoForSlot } from '../viewer/overlay'
+import { defaultView, matchPhotos, normalizePhotos, overlayViews } from '../features/inputViews'
 import { Viewer } from '../viewer/Viewer'
 
-const OVERLAY_LABELS = { front: 'Ön', right45: 'Sağ 45°', left45: 'Sol 45°', right90: 'Sağ profil', left90: 'Sol profil' }
+// Görünüm sayısı bunu aşınca düğme sırası yerine açılır liste (15-24 fotoğraflı işler).
+const OV_BUTTON_MAX = 6
 
 const UNIT = { mm: 'mm', deg: '°', '%': '%' }
 // Kaydırıcıyı klavyeyle değiştiren tuşlar (Tab vb. geçmişe kayıt açmasın).
@@ -62,11 +64,12 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
   const ovBox = useRef(null)
   const ovRef = useRef(null)
   const [showOv, setShowOv] = useState(false)
-  const [ovSlot, setOvSlot] = useState('front')
+  const [ovPick, setOvPick] = useState('front')
   const [ovOpacity, setOvOpacity] = useState(0.5)
   const [ovWire, setOvWire] = useState(false)
   const [ovSource, setOvSource] = useState('after')
   const [ovMsg, setOvMsg] = useState(null)
+  const [ovPickMsg, setOvPickMsg] = useState(null) // çoklu seçimde eşleşme sonucu
   const [pickedPhotos, setPickedPhotos] = useState({})
   const [faces, setFaces] = useState(null) // topo üçgenleri (viewer.topoFaces), yüklemeden sonra
   const [report, setReport] = useState(null) // report.json (benzerlik karnesi)
@@ -153,11 +156,16 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
   useEffect(() => viewer.current?.setDiffColors(diff?.colors ?? null), [diff])
 
   // Örtüşme: fotoğraflar önce yüklemeden (props), yoksa ekrandan seçilen; seçilen öncelikli.
-  const photos = useMemo(() => ({ ...(givenPhotos ?? {}), ...pickedPhotos }), [givenPhotos, pickedPhotos])
-  const ovSlots = useMemo(
-    () => Object.keys(OVERLAY_LABELS).filter((s) => inputCamera(meta, s)),
-    [meta],
+  // Görünümler: modeli kuran bütün giriş fotoğrafları (eski 5 yuva + p01, p02, …; GOREVLER §9 görev 12).
+  const viewsUsed = job?.views_used ?? report?.views_used
+  const ovViews = useMemo(() => overlayViews(meta, viewsUsed), [meta, viewsUsed])
+  const photos = useMemo(
+    () => ({ ...normalizePhotos(givenPhotos, ovViews), ...pickedPhotos }),
+    [givenPhotos, ovViews, pickedPhotos],
   )
+  // Seçili görünüm modelde yoksa (ör. etiketsiz yüklemede "front" yok) öne en yakın görünüm.
+  const ovSlot = ovViews.some((v) => v.slot === ovPick) ? ovPick : defaultView(ovViews) ?? ovPick
+  const ovLabel = ovViews.find((v) => v.slot === ovSlot)?.label ?? ovSlot
   useEffect(() => {
     if (!showOv || !meta || !base || !ovBox.current) return undefined
     const ov = new Overlay(ovBox.current, viewer.current)
@@ -175,7 +183,7 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
   const ovHint = !ovCam
     ? 'Bu model için giriş kamerası yok (yedek modelde örtüşme yok).'
     : !ovPhoto
-      ? `${OVERLAY_LABELS[ovSlot]} fotoğrafını seçin (fotoğraf yalnız tarayıcıda kalır, sunucuya gitmez).`
+      ? `${ovLabel} fotoğrafını seçin (fotoğraf yalnız tarayıcıda kalır, sunucuya gitmez). Birden çok fotoğrafı birlikte seçerseniz dosya adıyla eşlenir.`
       : null
   useEffect(() => {
     const ov = ovRef.current
@@ -197,7 +205,21 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
   useEffect(() => ovRef.current?.setOpacity(ovOpacity), [ovOpacity, showOv])
   useEffect(() => ovRef.current?.setWireframe(ovWire), [ovWire, showOv])
   useEffect(() => ovRef.current?.setSource(ovSource), [ovSource, showOv])
-  const pickPhoto = (file) => file && setPickedPhotos((p) => ({ ...p, [job?.slots_used?.[ovSlot] ?? ovSlot]: file }))
+  // Tek dosya: seçili görünüme. Çok dosya: dosya adıyla görünümlere (views_used[].file).
+  const pickPhotos = (fileList) => {
+    const files = [...(fileList ?? [])]
+    if (files.length === 0) return
+    if (files.length === 1) {
+      setPickedPhotos((p) => ({ ...p, [job?.slots_used?.[ovSlot] ?? ovSlot]: files[0] }))
+      return
+    }
+    const { assigned, unmatched } = matchPhotos(files, ovViews)
+    setPickedPhotos((p) => ({ ...p, ...assigned }))
+    const n = Object.keys(assigned).length
+    setOvPickMsg(unmatched.length
+      ? `${n} fotoğraf görünümüyle eşlendi; ${unmatched.length} dosya adı modeldeki fotoğraflarla eşleşmedi (${unmatched.slice(0, 3).join(', ')}${unmatched.length > 3 ? ', …' : ''}).`
+      : `${n} fotoğraf görünümüyle eşlendi.`)
+  }
 
   const toggleMeas = () => {
     if (!showMeas && !['right90', 'left90'].includes(view)) goView('right90') // çizgiler profilde okunur
@@ -385,15 +407,29 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
             <div className="ov-layer">
               <div className="ov-host" ref={ovBox} />
               {(ovHint ?? ovMsg) && <p className="ov-msg" role="status">{ovHint ?? ovMsg}</p>}
-              <span className="tag left">Fotoğraf + model ({OVERLAY_LABELS[ovSlot]}, {ovSource === 'after' ? 'sonrası' : 'öncesi'})</span>
+              <span className="tag left">Fotoğraf + model ({ovLabel}, {ovSource === 'after' ? 'sonrası' : 'öncesi'})</span>
             </div>
           )}
         </div>
         {showOv && (
           <div className="toolbar ov-controls">
-            {ovSlots.map((s) => (
-              <button key={s} className={ovSlot === s ? 'on' : ''} onClick={() => setOvSlot(s)}>{OVERLAY_LABELS[s]}</button>
-            ))}
+            {ovViews.length <= OV_BUTTON_MAX ? (
+              ovViews.map((v) => (
+                <button key={v.slot} className={ovSlot === v.slot ? 'on' : ''} onClick={() => setOvPick(v.slot)}
+                  title={v.file ?? undefined}>{v.label}</button>
+              ))
+            ) : (
+              <label>Fotoğraf{' '}
+                <select value={ovSlot} onChange={(e) => setOvPick(e.target.value)} aria-label="Karşılaştırılacak fotoğraf">
+                  {ovViews.map((v) => (
+                    <option key={v.slot} value={v.slot}>
+                      {v.label}{photoForSlot(photos, job, v.slot) ? '' : ' (fotoğraf seçilmedi)'}
+                    </option>
+                  ))}
+                </select>
+                <span className="ov-count">{ovViews.length} fotoğraf</span>
+              </label>
+            )}
             <span className="sep" />
             <label>Saydamlık{' '}
               <input type="range" min="0" max="1" step="0.05" value={ovOpacity}
@@ -403,8 +439,9 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
             <button className={ovSource === 'before' ? 'on' : ''} onClick={() => setOvSource('before')}>Öncesi</button>
             <button className={ovSource === 'after' ? 'on' : ''} onClick={() => setOvSource('after')}>Sonrası</button>
             <label className="ov-pick">Fotoğraf seç{' '}
-              <input type="file" accept="image/jpeg,image/png,image/heic" onChange={(e) => pickPhoto(e.target.files[0])} />
+              <input type="file" multiple accept="image/jpeg,image/png,image/heic" onChange={(e) => pickPhotos(e.target.files)} />
             </label>
+            {ovPickMsg && <span className="ov-count" role="status">{ovPickMsg}</span>}
           </div>
         )}
         <div className="toolbar">
@@ -418,8 +455,8 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
           <span className="sep" />
           <button className={showMeas ? 'on' : ''} onClick={toggleMeas} disabled={!meta}>Ölçüm çizgileri</button>
           <button className={showDiff ? 'on' : ''} onClick={() => setShowDiff((s) => !s)} disabled={!meta}>Fark haritası</button>
-          <button className={showOv ? 'on' : ''} onClick={() => setShowOv((s) => !s)} disabled={!meta || ovSlots.length === 0}
-            title={ovSlots.length === 0 ? 'Bu modelde giriş kamerası yok' : 'Modeli giriş fotoğrafının üstünde göster'}>
+          <button className={showOv ? 'on' : ''} onClick={() => setShowOv((s) => !s)} disabled={!meta || ovViews.length === 0}
+            title={ovViews.length === 0 ? 'Bu modelde giriş kamerası yok' : 'Modeli giriş fotoğrafının üstünde göster'}>
             Fotoğrafla karşılaştır
           </button>
         </div>
