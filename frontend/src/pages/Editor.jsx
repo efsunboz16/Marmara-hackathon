@@ -10,6 +10,7 @@ import {
   SUBJECTS,
   validateChanges,
 } from '../features/exportPackage'
+import { activeCompanions } from '../features/companions'
 import { buildPafta, downloadBlob } from '../features/pafta'
 import { photoRows, scorecardRows, STATUS_LABEL } from '../features/scorecard'
 import { createMeasureOverlay } from '../features/measureOverlay'
@@ -373,6 +374,14 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
   }
 
   const groups = meta ? ['temel', 'ek'].map((lv) => [lv, meta.tools.filter((t) => t.level === lv)]) : []
+  // Cerrahi eşlik önerileri: araç eşiği geçince altında görünür; düğme hedef aracı açar (değeri kullanıcı seçer)
+  const companions = meta ? activeCompanions(values, meta.tools) : []
+  const openTool = (id) => {
+    const t = toolById(meta, id)
+    if (!t) return
+    selectTool(t)
+    document.getElementById(`tool-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
 
   return (
     <section className="editor">
@@ -538,7 +547,7 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
           <div key={lv} className="tool-group">
             <h3>{lv === 'temel' ? 'Temel araçlar' : 'Ek araçlar'}</h3>
             {tools.map((t) => (
-              <div key={t.id} className={`tool ${active === t.id ? 'active' : ''}`} onClick={() => selectTool(t)}>
+              <div key={t.id} id={`tool-${t.id}`} className={`tool ${active === t.id ? 'active' : ''}`} onClick={() => selectTool(t)}>
                 <div className="tool-head">
                   <span>{t.label}</span>
                   <span className="val">{fmt(t, values[t.id] ?? 0)}</span>
@@ -551,6 +560,17 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
                   onKeyUp={(e) => SLIDER_KEYS.has(e.key) && commit(t.id)}
                   onBlur={() => commit(t.id)} />
                 {foldWarn?.id === t.id && <p className="warn warn" role="status">{foldWarn.text}</p>}
+                {companions.filter((c) => c.when.tool === t.id).map((c) => (
+                  <div key={c.id} className="companion" role="note">
+                    <p>{c.text}</p>
+                    <div className="companion-row">
+                      <button type="button" onClick={(e) => { e.stopPropagation(); openTool(c.target) }}>{c.action} →</button>
+                      {c.sources.map((src) => (
+                        <a key={src.url} href={src.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>{src.label}</a>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
             ))}
           </div>

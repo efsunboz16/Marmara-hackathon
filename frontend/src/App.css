@@ -291,6 +291,12 @@ button.primary:hover:not(:disabled) { background: #19372e; box-shadow: 0 10px 24
 .tool { padding: 0.4rem 0.5rem; border-radius: 6px; cursor: pointer; }
 .tool.active { background: #e8f0fe; }
 .tool-head { display: flex; justify-content: space-between; font-size: 0.9rem; }
+.companion { margin: 0.35rem 0 0.15rem; padding: 0.4rem 0.55rem; border-left: 3px solid #6f9a7a; border-radius: 6px;
+  background: #f3f8f2; font-size: 0.78rem; color: #34493a; }
+.companion p { margin: 0 0 0.3rem; }
+.companion-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; }
+.companion-row button { padding: 0.2rem 0.55rem; font-size: 0.75rem; }
+.companion-row a { color: #5d7a64; font-size: 0.68rem; }
 .tool input { width: 100%; }
 .val { font-variant-numeric: tabular-nums; color: #1f3a5f; }
 .row { display: flex; gap: 0.4rem; flex-wrap: wrap; }
