@@ -1,9 +1,12 @@
 // "1.00 mm uygula → 1.00 mm ölç" sözleşmesi (ARCHITECTURE §6, §12.9) mock ve FLAME kafalarında.
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createHistory } from './history'
 import {
   angle,
+  bandText,
+  inAestheticTarget,
   MEASUREMENT_LABELS,
   MEASUREMENT_REFS,
   measurementLines,
@@ -15,6 +18,7 @@ import {
   clampToolValue,
   countFlippedTriangles,
   gatherFromGlb,
+  limitToFoldFree,
   measureProbe,
   scatterToGlb,
 } from './noseTools'
@@ -43,14 +47,26 @@ function readGlb(buf) {
 
 // Testler iki kafada koşar: mock elipsoit ve FLAME ortalama kafa (gerçek topoloji; Efsun, PR #20).
 const FIXTURES = [
-  ['mock', 'mock_meta.json', 'mock_head.glb'],
-  ['flame_mean', 'flame_mean_meta.json', 'flame_mean_head.glb'],
+  ['mock', new URL('mock_meta.json', MOCK), new URL('mock_head.glb', MOCK)],
+  ['flame_mean', new URL('flame_mean_meta.json', MOCK), new URL('flame_mean_head.glb', MOCK)],
 ]
+
+// Gerçek fit'ler (ARCHITECTURE §7.3): kişisel veri, repoya girmez; yalnız yerelde koşar.
+// TEST_FITS_DIR=<klasör> → her alt klasörde meta.json + model.glb (ör. C:\pro-sicht-dev\fits).
+const FITS_DIR = process.env.TEST_FITS_DIR
+if (FITS_DIR) {
+  for (const d of readdirSync(FITS_DIR, { withFileTypes: true })) {
+    const dir = join(FITS_DIR, d.name)
+    if (d.isDirectory() && existsSync(join(dir, 'meta.json')) && existsSync(join(dir, 'model.glb'))) {
+      FIXTURES.push([`fit:${d.name}`, join(dir, 'meta.json'), join(dir, 'model.glb')])
+    }
+  }
+}
 
 for (const [fixture, metaFile, glbFile] of FIXTURES) {
   describe(fixture, () => {
-    const meta = JSON.parse(readFileSync(new URL(metaFile, MOCK), 'utf8'))
-    const mockGlb = readGlb(readFileSync(new URL(glbFile, MOCK)))
+    const meta = JSON.parse(readFileSync(metaFile, 'utf8'))
+    const mockGlb = readGlb(readFileSync(glbFile))
     const glb = mockGlb.positions
     const base = gatherFromGlb(glb, meta)
     // Üçgenler topo köşeleri üzerinden: UV dikişinde bölünmüş GLB köşeleri aynı topo köşesine düşer.
@@ -120,9 +136,25 @@ for (const [fixture, metaFile, glbFile] of FIXTURES) {
         expect(base).toEqual(copy)
       })
 
-      it('eğrilik düzeltme %100 simetrik kafada etkisiz', () => {
+      // Örnek kafalar (mock, flame_mean) tam simetrik üretildi; gerçek yüz hiçbir zaman değildir.
+      it.skipIf(fixture.startsWith('fit:'))('eğrilik düzeltme %100 simetrik kafada etkisiz', () => {
         const out = applyTools(base, meta, { deviation_correction: 100 })
         expect(measureProbe(out, meta, 'deviation_correction')).toBeLessThan(0.05)
+      })
+
+      it('eğrilik düzeltme %100: tam ağırlıklı köşeler simetrik olur, toplam asimetri artmaz', () => {
+        const t = meta.tools.find((x) => x.id === 'deviation_correction')
+        const out = applyTools(base, meta, { deviation_correction: 100 })
+        const pairErr = (P, v) => {
+          const m = meta.mirror[v]
+          return Math.hypot(P[3 * v] + P[3 * m], P[3 * v + 1] - P[3 * m + 1], P[3 * v + 2] - P[3 * m + 2])
+        }
+        t.vertices.forEach((v, k) => {
+          const wm = t.weights[t.vertices.indexOf(meta.mirror[v])] ?? 0
+          if (t.weights[k] >= 0.999 && wm >= 0.999) expect(pairErr(out, v)).toBeLessThan(0.01)
+        })
+        expect(measureProbe(out, meta, 'deviation_correction'))
+          .toBeLessThanOrEqual(measureProbe(base, meta, 'deviation_correction') + 1e-6)
       })
     })
 
@@ -165,6 +197,51 @@ for (const [fixture, metaFile, glbFile] of FIXTURES) {
         const line = new Float32Array([0, 0, 0, s, 0, 0, 2 * s, 0, 0])
         expect(countFlippedTriangles([0, 1, 2], line, new Float32Array([0, 0, 0, -s, 0, 0, 0, s, 0]))).toBe(0)
         expect(countFlippedTriangles([0, 1, 2], before, line)).toBe(1)
+      })
+
+      it('limitToFoldFree: katlayan değerde son geçerli step değerinde durur', () => {
+        // Tek üçgen; araç 1. köşeyi −X'e iter. Değer ≥ 1 mm olunca üçgen ters döner.
+        const tri = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
+        const m = {
+          tools: [{ id: 't', type: 'translate', unit: 'mm', min: -5, max: 5, step: 0.1,
+            vertices: [1], weights: [1], directions: [[-1, 0, 0]] }],
+        }
+        expect(limitToFoldFree(tri, m, [0, 1, 2], {}, 't', 0.5)).toEqual({ value: 0.5, limited: false })
+        expect(limitToFoldFree(tri, m, [0, 1, 2], {}, 't', -3)).toEqual({ value: -3, limited: false })
+        expect(limitToFoldFree(tri, m, [0, 1, 2], {}, 't', 3)).toEqual({ value: 0.9, limited: true })
+        expect(limitToFoldFree(tri, m, [0, 1, 2], { t: 0.4 }, 't', 9)).toEqual({ value: 0.9, limited: true })
+      })
+
+      it('limitToFoldFree: katlanmış durumdan güvenli yöne çıkılabilir, daha kötüsüne gidilemez', () => {
+        // Geri al/yinele ile t = 2 (katlanmış) gelinmiş olsun.
+        const tri = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
+        const m = {
+          tools: [{ id: 't', type: 'translate', unit: 'mm', min: -5, max: 5, step: 0.1,
+            vertices: [1], weights: [1], directions: [[-1, 0, 0]] }],
+        }
+        expect(limitToFoldFree(tri, m, [0, 1, 2], { t: 2 }, 't', 0)).toEqual({ value: 0, limited: false })
+        expect(limitToFoldFree(tri, m, [0, 1, 2], { t: 2 }, 't', 1.5)).toEqual({ value: 1.5, limited: false })
+      })
+
+      it('limitToFoldFree: sürükleme önbelleği sınırı hatırlar ve sonucu değiştirmez', () => {
+        const tri = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
+        const m = {
+          tools: [{ id: 't', type: 'translate', unit: 'mm', min: -5, max: 5, step: 0.1,
+            vertices: [1], weights: [1], directions: [[-1, 0, 0]] }],
+        }
+        const cache = {}
+        expect(limitToFoldFree(tri, m, [0, 1, 2], {}, 't', 3, cache)).toEqual({ value: 0.9, limited: true })
+        expect(cache).toMatchObject({ id: 't', good: 0.9 })
+        expect(limitToFoldFree(tri, m, [0, 1, 2], {}, 't', 4, cache)).toEqual({ value: 0.9, limited: true })
+        expect(limitToFoldFree(tri, m, [0, 1, 2], {}, 't', 0.5, cache)).toEqual({ value: 0.5, limited: false })
+      })
+
+      it('limitToFoldFree: gerçek kafada uç değerler sınırlanmaz', () => {
+        for (const t of meta.tools) {
+          for (const v of [t.min, t.max]) {
+            expect(limitToFoldFree(base, meta, topoTriangles, {}, t.id, v)).toEqual({ value: v, limited: false })
+          }
+        }
       })
 
       it('countFlippedTriangles: aynı konumda 0, aynalanmış üçgende 1', () => {
@@ -230,15 +307,10 @@ for (const [fixture, metaFile, glbFile] of FIXTURES) {
     })
 
     describe('measurements', () => {
-      // nasofrontal tanımı §8.7'ye göre değişti (nasion-rhinion; önce nasion-pronasale). Efsun
-      // make_mock.py ve tools.py'yi aynı tanıma çekip mock'u yeniden üretince bu istisna silinir.
-      const DEFINITION_CHANGED = new Set(['nasofrontal_deg'])
-
-      it('mock meta measurements_before ile aynı', () => {
+      // Backend (tools.py measurements) ile aynı tanım: alın-burun = glabella-nasion-rhinion (PR #23).
+      it('meta measurements_before ile aynı (backend ve frontend aynı tanım)', () => {
         const m = measurements(base, meta)
-        for (const [k, v] of Object.entries(meta.measurements_before)) {
-          if (!DEFINITION_CHANGED.has(k)) expect(m[k]).toBeCloseTo(v, 0)
-        }
+        for (const [k, v] of Object.entries(meta.measurements_before)) expect(m[k]).toBeCloseTo(v, 0)
       })
 
       it('alın-burun açısı glabella-nasion-rhinion üçlüsünden', () => {
@@ -259,32 +331,49 @@ for (const [fixture, metaFile, glbFile] of FIXTURES) {
         expect(after).toBeGreaterThan(before)
       })
 
-      it('her ölçümün etiketi var; referans bandı ya var ya bilinçli olarak null', () => {
+      it('her ölçümün etiketi ve iki referans alanı (tipik, estetik) var; yoksa bilinçli null', () => {
         for (const k of Object.keys(measurements(base, meta))) {
           expect(MEASUREMENT_LABELS[k]).toBeTruthy()
-          expect(k in MEASUREMENT_REFS).toBe(true)
+          expect('typical' in MEASUREMENT_REFS[k] && 'aesthetic' in MEASUREMENT_REFS[k]).toBe(true)
+          for (const b of [MEASUREMENT_REFS[k].typical, MEASUREMENT_REFS[k].aesthetic]) {
+            if (b) expect(b.min < b.max && b.note.length > 10).toBe(true) // kaynaksız bant yok
+          }
         }
       })
 
-      it('measurementStatus: bant içi in, dışı out, bant yoksa null', () => {
-        expect(measurementStatus('nasolabial_deg', 95)).toBe('in')
-        expect(measurementStatus('nasolabial_deg', 90)).toBe('in')
-        expect(measurementStatus('nasolabial_deg', 120)).toBe('out')
-        expect(measurementStatus('goode_ratio', 0.5)).toBe('out')
+      it('measurementStatus tipik aralığa göre: içi in, dışı out, bant yoksa null', () => {
+        expect(measurementStatus('nasolabial_deg', 110)).toBe('in')
+        expect(measurementStatus('nasolabial_deg', 90)).toBe('out') // estetik hedefte ama tipik değil
+        expect(measurementStatus('nasofrontal_deg', 140)).toBe('in')
+        expect(measurementStatus('nasofrontal_deg', 125)).toBe('out')
+        expect(measurementStatus('goode_ratio', 0.5)).toBe(null) // tipik bant yok
         expect(measurementStatus('nasal_length_mm', 50)).toBe(null)
         expect(measurementStatus('nasolabial_deg', Number.NaN)).toBe(null)
       })
 
-      it('measurementStatus: bant sınırları dahil (min/max, goode 0.6)', () => {
+      it('inAestheticTarget estetik hedefe göre; bandText', () => {
+        expect(inAestheticTarget('nasolabial_deg', 100)).toBe(true)
+        expect(inAestheticTarget('nasolabial_deg', 110)).toBe(false)
+        expect(inAestheticTarget('goode_ratio', 0.6)).toBe(true)
+        expect(inAestheticTarget('nasal_length_mm', 50)).toBe(null)
+        expect(bandText(MEASUREMENT_REFS.nasofrontal_deg.typical)).toBe('130–146')
+        expect(bandText(null)).toBe('—')
+      })
+
+      it('bant sınırları dahil (min/max), hemen dışı hariç', () => {
         for (const [k, r] of Object.entries(MEASUREMENT_REFS)) {
-          if (!r) continue
-          expect(measurementStatus(k, r.min)).toBe('in')
-          expect(measurementStatus(k, r.max)).toBe('in')
-          expect(measurementStatus(k, r.max + 0.001)).toBe('out')
-          expect(measurementStatus(k, r.min - 0.001)).toBe('out')
+          if (r.typical) {
+            expect(measurementStatus(k, r.typical.min)).toBe('in')
+            expect(measurementStatus(k, r.typical.max)).toBe('in')
+            expect(measurementStatus(k, r.typical.max + 0.001)).toBe('out')
+            expect(measurementStatus(k, r.typical.min - 0.001)).toBe('out')
+          }
+          if (r.aesthetic) {
+            expect(inAestheticTarget(k, r.aesthetic.max)).toBe(true)
+            expect(inAestheticTarget(k, r.aesthetic.max + 0.001)).toBe(false)
+          }
         }
-        expect(measurementStatus('goode_ratio', 0.6)).toBe('in')
-        expect(measurementStatus('goode_ratio', Infinity)).toBe(null)
+        expect(measurementStatus('nasofrontal_deg', Infinity)).toBe(null)
       })
 
       it('columella landmark yoksa pronasale yedeği: değerler sonlu', () => {

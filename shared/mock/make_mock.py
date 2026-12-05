@@ -11,6 +11,7 @@ GLB köşe sayısı topo köşe sayısından fazladır ve `glb_to_topo` gerçek 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -183,7 +184,7 @@ def main():
         "schema": "prosicht.changes/1",
         "subject": "kisi1",
         "created_at": "2026-12-06T12:41:10+03:00",
-        "model": {"file": "kisi1_original.glb", "sha256": "mock", "job_id": "mock", "level": "refined"},
+        "model": {"file": "kisi1_original.glb", "sha256": hashlib.sha256((OUT / "mock_head.glb").read_bytes()).hexdigest(), "job_id": "mock", "level": "refined"},
         "units": {"length": "mm", "angle": "deg", "model": "m"},
         "frame": "+X kişinin solu, +Y yukarı, +Z ileri; Frankfort",
         "scale": {"method": "iris", "uncertainty_pct": 5.5},

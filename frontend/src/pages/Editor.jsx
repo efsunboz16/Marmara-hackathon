@@ -2,13 +2,36 @@
 // Sahip: Talha (GOREVLER §6.2; görüntüleyici, düzen, araç mantığı).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { exportPackage, fetchArrayBuffer, fetchJson, resolveUrl, USE_MOCK } from '../api'
-import { buildChanges, downloadJson, sha256Hex } from '../features/exportPackage'
+import {
+  buildChanges,
+  downloadJson,
+  safeSubject,
+  sha256Hex,
+  SUBJECTS,
+  validateChanges,
+} from '../features/exportPackage'
+import { buildPafta, downloadBlob } from '../features/pafta'
 import { createMeasureOverlay } from '../features/measureOverlay'
 import { createHistory } from '../tools/history'
-import { MEASUREMENT_LABELS, MEASUREMENT_REFS, measurements, measurementStatus } from '../tools/measure'
-import { applyTools, maxDisplacement } from '../tools/noseTools'
+import {
+  bandText,
+  inAestheticTarget,
+  MEASUREMENT_LABELS,
+  MEASUREMENT_REFS,
+  measurements,
+  measurementStatus,
+} from '../tools/measure'
+import { diffColors, diffScale, legendGradient, signedDisplacement, topoNormals } from '../features/diffmap'
+import { applyTools, limitToFoldFree, maxDisplacement, toolById } from '../tools/noseTools'
 import { VIEW_LABELS } from '../viewer/cameras'
 import { Viewer } from '../viewer/Viewer'
+
+const UNIT = { mm: 'mm', deg: '°', '%': '%' }
+// Kaydırıcıyı klavyeyle değiştiren tuşlar (Tab vb. geçmişe kayıt açmasın).
+// Ağır senkron iş (pafta çizimi) başlamadan durum yazısı ekrana gelsin.
+const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)))
+const SLIDER_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'])
+const fmt = (t, v) => `${v.toFixed(t.step < 1 ? 1 : 0)}${t.unit === 'deg' ? '' : ' '}${UNIT[t.unit] ?? t.unit}`
 
 export default function Editor({ job, elapsedS, onBack }) {
   const box = useRef(null)
@@ -25,9 +48,22 @@ export default function Editor({ job, elapsedS, onBack }) {
   const [mode, setMode] = useState('single')
   const [curtain, setCurtain] = useState(0.5)
   const [showMeas, setShowMeas] = useState(false)
+  const [showDiff, setShowDiff] = useState(false)
+  const [faces, setFaces] = useState(null) // topo üçgenleri (viewer.topoFaces), yüklemeden sonra
   const [exportInfo, setExportInfo] = useState(null)
+  const [subject, setSubject] = useState(() => safeSubject(localStorage.getItem('prosicht.subject')))
+  const pickSubject = (s) => {
+    setSubject(s)
+    localStorage.setItem('prosicht.subject', s)
+  }
   const [error, setError] = useState(null)
+  const [foldWarn, setFoldWarn] = useState(null)
   const [, bump] = useState(0) // geri al düğmelerinin durumu için
+  // Olay işleyicileri için güncel değerler (hızlı kaydırmada render beklenmez; slide da anında yazar).
+  const valuesRef = useRef(values)
+  useEffect(() => {
+    valuesRef.current = values
+  }, [values])
 
   // Yükle
   useEffect(() => {
@@ -45,6 +81,7 @@ export default function Editor({ job, elapsedS, onBack }) {
         const b = await v.load(buf.slice(0), m)
         if (cancelled) return
         overlay.current = createMeasureOverlay(v)
+        setFaces(v.topoFaces)
         setMeta(m)
         setBase(b)
       } catch (e) {
@@ -77,11 +114,38 @@ export default function Editor({ job, elapsedS, onBack }) {
       overlay.current?.setView(view)
     }
   }, [showMeas, meta, base, edited, view])
+  // Fark haritası (F16): sonrası − öncesi, öncesi yüzey normali boyunca (mm). Kaydırıcıyla anlık güncellenir.
+  const baseNormals = useMemo(() => (base && faces ? topoNormals(base, faces) : null), [base, faces])
+  const diff = useMemo(() => {
+    if (!showDiff || !meta || !edited || !baseNormals) return null
+    const signed = signedDisplacement(base, edited, faces, baseNormals)
+    const scale = diffScale(signed)
+    return { ...scale, colors: diffColors(signed, scale.max, meta.topology.glb_to_topo) }
+  }, [showDiff, meta, base, edited, faces, baseNormals])
+  useEffect(() => viewer.current?.setDiffColors(diff?.colors ?? null), [diff])
+
   const toggleMeas = () => {
     if (!showMeas && !['right90', 'left90'].includes(view)) goView('right90') // çizgiler profilde okunur
     setShowMeas((s) => !s)
   }
 
+  // Perde tutamacı: görüntüleyicinin üstünde sürüklenebilir dikey çizgi (OrbitControls'a geçmez).
+  const startCurtainDrag = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    const rect = box.current.getBoundingClientRect()
+    const move = (ev) => setCurtain(Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width)))
+    const up = () => {
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
+    }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+  }
   const goView = (id) => {
     setView(id)
     viewer.current?.setView(id)
@@ -91,40 +155,108 @@ export default function Editor({ job, elapsedS, onBack }) {
     goView(t.view) // araç seçilince ilgili görünüme geç (F6)
   }
   const setValue = (id, v) => setValues((s) => ({ ...s, [id]: v }))
-  const commit = (id, to) => {
-    history.commit(id, dragFrom.current[id] ?? 0, to)
+  // Kaydırıcı: yüzeyi katlayan (ters üçgen) değer uygulanmaz; katlanmadan gidilebilen son değerde
+  // durulur ve uyarı gösterilir (ARCH §7.1). Geri al/yinele doğrudan uygulanır; o durumdan çıkış
+  // limitToFoldFree'de serbesttir (katlanmayı azaltan hareket).
+  const foldCache = useRef({}) // bulunan sınır: aynı araç + aynı öteki değerler için yeniden aranmaz
+  const slide = (id, v) => {
+    const faces = viewer.current?.topoFaces
+    if (!meta || !base || !faces) return setValue(id, v)
+    const r = limitToFoldFree(base, meta, faces, valuesRef.current, id, v, foldCache.current)
+    const t = toolById(meta, id)
+    setFoldWarn(r.limited ? { id, text: `${fmt(t, v)} yüzeyi katlıyor; ${fmt(t, r.value)} değerinde durduruldu.` } : null)
+    valuesRef.current = { ...valuesRef.current, [id]: r.value }
+    setValue(id, r.value)
+  }
+  const startDrag = (id) => {
+    dragFrom.current[id] ??= valuesRef.current[id] ?? 0
+  }
+  const commit = (id) => {
+    if (!(id in dragFrom.current)) return // sürükleme/tuş başlangıcı yok: kaydedilecek değişiklik yok
+    const to = valuesRef.current[id] ?? 0 // uygulanan (sınırlanmış olabilir) değer
+    history.commit(id, dragFrom.current[id], to)
     delete dragFrom.current[id]
     bump((x) => x + 1)
   }
   const undo = () => {
     const r = history.undo()
     if (r) setValue(r.tool, r.value)
+    setFoldWarn(null)
     bump((x) => x + 1)
   }
   const redo = () => {
     const r = history.redo()
     if (r) setValue(r.tool, r.value)
+    setFoldWarn(null)
     bump((x) => x + 1)
   }
   const reset = () => {
     history.reset(values)
     setValues({})
+    setFoldWarn(null)
+    dragFrom.current = {}
     bump((x) => x + 1)
   }
 
+  const makeChanges = async () => buildChanges({
+    meta, job, values, history: history.entries(), base, edited, measBefore, measAfter,
+    glbSha256: await sha256Hex(glbBuf.current), maxDisplacementMm: maxDisplacement(base, edited), subject,
+  })
+
+  // Pafta görüntüleyicinin geçici durumunu değiştirir (çizgiler, fark haritası); sonra ekrandaki duruma dönülür.
+  const makePafta = (changes) => {
+    try {
+      return buildPafta({ viewer: viewer.current, overlay: overlay.current, meta, base, edited, faces, changes, measBefore, measAfter })
+    } finally {
+      overlay.current?.setVisible(showMeas)
+      if (showMeas) overlay.current?.update(base, edited, meta)
+      overlay.current?.setView(view)
+      viewer.current?.setDiffColors(diff?.colors ?? null)
+    }
+  }
+
+  const [busy, setBusy] = useState(null)
   const doExport = async () => {
     setError(null)
+    setBusy('Teslim paketi hazırlanıyor…')
+    await nextPaint()
     try {
-      const changes = buildChanges({
-        meta, job, values, history: history.entries(), base, edited, measBefore, measAfter,
-        glbSha256: await sha256Hex(glbBuf.current), maxDisplacementMm: maxDisplacement(base, edited),
-      })
-      // TODO(Üye4): pafta.js ile PDF üret ve ikinci argüman olarak gönder.
-      const res = await exportPackage(job.job_id, changes, null)
-      if (res.mock || !res.zip_url) downloadJson(changes, 'kisi1_changes.json')
-      setExportInfo(res)
+      const changes = await makeChanges()
+      // Şema denetimi teslimi ENGELLEMEZ (test üretiminde süre kritik); sorun varsa ekranda yazar.
+      const problems = validateChanges(changes, meta)
+      const warnings = problems.length ? [`changes.json uyarısı: ${problems.join('; ')}`] : []
+      // Pafta üretilemezse paket paftasız gider (teslim engellenmez).
+      let pafta = null
+      try {
+        pafta = makePafta(changes)
+      } catch (e) {
+        warnings.push(`Pafta üretilemedi, paket paftasız: ${e.message}`)
+      }
+      const res = await exportPackage(job.job_id, changes, pafta?.base64 ?? null)
+      if (res.mock || !res.zip_url) {
+        downloadJson(changes, `${changes.subject}_changes.json`)
+        if (pafta) downloadBlob(pafta.blob, pafta.filename)
+      }
+      setExportInfo({ ...res, subject: changes.subject })
+      if (warnings.length) setError(warnings.join(' · '))
     } catch (e) {
       setError(`Dışa aktarılamadı: ${e.message}`)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const doPafta = async () => {
+    setError(null)
+    setBusy('Pafta hazırlanıyor…')
+    await nextPaint()
+    try {
+      const pafta = makePafta(await makeChanges())
+      downloadBlob(pafta.blob, pafta.filename)
+    } catch (e) {
+      setError(`Pafta üretilemedi: ${e.message}`)
+    } finally {
+      setBusy(null)
     }
   }
 
@@ -135,11 +267,36 @@ export default function Editor({ job, elapsedS, onBack }) {
       <div className="viewer-col">
         <div className="viewer" ref={box}>
           {mode === 'curtain' && (
-            <input className="curtain" type="range" min="0" max="1" step="0.001" value={curtain}
-              onChange={(e) => setCurtain(+e.target.value)} aria-label="Perde" />
+            <div className="curtain-handle" style={{ left: `${curtain * 100}%` }}
+              role="slider" tabIndex={0} aria-label="Perde (öncesi solda, sonrası sağda)"
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(curtain * 100)}
+              onPointerDown={startCurtainDrag}
+              onKeyDown={(e) => {
+                const d = { ArrowLeft: -0.02, ArrowRight: 0.02, Home: -1, End: 1 }[e.key]
+                if (d) { e.preventDefault(); setCurtain((c) => Math.min(1, Math.max(0, c + d))) }
+              }}>
+              <span className="knob" aria-hidden="true">⟷</span>
+            </div>
           )}
           {mode !== 'single' && <span className="tag left">Öncesi</span>}
-          {mode !== 'single' && <span className="tag right">Sonrası</span>}
+          <span className="tag right">{mode === 'single' ? 'Sonrası (düzenlenmiş)' : 'Sonrası'}</span>
+          {diff && (
+            <div className={`diff-legend ${mode === 'single' ? '' : 'right'}`} role="img"
+              aria-label={`Fark haritası lejantı: mavi içeri, kırmızı dışarı, ölçek artı eksi ${diff.max} milimetre`}>
+              <div className="diff-title">Fark haritası: sonrası − öncesi (mm)</div>
+              <div className="diff-bar" style={{ background: legendGradient() }} />
+              <div className="diff-ticks"><span>−{diff.max}</span><span>0</span><span>+{diff.max}</span></div>
+              <div className="diff-ticks sub"><span>içeri (küçültme)</span><span>dışarı (büyütme)</span></div>
+              <div className="diff-peak">
+                {diff.peak === 0 ? 'Değişiklik yok' : (
+                  <>
+                    <span>En çok içeri: {diff.inward < -0.05 ? `−${Math.abs(diff.inward).toFixed(1)} mm` : '—'}</span>
+                    <span>En çok dışarı: {diff.outward > 0.05 ? `+${diff.outward.toFixed(1)} mm` : '—'}</span>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
         </div>
         <div className="toolbar">
           {Object.entries(VIEW_LABELS).map(([id, label]) => (
@@ -151,6 +308,7 @@ export default function Editor({ job, elapsedS, onBack }) {
           ))}
           <span className="sep" />
           <button className={showMeas ? 'on' : ''} onClick={toggleMeas} disabled={!meta}>Ölçüm çizgileri</button>
+          <button className={showDiff ? 'on' : ''} onClick={() => setShowDiff((s) => !s)} disabled={!meta}>Fark haritası</button>
         </div>
       </div>
 
@@ -169,13 +327,16 @@ export default function Editor({ job, elapsedS, onBack }) {
               <div key={t.id} className={`tool ${active === t.id ? 'active' : ''}`} onClick={() => selectTool(t)}>
                 <div className="tool-head">
                   <span>{t.label}</span>
-                  <span className="val">{(values[t.id] ?? 0).toFixed(t.step < 1 ? 1 : 0)} {t.unit}</span>
+                  <span className="val">{fmt(t, values[t.id] ?? 0)}</span>
                 </div>
                 <input type="range" min={t.min} max={t.max} step={t.step} value={values[t.id] ?? 0}
-                  onPointerDown={() => { dragFrom.current[t.id] ??= values[t.id] ?? 0 }}
-                  onChange={(e) => setValue(t.id, +e.target.value)}
-                  onPointerUp={(e) => commit(t.id, +e.target.value)}
-                  onKeyUp={(e) => commit(t.id, +e.target.value)} />
+                  onPointerDown={() => startDrag(t.id)}
+                  onKeyDown={(e) => SLIDER_KEYS.has(e.key) && startDrag(t.id)}
+                  onChange={(e) => slide(t.id, +e.target.value)}
+                  onPointerUp={() => commit(t.id)}
+                  onKeyUp={(e) => SLIDER_KEYS.has(e.key) && commit(t.id)}
+                  onBlur={() => commit(t.id)} />
+                {foldWarn?.id === t.id && <p className="warn warn" role="status">{foldWarn.text}</p>}
               </div>
             ))}
           </div>
@@ -190,30 +351,50 @@ export default function Editor({ job, elapsedS, onBack }) {
         {measBefore && (
           <>
             <table className="meas">
-              <thead><tr><th /><th>Öncesi</th><th>Sonrası</th><th>Referans</th></tr></thead>
+              <thead><tr><th /><th>Öncesi</th><th>Sonrası</th><th>Tipik</th><th>Estetik hedef</th></tr></thead>
               <tbody>
                 {Object.entries(MEASUREMENT_LABELS).map(([k, label]) => {
-                  const ref = MEASUREMENT_REFS[k]
+                  const { typical, aesthetic } = MEASUREMENT_REFS[k]
+                  const hit = inAestheticTarget(k, measAfter?.[k])
                   return (
                     <tr key={k}>
                       <td>{label}</td>
                       <td className={measurementStatus(k, measBefore[k]) ?? ''}>{measBefore[k]}</td>
                       <td className={measurementStatus(k, measAfter?.[k]) ?? ''}>{measAfter?.[k]}</td>
-                      <td className="ref" title={ref?.note}>{ref ? `${ref.min}–${ref.max}` : '—'}</td>
+                      <td className="ref" title={typical?.note}>{bandText(typical)}</td>
+                      <td className={`ref ${hit ? 'hit' : ''}`} title={aesthetic?.note}>
+                        {bandText(aesthetic)}{hit ? ' ✓' : ''}
+                      </td>
                     </tr>
                   )
                 })}
               </tbody>
             </table>
-            <p className="hint small">Yeşil: referans aralığında, turuncu: dışında. Bilgi amaçlıdır, klinik tavsiye değildir.</p>
+            <p className="hint small">
+              Renk tipik aralığa göre (nüfus ortalaması ± 1 SS): yeşil içinde, turuncu dışında. ✓: sonrası
+              estetik hedefte. Kaynak için aralığın üstüne gelin. Bilgi amaçlıdır, klinik tavsiye değildir.
+            </p>
           </>
         )}
 
         <div className="row">
-          <button className="primary" onClick={doExport} disabled={!meta}>Teslim paketini indir</button>
+          {/* Test üretiminde 3 kişi: dosya adları kisiN_* olur (§8.13). Seçim tarayıcıda hatırlanır. */}
+          <label className="subject">
+            Kişi{' '}
+            <select value={subject} onChange={(e) => pickSubject(e.target.value)} aria-label="Teslim edilen kişi">
+              {SUBJECTS.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </label>
+          <button className="primary" onClick={doExport} disabled={!meta || !!busy}>Teslim paketini indir</button>
+          <button onClick={doPafta} disabled={!meta || !!busy}>Pafta (PDF)</button>
           <button onClick={onBack}>Yeni kişi</button>
         </div>
-        {exportInfo?.zip_url && <a href={exportInfo.zip_url} download>export.zip ({exportInfo.files.join(', ')})</a>}
+        {busy && <p className="hint" role="status">{busy}</p>}
+        {exportInfo?.zip_url && (
+          <a href={exportInfo.zip_url} download={`${exportInfo.subject}_teslim.zip`}>
+            {exportInfo.subject}_teslim.zip ({exportInfo.files.join(', ')})
+          </a>
+        )}
         {error && <p className="error">{error}</p>}
       </aside>
     </section>

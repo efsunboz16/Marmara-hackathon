@@ -60,6 +60,7 @@ Tam sözleşme, JSON örnekleri ve şemalar: `docs/ARCHITECTURE.md` §12. Deği�
 
 ## Öğrenilen dersler
 <AI aracı aynı hatayı iki kez yaparsa kural buraya eklenir>
+- Windows yolunu (`C:\...\fits\talha`) Python ya da JS string'ine yazarken ham string (`r"..."`) kullan ya da `/` ile yaz. Normal string'de `\f`, `\t`, `\n` kontrol karakterine dönüşür ve yol sessizce bozulur (iki kez oldu: `docs/progress/talha.md`). Yazdıktan sonra `grep` ile kontrol et.
 
 ## Hackathon ritmi
 - Uzun bir oturuma başlamadan önce: `devir yukle` skill'i

@@ -154,11 +154,48 @@ def nearest(P, target, pool):
 
 # Jeodezik etki yarıçapı (mm). tip_rotation ve columella_show uç değerde üçgen ters çeviriyordu (mock ve FLAME);
 # extreme_flips ile ayarlandı. Bölgeler burun maskesiyle sınırlı, dudağa/yanağa taşmaz.
+DEV_SOURCES = ("nasion", "rhinion", "supratip", "pronasale", "columella", "subnasale", "alar_crease_l", "alar_crease_r")
+DEV_CORE_MM, DEV_FALL_MM = 9.0, 6.0    # eğrilik düzeltme: plato yarıçapı ve kenar düşüşü
+
 RADII_MM = {
     "dorsal_hump": 14, "tip_projection": 10, "tip_rotation": 36, "tip_width": 7, "alar_base_width": 9,
     "dorsal_width": 8, "radix": 12, "nasal_length": 20, "columella_show": 12, "alar_flare": 7,
     "deviation_correction": 30, "supratip_break": 6,
 }
+
+
+def dorsum_weights(P: np.ndarray, L: dict[str, int], sag_n: np.ndarray, lat_full: float = 4.0,
+                   lat_zero_top: float = 12.0, lat_zero_bottom: float = 20.0, depth: float = 24.0):
+    """Sırt kemeri bölgesi: top değil, sırt boyunca uzanan yumuşak şerit. → (köşeler, ağırlıklar, probe köşesi).
+
+    Klinik hedef: kemer alma kökten uca düz, pürüzsüz sırt çizgisi; kesit oval kalır (ters-V olmaz).
+    - Sırt boyunca: s = nasion→supratip ekseninde konum (0..1); sin²(π·u), uçlarda eğimi de 0.
+    - Yanal: |x| ≤ lat_full tam, sonra cos² ile 0; sıfır sınırı kökte lat_zero_top, supratipte
+      lat_zero_bottom (burun kökte dar; göz bölgesi korunur).
+    - Derinlik: sırt çizgisinin depth/2 gerisine kadar tam, depth'te 0 (iç yüzey/yanak alınmaz).
+    Ölçüm (scripts/tool_sharpness.py, gerçek kafa, −4 mm): komşu üçgen açısı artışı 41,5° → 11,5°,
+    >10° kırılan kenar 32 → 5; göz bölgesi kayması 1,3 → 0,17 mm.
+    """
+    nas, st = P[L["nasion"]], P[L["supratip"]]
+    axis = st - nas
+    length = float(np.linalg.norm(axis))
+    ax = axis / length
+    s = ((P - nas) @ ax) / length
+    line = nas + np.outer(np.clip(s, 0, 1) * length, ax)
+    behind = (line - P) @ sag_n                                  # + : sırt çizgisinin gerisinde
+    u = np.clip(s, 0, 1)                                         # nasion ve uç sabit: probe doğrusu kaymaz
+    along = np.sin(np.pi * u) ** 2
+    x = np.abs(P[:, 0])
+    zero = lat_zero_top + (lat_zero_bottom - lat_zero_top) * np.clip(s, 0, 1)
+    q = np.clip((x - lat_full) / np.maximum(zero - lat_full, 1e-6), 0, 1)
+    lat = np.cos(0.5 * np.pi * q) ** 2
+    dz = np.clip(1 - (behind - 0.5 * depth) / (0.5 * depth), 0, 1)
+    w = along * lat * dz * (P[:, 2] > nas[2] - 25)
+    mid = np.flatnonzero((x < 2) & (w > 0))
+    probe = int(mid[np.argmax(w[mid])]) if len(mid) else int(np.argmax(w))
+    w = np.minimum(w / w[probe], 1.0)                            # sözleşme: probe köşesinde ağırlık 1
+    idx = np.flatnonzero(w > 1e-3)
+    return idx, w[idx], probe
 
 
 def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict | None = None, mirror=None):
@@ -199,8 +236,7 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
 
     lateral = lambda idx: [[0.5 * np.sign(P[i, 0]) if abs(P[i, 0]) > 1e-6 else 0.0, 0, 0] for i in idx]  # noqa: E731
 
-    hump = L["rhinion"]
-    idx, w = region([hump], R["dorsal_hump"])
+    idx, w, hump = dorsum_weights(P, L, sag_n)
     add("dorsal_hump", "Burun sırtı kemeri", "temel", "mm", -4, 2, 0.1, "right90", "translate",
         idx, w, [sag_n] * len(idx),
         probe={"kind": "point_line_distance", "vertex": hump, "line": ["nasion", "pronasale"]})
@@ -260,11 +296,13 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
     add("alar_flare", "Kanat açıklığı", "ek", "mm", -2, 2, 0.1, "bottom", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [fl, fr]})
 
-    mid_nose = nearest(P, (nas + prn) / 2 + np.array([0, 0, 3]), face_side)
-    idx, w = region([mid_nose], R["deviation_correction"])
+    # Plato: burun gövdesi (noktalara jeodezik ≤ DEV_CORE_MM) tam ağırlık 1, sonraki DEV_FALL_MM'de yumuşakça 0.
+    # Tek merkezden Wendland iken yalnız 1 köşe tam ağırlıktaydı: %100'de asimetri yalnız %19 düzeliyordu (Talha).
+    src = [L[k] for k in DEV_SOURCES if k in L]
+    d = geodesic(g, src, limit=DEV_CORE_MM + DEV_FALL_MM)
+    full = np.where(d <= DEV_CORE_MM, 1.0, wendland((d - DEV_CORE_MM) / DEV_FALL_MM))
+    full[~np.isfinite(d)] = 0.0
     # Ağırlık ayna eşleriyle simetrik: p ve eşi aynı oranda hareket eder, %100'de tam simetri.
-    full = np.zeros(len(P))
-    full[idx] = w
     full = (full + full[mirror]) / 2
     idx = np.where(full > 1e-3)[0]
     w = full[idx]

@@ -234,9 +234,11 @@ def _rot_z(deg: float) -> np.ndarray:
 
 
 def init_profile_pose(chain_m: np.ndarray, prn_m: np.ndarray, sil: _Sil, f_px: float, depth_m: float,
-                      iters: int = 100, device="cpu", tilts=range(-20, 21, 5)):
+                      iters: int = 100, device="cpu", tilts=range(-20, 21, 5), stride: int = 2):
     """Burun ucu adayı × baş eğikliği (görüntü düzleminde) hipotezlerini TOPLU olarak yalnız pozla hizalar,
-    en düşük kayıplıyı seçer. → (rvec, tvec, kayıp, eğiklik°)."""
+    en düşük kayıplıyı seçer. → (rvec, tvec, kayıp, eğiklik°).
+    Hız: kontur seyreltilir (contour_t zaten her 2. piksel; stride=2 → her 4. piksel). Hipotez budama denendi ve
+    bırakıldı: doğru hipotez ilk 30-50 iterasyonda yavaş yakınsıyor, erken elenirse poz kayıyor (sentetik test)."""
     import cv2
     import torch
 
@@ -258,7 +260,7 @@ def init_profile_pose(chain_m: np.ndarray, prn_m: np.ndarray, sil: _Sil, f_px: f
     sil.set_band(sil.top, sil.top + 1.3 * h_px)
     scale = 0.7 * h_px                                              # sabit ölçek: hipotez kayıpları kıyaslanabilir
     W, H = pv.width, pv.height
-    C = sil.contour_t
+    C = sil.contour_t[::stride]                                     # başlangıç için seyrek kontur yeterli
     w = sil.w if sil.w is not None else torch.ones(len(P), device=device)
     seg_w = (w[:-1] + w[1:]) / 2
 
@@ -457,9 +459,11 @@ def _band_iou(V, faces, R, t, f, pv: ProfileView, chain_uv) -> float:
     return float((a & b).sum() / u) if u else 0.0
 
 
-def heldout_error_mm(V_m: np.ndarray, chain: np.ndarray, pv: ProfileView, depth_m: float, iters: int = 100) -> float:
+def heldout_error_mm(V_m: np.ndarray, chain: np.ndarray, pv: ProfileView, depth_m: float, iters: int = 100,
+                     win: np.ndarray | None = None):
     """Şekli SABİT modelin, fit'te kullanılmamış bir profil fotoğrafındaki siluet hatası (mm). Yalnız poz
-    aranır (init_profile_pose); şekil bu fotoğraftan hiç öğrenmediği için genelleme ölçüsüdür."""
+    aranır (init_profile_pose); şekil bu fotoğraftan hiç öğrenmediği için genelleme ölçüsüdür.
+    win verilirse (zincir içi sıra, ör. nose_refine.nose_window) → (tüm zincir mm, yalnız o pencere mm)."""
     import torch
 
     from .fit import _project
@@ -471,4 +475,7 @@ def heldout_error_mm(V_m: np.ndarray, chain: np.ndarray, pv: ProfileView, depth_
     uv = _project(torch.tensor(V_m[chain], dtype=torch.float32), rvec, tvec, f, pv.width / 2, pv.height / 2).numpy()
     sil.set_band(uv[:, 1].min(), uv[:, 1].max())
     z = float((V_m[chain] @ _rodrigues(rvec).numpy().T + tvec.numpy())[:, 2].mean())
-    return sil.err_px(uv) * z / f * 1000.0
+    mm = sil.err_px(uv) * z / f * 1000.0
+    if win is None:
+        return mm
+    return mm, sil.err_px(uv[win]) * z / f * 1000.0

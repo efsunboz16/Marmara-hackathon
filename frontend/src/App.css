@@ -37,8 +37,26 @@ button.primary { background: #1f6feb; color: #fff; border-color: #1f6feb; }
 .viewer-col { display: flex; flex-direction: column; gap: 0.5rem; }
 .viewer { position: relative; height: 72vh; border-radius: 8px; overflow: hidden; background: #eef0f3; }
 .viewer canvas { display: block; }
-.viewer .curtain { position: absolute; bottom: 12px; left: 5%; width: 90%; z-index: 2; }
-.viewer .tag { position: absolute; top: 8px; padding: 0.1rem 0.5rem; background: rgba(0,0,0,0.55); color: #fff; border-radius: 4px; font-size: 0.8rem; }
+/* Perde tutamacı: tam yükseklikte ince çizgi + ortada tutma düğmesi; geniş görünmez tutma alanı. */
+.viewer .curtain-handle { position: absolute; top: 0; bottom: 0; width: 28px; margin-left: -14px; z-index: 2;
+  cursor: ew-resize; touch-action: none; display: flex; align-items: center; justify-content: center; }
+.viewer .curtain-handle::before { content: ''; position: absolute; top: 0; bottom: 0; left: 13px; width: 2px;
+  background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.25); }
+.viewer .curtain-handle .knob { position: relative; width: 34px; height: 34px; border-radius: 50%; background: #fff;
+  color: #1f3a5f; font-size: 1rem; display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.35); }
+.viewer .curtain-handle:focus-visible .knob { outline: 3px solid #1f6feb; }
+/* Fark haritası lejantı: görüntüleyicinin sol altında; metin metin renginde, renk yalnız çubukta. */
+.viewer .diff-legend { position: absolute; left: 12px; bottom: 12px; width: 240px; z-index: 3; padding: 0.5rem 0.65rem;
+  background: rgba(255,255,255,0.92); border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.18); font-size: 0.78rem; color: #1b1f24; }
+.viewer .diff-title { font-weight: 600; margin-bottom: 0.3rem; }
+.viewer .diff-bar { height: 10px; border-radius: 4px; }
+.viewer .diff-ticks { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.viewer .diff-ticks.sub { color: #555; }
+.viewer .diff-legend.right { left: auto; right: 12px; }
+.viewer .diff-peak { margin-top: 0.3rem; font-weight: 600; font-variant-numeric: tabular-nums;
+  display: flex; flex-direction: column; gap: 1px; }
+.viewer .tag { position: absolute; top: 8px; padding: 0.15rem 0.55rem; background: rgba(0,0,0,0.55); color: #fff; border-radius: 4px; font-size: 0.85rem; z-index: 3; }
 .viewer .tag.left { left: 8px; }
 .viewer .tag.right { right: 8px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 0.35rem; }
@@ -61,7 +79,11 @@ button.primary { background: #1f6feb; color: #fff; border-color: #1f6feb; }
 .meas td:first-child { text-align: left; }
 .meas td.in { color: #1d6b38; font-weight: 600; }
 .meas td.out { color: #b0620a; font-weight: 600; }
-.meas td.ref { color: #777; font-size: 0.8rem; cursor: help; }
+.meas td.ref { color: #777; font-size: 0.8rem; cursor: help; white-space: nowrap; }
+.meas th { font-size: 0.8rem; white-space: nowrap; }
+.meas td.ref.hit { color: #1d6b38; font-weight: 600; }
+.subject { display: flex; align-items: center; gap: 0.3rem; font-size: 0.9rem; }
+.subject select { font: inherit; padding: 0.35rem 0.4rem; border: 1px solid #c9ccd2; border-radius: 6px; }
 .hint.small { font-size: 0.78rem; margin: 0.2rem 0 0; }
 
 @media (max-width: 900px) {
