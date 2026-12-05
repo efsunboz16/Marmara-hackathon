@@ -40,16 +40,14 @@ def _models(device=None):
     if "flame" not in _CACHE:
         from .flame import FlameModel
 
-        # Cihaz: GPU varsa GPU (FLAME_DEVICE=cpu ile değiştirilebilir). Ölçüm (demo makinesi, RTX 5060,
-        # efsun_honor 5 foto, doku hariç): CPU toplam 35-46 sn (fit 4-6, profil 21-30, burun 8-10),
-        # GPU ~20 sn (fit 7-8, profil 7, burun 4.4). Yalnız fit CPU'da biraz hızlı; toplamda GPU 2 kat.
-        # Sonuç aynı: köşe farkı ort 0,14 mm, maks 0,58 mm; landmark/profil hataları birebir.
+        # Cihaz: CPU (FLAME_DEVICE=cuda ile GPU). Küçük problem (5023 köşe), GPU'da çekirdek ek yükü baskın.
+        # Ölçüm, #33 hız düzeltmesinden sonra (demo makinesi, 16 iş parçacığı + RTX 5060, efsun_honor 5 foto,
+        # doku hariç): CPU 10,1 / 8,8 sn (ilk / ısınmış), CUDA 17,8 / 14,5 sn. Efsun: CPU 13,5, CUDA 19,8 sn.
+        # (#33 öncesi profil aşaması CPU'da 21-30 sn'ydi ve GPU kazanıyordu; artık kazanmıyor.)
         if device is None:
             import os
 
-            import torch
-
-            device = os.getenv("FLAME_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu")
+            device = os.getenv("FLAME_DEVICE") or "cpu"
         _CACHE["flame"] = FlameModel.load(device=device)
         _CACHE["emb"] = load_mp_embedding()
         _CACHE["landmarker"] = Landmarker()

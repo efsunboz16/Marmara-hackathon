@@ -11,6 +11,7 @@ import {
   validateChanges,
 } from '../features/exportPackage'
 import { buildPafta, downloadBlob } from '../features/pafta'
+import { scorecardRows, STATUS_LABEL } from '../features/scorecard'
 import { createMeasureOverlay } from '../features/measureOverlay'
 import { createHistory } from '../tools/history'
 import {
@@ -50,6 +51,8 @@ export default function Editor({ job, elapsedS, onBack }) {
   const [showMeas, setShowMeas] = useState(false)
   const [showDiff, setShowDiff] = useState(false)
   const [faces, setFaces] = useState(null) // topo üçgenleri (viewer.topoFaces), yüklemeden sonra
+  const [report, setReport] = useState(null) // report.json (benzerlik karnesi)
+  const card = useMemo(() => scorecardRows(report), [report])
   const [exportInfo, setExportInfo] = useState(null)
   const [subject, setSubject] = useState(() => safeSubject(localStorage.getItem('prosicht.subject')))
   const pickSubject = (s) => {
@@ -88,6 +91,13 @@ export default function Editor({ job, elapsedS, onBack }) {
         setError(`Model yüklenemedi: ${e.message}`)
       }
     })()
+    // Benzerlik karnesi: rapor yoksa ya da okunamazsa model yine açılır (yalnız panel "rapor yok" der).
+    const reportUrl = job.result?.report_url
+    if (reportUrl) {
+      fetchJson(resolveUrl(reportUrl))
+        .then((r) => !cancelled && setReport(r))
+        .catch(() => !cancelled && setReport(null))
+    }
     return () => {
       cancelled = true
       overlay.current?.dispose()
@@ -319,6 +329,31 @@ export default function Editor({ job, elapsedS, onBack }) {
           {USE_MOCK && <span className="mock">mock</span>}
         </div>
         {job.warnings?.map((w) => <p key={w.code} className={`warn ${w.severity}`}>{w.message}</p>)}
+
+        <details className="scorecard" open>
+          <summary>Benzerlik karnesi</summary>
+          {card.rows.length > 0 && (
+            <dl>
+              {card.rows.map((r) => (
+                <div key={r.id} className="sc-row" title={r.help}>
+                  <dt>{r.label}</dt>
+                  <dd>
+                    {r.status && (
+                      <span className={`sc-status ${r.status}`}>
+                        <span className="dot" aria-hidden="true" />{STATUS_LABEL[r.status]}
+                      </span>
+                    )}
+                    <span className="sc-value">{r.value}</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {card.note && <p className="hint small">{card.note}</p>}
+          {card.rows.length > 0 && (
+            <p className="hint small">Açıklama için satırın üstüne gelin. "iyi/orta/zayıf" takımın kalite eşiğidir, klinik yargı değildir.</p>
+          )}
+        </details>
 
         {groups.map(([lv, tools]) => (
           <div key={lv} className="tool-group">
