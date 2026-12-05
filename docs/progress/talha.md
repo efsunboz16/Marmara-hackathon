@@ -1,7 +1,7 @@
 # Talha ilerleme notu
 
 ## Son güncelleme
-2026-12-06 01:30 (gölgeleme kararı)
+2026-12-06 02:00 (karne fotoğraf başına; WHENet bulgusu)
 
 ## Biten işler
 - K0: Geliştirme seti fotoğrafları çekildi (repo dışı), Efsun'da.
@@ -100,12 +100,16 @@
   - Kafa: güncel main ile bu makinede üretildi (5 fotoğraf, `refined`, doku + saç kabuğu, uyarı yok, 38 sn; repo dışı `C:/pro-sicht-dev/fits/talha_dokulu/`).
   - Ölçüm (12 araç uç değerde, oynayan köşelerde |oran−1|): 0,35'te ortalama %4,5, sınıra (0,7-1,3) dayanan köşe ort. %1,4, en kötü %7,9 (uç kalkıklığı +15°; burnun alt yüzü). 0,5: %3,7 / %0,6 / %4,8. 0,75: %2,8 / %0,05 / %1,0.
   - Karşılaştırma levhası (öncesi, 0,35, 0,5, 0,75 × 5 araç) gözle incelendi; 0,35'te leke görülmedi, değişim en iyi okunan ayar.
+- GOREVLER §9 görev 12, üçüncü kısım (dal `feat/karne-foto-basina`): karnede "Fotoğraf başına uyum" tablosu (`scorecard.photoRows`).
+  - Her giriş fotoğrafı: açı etiketi, tür (yüz/profil/siluet), ölçü ve durum. Yüz: nokta hatası (px). Profil: profil hatası (mm) + siluet. Siluet (arka/üst): siluet IoU + kenar hatası (siluet fit'i sonrası). Üstten/alttan yüz: "kamera bulundu". Kullanılmayan: nedeni (iş durumundan).
+  - Fit hatasıdır (fotoğraf modele girdi). Altında not: bağımsız doğruluk saklı görünüm testinde (sunum). Her işte saklı test yapılmadı: fotoğraf başına kafa yeniden kurulur (10 fotoğrafta ~5 dk).
+  - Tarayıcıda gerçek raporlarla denendi (bu makinede üretilen etiketsiz koşular).
 
 ## Yarım kalan iş
 - Yok.
 
 ## Sıradaki işler
-(GOREVLER §9 sonrası sıra.) Görev 12'nin kalanı: karnede görünüm başına saklı test hatası (`report.heldout`, Efsun'un görev 9'u gelince). Görev 13: sunum (Ramazan'la).
+(GOREVLER §9 sonrası sıra.) Görev 12 bitti (saklı test karnede değil, sunumda). Görev 13: sunum (Ramazan'la).
 1. (Bitti) README lisans tablosu.
 2. Kaynak doğrulama (sunumdan önce): BJORL 2014 (Türk) çalışmasının ölçüm yöntemi; ikinci bir nokta yöntemi normu (tercihen 3D, Türk ya da Avrupa).
 3. (Bitti: 0,35 kalıyor, "Biten işler") Yeniden gölgeleme gücü.
@@ -169,6 +173,11 @@
 - Talha'nın makinesinde güncel main ile gerçek hat (5 fotoğraf) çalıştı: `level: refined`, 31 sn. Ama `TEXTURE_FAILED` + `HAIR_FAILED`: `models/flame/FLAME_masks.pkl` yok.
 - `texture/bake.py` `_flame_masks()` (yüz çekirdeği), `pipeline/hair.py`, `silpose.py`, `contour.py` bu dosyayı açıyor. Yokken doku düz renge düşüyor; uyarı metni nedeni söylemiyor ("Doku üretilemedi (FileNotFoundError)").
 - Öneri: `scripts/download_models.ps1` maskeyi "[EKSIK] zorunlu" yazsın. İstersen `bake.py` maskesiz çekirdeği atlayıp eski harmanlamayla devam etsin (doku düşmesin). README'yi düzelttim.
+
+### Efsun + Muharrem: WHENet yoksa etiketsiz yüklemede profil hizalaması sessizce kayboluyor
+- Talha'nın makinesinde 5 fotoğraf **etiketsiz** (`inputs["photos"]`) verildi, WHENet modeli yokken: iki 90° profil `kind: "silhouette"` oldu (`yaw_deg: null`). Profil hizalaması ve `nose_profile_err_mm` yok. Sol profilin siluet pozu **−126°** bulundu (doğrusu ~−90°), yine de `used: true`. Uyarı yok.
+- WHENet indirilince (`download_models.ps1`) sonuç etiketli koşuyla birebir aynı: profiller +91/−92°, profil 0,34/0,49 mm, burun 0,32 → 0,26 mm.
+- Demo makinesinde model kurulu, sorun yok. Ama yeni bir makinede kurulumda fark edilmez. Öneri: WHENet yokken etiketsiz yüklemede uyarı (ör. `HEADPOSE_MISSING`), ya da siluet pozu ±90°'ye yakınsa profil hizalamasını yine denemek. README'yi "toplu yüklemede fiilen gerekli" diye düzelttim.
 
 ### Efsun: modelde burun boyu norma göre ~%15-20 kısa (nasion yeri?)
 - `measurements` n-sn: FLAME ortalama kafa 48,9 mm, Talha 46,3 mm. N-Prn 38-42 mm.

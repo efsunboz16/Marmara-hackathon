@@ -11,7 +11,7 @@ import {
   validateChanges,
 } from '../features/exportPackage'
 import { buildPafta, downloadBlob } from '../features/pafta'
-import { scorecardRows, STATUS_LABEL } from '../features/scorecard'
+import { photoRows, scorecardRows, STATUS_LABEL } from '../features/scorecard'
 import { createMeasureOverlay } from '../features/measureOverlay'
 import { createHistory } from '../tools/history'
 import {
@@ -159,6 +159,8 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
   // Görünümler: modeli kuran bütün giriş fotoğrafları (eski 5 yuva + p01, p02, …; GOREVLER §9 görev 12).
   const viewsUsed = job?.views_used ?? report?.views_used
   const ovViews = useMemo(() => overlayViews(meta, viewsUsed), [meta, viewsUsed])
+  // Karne: fotoğraf başına uyum (görev 12). İş durumundaki views_used yalnız kullanılmama nedeni için.
+  const photoList = useMemo(() => photoRows(report, meta, job?.views_used), [report, meta, job])
   const photos = useMemo(
     () => ({ ...normalizePhotos(givenPhotos, ovViews), ...pickedPhotos }),
     [givenPhotos, ovViews, pickedPhotos],
@@ -492,6 +494,35 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
                 </div>
               ))}
             </dl>
+          )}
+          {photoList.length > 0 && (
+            <details className="sc-photos">
+              <summary>
+                Fotoğraf başına uyum ({photoList.filter((r) => r.used).length}/{photoList.length} fotoğraf kullanıldı)
+              </summary>
+              <table>
+                <tbody>
+                  {photoList.map((r) => (
+                    <tr key={r.slot} className={r.used ? '' : 'unused'} title={`${r.file ?? r.slot}: ${r.help}`}>
+                      <th scope="row">{r.label}</th>
+                      <td className="kind">{r.kind}</td>
+                      <td>
+                        {r.status && (
+                          <span className={`sc-status ${r.status}`}>
+                            <span className="dot" aria-hidden="true" />{STATUS_LABEL[r.status]}
+                          </span>
+                        )}{' '}
+                        <span className="sc-value">{r.value}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="hint small">
+                Bu sayılar modele giren fotoğraflarda ölçüldü (fit uyumu). Fotoğrafı modelden saklayıp ölçen bağımsız
+                test: saklı görünüm tablosu (sunum).
+              </p>
+            </details>
           )}
           {card.note && <p className="hint small">{card.note}</p>}
           {card.rows.length > 0 && (
