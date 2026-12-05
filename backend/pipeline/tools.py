@@ -120,7 +120,9 @@ def find_landmarks(P: np.ndarray, faces: np.ndarray | None = None, mid_tol: floa
         return int(c[np.argmax((P[c, 1:] - pa) @ n)])
 
     nas = deepest(at_y(y + 65), prn)                                # alın ile uç arası en derin
-    gla = pick(P[nas, 1] + 5, P[nas, 1] + 25, lambda q: q[:, 2])    # nasion üstünde en çıkık
+    # glabella: kaşlar arası en çıkık nokta; nasion'ın 12-25 mm üstü. Alt sınır 5 mm iken FLAME'de alın
+    # nasion'dan yukarı geriye yattığı için hep nasion'a yapışıyordu (alın-burun açısı ~8° fazla çıkıyordu).
+    gla = pick(P[nas, 1] + 12, P[nas, 1] + 25, lambda q: q[:, 2])
     ls = pick(y - 40, y - 18, lambda q: q[:, 2])                    # üst dudak: uç altında en çıkık
     sn = deepest(prn, ls)                                           # uç ile üst dudak arası en derin
     # rhinion: nasion-pronasale doğrusundan en uzak sırt noktası değil, sırtın orta noktası
