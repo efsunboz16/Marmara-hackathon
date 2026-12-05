@@ -50,6 +50,24 @@ Talha, 10 açı (ön, sağ 20/45/90, sol 15/30/90, arka, üst, alt), etiketsiz v
     eksik/rastgele açıya dayanıklılık.
   - Eski ölçü (siluet pozu serbest, boyun dahil) yüz fotoğraflarında pozu 26°'ye kadar kaydırıp IoU'yu şişiriyordu;
     bu tablo onun yerine geçer.
+- **Bütün kafa inceltme (görev 5), denendi, bayrak kapalı:**
+  - Yöntem: saç kabuğundan sonra her köşeye normal yönünde düzgün kaydırma. Model hiçbir maskeden taşmamalı, maske
+    konturu modelle örtülmeli. Burun, göz, dudak ve kulak sabit; ters üçgen 0.
+  - Eğitim fotoğraflarında kafa IoU'su 0,907 → 0,925 arttı. Saklı fotoğrafta artmadı (sağ 45°, sağ 20°, ön, arka,
+    sol 90°; düzgünlük ağırlığı 5):
+
+    | saklı | kapalı | açık |
+    |---|---|---|
+    | sağ 45° | 0,885 | 0,892 |
+    | sağ 20° | 0,894 | 0,891 |
+    | ön | 0,947 | 0,934 |
+    | arka | 0,949 | 0,943 |
+    | sol 90° | 0,917 | 0,914 |
+
+  - 20 kat güçlü düzgünlükle de sonuç aynı (ön 0,931, sağ 45° 0,893, arka 0,948).
+  - Yani kaydırma fotoğrafa uyuyor ama genellemiyor; kalan fark maske gürültüsü ve kamera pozu hatası.
+  - Karar: kod duruyor (`PIPELINE_HEADREFINE=1`), varsayılan kapalı. Burun inceltmedeki kural: saklı testte iyileşme
+    yoksa bayrak kapalı.
 - Siluet fit'i (görev 4), 4 kişi saklı profil: tüm profil 0,88 → 0,83 mm, burun penceresi 0,49 → 0,50 mm (eşit).
   Saklı arka görünüm IoU'su 0,945 → 0,955.
 
