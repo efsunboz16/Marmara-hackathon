@@ -45,6 +45,7 @@
 - `mediapipe_landmark_embedding.npz` ve `FLAME_masks.pkl` readme'lerinde lisans yazmıyor; geliştirmede kullanılıyor (§19 kararı), README'de işaretlenmeli.
 
 ## Başkalarından beklenenler / başkalarına söylenecekler
+- **Talha (cerrahi eşlik önerileri, `feat/cerrahi-eslik`; senin dosyaların, incele):** Efsun'un istediği burun fiziği. Literatürde bağlar nitel, mm başına katsayı yok; bu yüzden araçlar birbirini otomatik değiştirmiyor. Bir araç eşiği geçince altında kaynaklı bir not çıkıyor: "Kemer indirildiğinde uç desteği zayıflar, uç çıkıklığı genelde azalır → Burun ucu çıkıklığına bak". Düğme hedef aracı seçip kaydırıcıya kaydırıyor. Tanımlar `features/companions.js` (Vitest'li), `Editor.jsx`'te yalnız gösterim, stil `App.css` `.companion`. Sunumda "araçlar bağımsız ve ölçülü, cerrahi bağlar kaynaklı öneri olarak" diye anlatılabilir.
 - **Muharrem (`backend/views.py`, senin dosyan; düzelttim, bak):** `assign_slots`'ta bütün yüzler başka yuvaya atanınca ön yedeği aday bulamıyordu ve iş `NO_FACE` ile düşüyordu. Ör. arka + sağ 45° + sol 90°, ya da yalnız iki 30-50°'lik yan. Artık en düz yüz bulunduğu yuvadan öne taşınıyor. Test `test_assign_front_fallback_when_no_frontal` güncellendi; ilk durumun beklentisi değişti: `{"front": "a", "left45": "b"}`. Sağlamlık testinde bulundu (gece 02:30, sen yoktun).
 - **Ramazan (görev 10, sağlamlık testi aracı hazır):** `backend` klasöründe:
   `.venv\Scripts\python.exe -m pipeline.robustness --photos <kişinin fotoğraf klasörü> --out C:/Users/<sen>/Desktop/robust_<kişi> --random 20`
