@@ -45,6 +45,10 @@ HAIR_LUM_RATIO = 0.75   # saç parlaklığı tenin bu oranından düşükse "sa�
 DETAIL_MAX = 60.0       # aktarılan saç ayrıntısının genliği (0-255)
 CORE_MASKS = ("eye_region", "nose", "lips")   # yüz çekirdeği (göz + kaş, burun, dudak): yalnız ön fotoğraf
 CORE_RAMP = 12          # çekirdek kenarında yumuşak geçiş: ağ üzerinde komşu ortalaması adımı (~1 cm)
+GRAZE_FILL = 0.08       # ön fotoğrafın iyi görmediği yerde (kafa arkası, kulak, çene altı) dolguya ek ağırlık:
+                        # yatık açıdan gerilmiş örnekler (yatay şeritler) yumuşak dolguyla karışır
+DETAIL_W = 0.15         # saç ayrıntısı bu ağırlığın altındaki (görülmeyen + yatık görülen) texellere karışır
+EAR_DARK = 0.4          # kulakta ten parlaklığının bu oranından koyu örnek = kulağa düşmüş saç/arka plan, atılır
 CORE_FRONT_W = 0.05     # ön görünüm ağırlığı bunun altındaysa (ön iyi görmüyorsa) yan görünümler kalır
 
 FLAME_MASKS = Path(__file__).resolve().parents[1] / "models" / "flame" / "FLAME_masks.pkl"
@@ -452,28 +456,33 @@ def _hair_skin_anchors(V_mm: np.ndarray, z: dict, info: dict):
         info.update(has_hair=bool(has_hair), hair_rgb=[round(float(v)) for v in hair],
                     nape_skin_rgb=[round(float(v)) for v in skin])
         sk = np.flatnonzero(behind & (y < z["ear_bottom"] - NAPE_SKIN_MM))
+        ek = known & z["ear"] & (lum > EAR_DARK * (skin_ref @ _LUM))
+        ear_c = np.median(vc[ek], 0) if ek.sum() >= 10 else skin_ref
+        ea = np.flatnonzero(z["ear"])                           # görülmeyen kulak (arkası): kulak teni, saç değil
         if not has_hair:
-            return sk, np.repeat(skin[None], len(sk), 0)
+            return np.r_[sk, ea], np.vstack([np.repeat(skin[None], len(sk), 0), np.repeat(ear_c[None], len(ea), 0)])
         hr = np.flatnonzero((z["scalp"] | behind) & ~z["ear"] & (y > z["ear_bottom"] - NAPE_HAIR_MM))
-        return np.r_[hr, sk], np.vstack([np.repeat(hair[None], len(hr), 0), np.repeat(skin[None], len(sk), 0)])
+        return np.r_[hr, sk, ea], np.vstack([np.repeat(hair[None], len(hr), 0), np.repeat(skin[None], len(sk), 0),
+                                             np.repeat(ear_c[None], len(ea), 0)])
 
     return fn
 
 
-def _hair_detail(Xh: np.ndarray, color: np.ndarray, fill: np.ndarray, Wsum: np.ndarray, z: dict) -> np.ndarray:
-    """Görülmeyen arka kafa texellerine (saç bölgesi) komşu görülen saçın ayrıntısını (renk − dolgu) aynalayarak
-    taşır: düz renk yerine saç dokusu. Kafa arkasında ortadaki görülmeyen şerit, iki yandaki görülen sınıra
-    göre yansıtılır; orta hatta iki yan çapraz geçişle karışır. → (n, 3) eklenecek ayrıntı (çoğu 0)."""
+def _hair_detail(Xh: np.ndarray, color: np.ndarray, fill: np.ndarray, Wsum: np.ndarray, z: dict):
+    """Görülmeyen ya da yatık görülen arka kafa texellerine (saç bölgesi) iki yanda görülen saçın ayrıntısını
+    (renk − dolgu) aynalayarak taşır: düz renk ve gerilmiş şerit yerine saç dokusu. Ortadaki şerit, görülen
+    bandın içinde üçgen dalga ile yansıtılır (şerit ne kadar geniş olursa olsun kaynak hep görülen saç);
+    orta hatta iki yan çapraz geçişle karışır. → (dst, ayrıntı (k, 3), karışım a (k,))."""
     from scipy.spatial import cKDTree
 
-    out = np.zeros_like(color)
     zone = (Xh[:, 2] < z["ear_z"]) & (Xh[:, 1] > z["ear_bottom"] - NAPE_HAIR_MM)
-    dst = np.flatnonzero(zone & (Wsum < KNOWN_WEIGHT))
-    src = np.flatnonzero(zone & (Wsum > 4 * KNOWN_WEIGHT))
+    dst = np.flatnonzero(zone & (Wsum < DETAIL_W))
+    src = np.flatnonzero(zone & (Wsum > 1.5 * DETAIL_W))
+    empty = (np.zeros(0, np.int64), np.zeros((0, 3), np.float32), np.zeros(0, np.float32))
     if len(dst) == 0 or len(src) < 1000:
-        return out
-    if len(src) > 200_000:                                     # hız: ayrıntı kaynağı için seyrek örnek yeter
-        src = src[np.random.default_rng(0).choice(len(src), 200_000, replace=False)]
+        return empty
+    if len(src) > 60_000:                                      # hız: ayrıntı kaynağı için seyrek örnek yeter
+        src = src[np.random.default_rng(0).choice(len(src), 60_000, replace=False)]
     dx, dz = Xh[:, 0] - z["cx"], -(Xh[:, 2] - z["cz"])
     phi = np.arctan2(dx, dz)                                   # 0 = tam arka, + kişinin solu
     tree = cKDTree(Xh[src])
@@ -481,20 +490,21 @@ def _hair_detail(Xh: np.ndarray, color: np.ndarray, fill: np.ndarray, Wsum: np.n
     r = np.hypot(dx[dst], dz[dst])
     acc, wacc = np.zeros((len(dst), 3), np.float32), np.zeros(len(dst), np.float32)
     for side in (1.0, -1.0):
-        s_phi = phi[src][np.sign(phi[src]) == side]
+        s_phi = np.abs(phi[src][np.sign(phi[src]) == side])
         if len(s_phi) < 500:
             continue
-        pb = float(np.percentile(np.abs(s_phi), 5))            # bu yanda görülen saçın arkaya en yakın açısı
-        ps = side * np.clip(2 * pb - np.abs(phi[dst]), pb, np.pi * 0.9)
+        pb = float(np.percentile(s_phi, 5))                    # bu yanda görülen saçın arkaya en yakın açısı
+        band = max(float(np.percentile(s_phi, 60)) - pb, 0.15)  # görülen saç bandının genişliği (rad)
+        x = np.abs(pb - np.abs(phi[dst]))
+        ps = side * (pb + band - np.abs(np.mod(x, 2 * band) - band))   # üçgen dalga: hep [pb, pb+band]
         q = np.stack([z["cx"] + r * np.sin(ps), Xh[dst, 1], z["cz"] - r * np.cos(ps)], 1)
-        d, j = tree.query(q, distance_upper_bound=15.0, eps=0.5, workers=-1)
+        d, j = tree.query(q, eps=2.0, workers=-1)              # en yakın görülen saç (uzak olsa da saç dokusu)
         ok = np.isfinite(d)
-        w = np.clip(0.5 + 0.5 * side * dx[dst] / 15.0, 0.0, 1.0).astype(np.float32) * ok
+        w = np.clip(0.5 + 0.5 * side * dx[dst] / 6.0, 0.0, 1.0).astype(np.float32) * ok   # orta hat ±6 mm
         acc[ok] += det_src[j[ok]] * w[ok, None]
         wacc += w
-    a = np.clip(1.0 - Wsum[dst] / KNOWN_WEIGHT, 0, 1)
-    out[dst] = acc / np.maximum(wacc, 1e-6)[:, None] * a[:, None]
-    return out
+    a = (np.clip(1.0 - Wsum[dst] / DETAIL_W, 0, 1) * (wacc > 1e-6)).astype(np.float32)
+    return dst, acc / np.maximum(wacc, 1e-6)[:, None], a
 
 
 def _person_mask(img: np.ndarray) -> np.ndarray | None:
@@ -635,6 +645,16 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
             ws[i] = ws[i] * (1.0 - sx)
         del sx
 
+    # kulak: saç/arka plan rengi örnekleri atılır (model kulağı fotoğraftaki kulağa tam oturmayınca saç düşüyor)
+    zones = _head_zones(np.asarray(V_mm, np.float64)) if len(V_mm) == len(P) else None
+    if zones is not None and names[0] == "front" and (ws[0] > 0.3).sum() > 1000:
+        ear_t = (zones["ear"].astype(np.float32)[tri] * b32[:, :, 0]).sum(1) > 0.5
+        skin_l = float(np.median(cols[0][ws[0] > 0.3] @ _LUM))
+        for i in range(n_cam):
+            dark = ear_t & (ws[i] > 0) & ((cols[i] @ _LUM) < EAR_DARK * skin_l)
+            ws[i] = np.where(dark, 0.0, ws[i]).astype(ws[i].dtype)
+        del ear_t
+
     Wsum = np.sum(ws, 0)
     seen = Wsum > 1e-4
     color = np.zeros((len(X), 3), np.float32)
@@ -643,15 +663,19 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
     color[seen] /= Wsum[seen, None]
 
     # görünmeyen / yalnız yatık görülen yerler: ağ üzerinde harmonik dolgu, ağırlıkla yumuşak karışım
-    zones = _head_zones(np.asarray(V_mm, np.float64)) if len(V_mm) == len(P) else None
     info: dict = {}
     anchors = _hair_skin_anchors(np.asarray(V_mm, np.float64), zones, info) if zones else None
     vfill = _vertex_fill(F, len(P), t, bary, color, Wsum, anchors=anchors).astype(np.float32)
     fill = (vfill[tri] * b32).sum(1)
-    color = (color * Wsum[:, None] + fill * FILL_WEIGHT) / (Wsum + FILL_WEIGHT)[:, None]
+    fw = np.full(len(X), FILL_WEIGHT, np.float32)
+    if names[0] == "front":                                   # ön iyi görmüyorsa yatık örnek dolguyla karışır
+        fw += GRAZE_FILL * (1.0 - np.clip(ws[0] / CORE_FRONT_W, 0, 1)).astype(np.float32)
+    color = (color * Wsum[:, None] + fill * fw[:, None]) / (Wsum + fw)[:, None]
+    del fw
     if zones and info.get("has_hair"):                       # kafa arkasına saç dokusu (kel kafada yok)
         Xh = (np.asarray(V_mm, np.float32)[tri] * b32).sum(1)
-        color += _hair_detail(Xh, color, fill, Wsum, zones)
+        dst, det, a = _hair_detail(Xh, color, fill, Wsum, zones)
+        color[dst] = color[dst] * (1 - a)[:, None] + (fill[dst] + det) * a[:, None]
         del Xh
 
     tex = np.zeros((size, size, 3), np.float32)
