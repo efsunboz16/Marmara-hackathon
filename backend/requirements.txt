@@ -1,7 +1,7 @@
-fastapi
-uvicorn[standard]
-python-dotenv
-anthropic
-openai
-pytest
-httpx
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+python-dotenv==1.2.4
+anthropic==2.17.0
+openai==3.65.0
+pytest==9.2.0
+httpx==0.29.0
