@@ -38,7 +38,7 @@ Değişiklik: Talha'nın AI kotası bitiyor. **Muharrem'in listesinden Talha'ya 
 ### Muharrem
 1. **Tarayıcı testi** (demo makinesi, `demo/yerel`, #54 dahil): kulak, kafa arkası, ense, çene altı, çift görüntü, burun araçları, "Fotoğrafla karşılaştır", süre.
 2. **12 burun aracı tek tek** (Talha'dan geri alındı): gerçek dokulu kafada her aracı uç değerlerde incele: bölge, yön, keskinlik (`npm run keskinlik`, hedef ≤ 12°, > 10° kenar ≤ 5), ölçülen = istenen. Uygulama/ölçüm `tools/noseTools.js`; bölge ve ağırlık değişikliği gerekirse Efsun'a (`pipeline/tools.py` `RADII_MM`, `SHAPES_MM`).
-3. **`model_obj.zip` 404** (sözleşmede var).
+3. ~~**`model_obj.zip` 404**~~ → düzeldi (`fix/model-obj-zip`): ilk istekte GLB'den OBJ + MTL + PNG + BENIOKU üretilir (`export/obj.py`, gerçek kafada ~0,8 sn, 5,4 MB), iş klasöründe saklanır, iş silinince gider.
 4. **Süre:** API'de doku 15-18 sn; API iş parçacığında `torch.get_num_threads()`; fit API altında CLI'dan ~1,5× yavaş.
 5. **Video:** API `video` alanını saklıyor ama hat kullanmıyor (`real.py` "video ✗", `backend/video.py` yok). En az uçtan uca yükleme denemesi; sonra eksik açıları videodan kare seçerek doldurma.
 6. **Gözler kötü görünüyor:** göz küresi dokusu / göz kapağı geçişi (`bake.py`).
