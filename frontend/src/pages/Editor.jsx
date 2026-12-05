@@ -112,6 +112,23 @@ export default function Editor({ job, elapsedS, onBack }) {
     setShowMeas((s) => !s)
   }
 
+  // Perde tutamacı: görüntüleyicinin üstünde sürüklenebilir dikey çizgi (OrbitControls'a geçmez).
+  const startCurtainDrag = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    const rect = box.current.getBoundingClientRect()
+    const move = (ev) => setCurtain(Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width)))
+    const up = () => {
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
+    }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+  }
   const goView = (id) => {
     setView(id)
     viewer.current?.setView(id)
@@ -190,11 +207,19 @@ export default function Editor({ job, elapsedS, onBack }) {
       <div className="viewer-col">
         <div className="viewer" ref={box}>
           {mode === 'curtain' && (
-            <input className="curtain" type="range" min="0" max="1" step="0.001" value={curtain}
-              onChange={(e) => setCurtain(+e.target.value)} aria-label="Perde" />
+            <div className="curtain-handle" style={{ left: `${curtain * 100}%` }}
+              role="slider" tabIndex={0} aria-label="Perde (öncesi solda, sonrası sağda)"
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(curtain * 100)}
+              onPointerDown={startCurtainDrag}
+              onKeyDown={(e) => {
+                const d = { ArrowLeft: -0.02, ArrowRight: 0.02, Home: -1, End: 1 }[e.key]
+                if (d) { e.preventDefault(); setCurtain((c) => Math.min(1, Math.max(0, c + d))) }
+              }}>
+              <span className="knob" aria-hidden="true">⟷</span>
+            </div>
           )}
           {mode !== 'single' && <span className="tag left">Öncesi</span>}
-          {mode !== 'single' && <span className="tag right">Sonrası</span>}
+          <span className="tag right">{mode === 'single' ? 'Sonrası (düzenlenmiş)' : 'Sonrası'}</span>
         </div>
         <div className="toolbar">
           {Object.entries(VIEW_LABELS).map(([id, label]) => (

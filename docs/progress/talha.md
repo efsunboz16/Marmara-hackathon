@@ -1,7 +1,7 @@
 # Talha ilerleme notu
 
 ## Son güncelleme
-2026-12-05 20:15
+2026-12-05 20:45
 
 ## Biten işler
 - K0: Geliştirme seti fotoğrafları çekildi (repo dışı), Efsun'da.
@@ -25,13 +25,21 @@
   - `mock_changes.json`: sahte SHA yerine gerçek SHA-256.
   - 271 test. Tarayıcıda uçtan uca denendi (kisi2, klavye, geri al, indir): inen dosya denetimden geçti.
 
+- Dal `feat/viewer-cila` (K2, §6.2): görüntüleyici cilası.
+  - **Dokulu model:** ARCH §8.9'daki gibi unlit fotoğraf dokusu + "oran tabanlı yeniden gölgeleme" (`normal0` = orijinal normal). Düzenlenmemiş yerde birebir fotoğraf, düzenlenen burunda gölge değişimi görünür; yoksa unlit dokuda önden değişiklik fark edilmezdi.
+  - **Dokusuz model (FLAME, doku gelene kadar):** gri yerine ten rengi `MeshStandardMaterial` + kameraya bağlı üç noktalı ışık (ana, dolgu, kenar). Her görünümde aynı aydınlatma.
+  - **Perde:** alttaki kaydırıcı yerine görüntüleyicinin üstünde sürüklenebilir dikey çizgi + tutma düğmesi; klavye (oklar, Home/End) ve `role="slider"`.
+  - Tek görünümde de "Sonrası (düzenlenmiş)" etiketi (brief: öncesi/sonrası her zaman etiketli).
+  - Tarayıcıda FLAME ve mock kafayla denendi (tek, yan yana, perde sürükleme); konsolda hata yok.
+
 ## Yarım kalan iş
 - Yok.
 
 ## Sıradaki işler
-1. Görüntüleyici cilası (→22:00, K2, §6.2): ışık, ten rengi, sürüklenebilir perde tutamacı.
+1. Fark haritası (`features/diffmap.js`) ve PDF pafta (`features/pafta.js`) (→02:00, K3).
 2. Kaynak doğrulama (sunumdan önce): BJORL 2014 (Türk) çalışmasının ölçüm yöntemi; ikinci bir nokta yöntemi normu (tercihen 3D, Türk ya da Avrupa).
-3. Cetvel ölçümlerini (kanat tabanı genişliği, kök-uç uzunluğu; kişi başı) bu nota metin olarak yaz.
+3. Gerçek dokulu model gelince (Muharrem) yeniden gölgelemenin gücünü ayarla (`ambient`, clamp 0,7-1,3).
+4. Cetvel ölçümlerini (kanat tabanı genişliği, kök-uç uzunluğu; kişi başı) bu nota metin olarak yaz.
 
 ## Araştırma: ölçüm referans bantları (5 Aralık 19:30, dal `feat/tools-olcum-bantlari`)
 **Sorun:** Gerçek kafalarda 4 ölçümün dördü de bant dışındaydı. Örnek Talha: alın-burun 146°, burun-dudak 122,5°, Goode 0,44.
