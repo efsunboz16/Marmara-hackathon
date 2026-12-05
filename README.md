@@ -75,10 +75,10 @@ npm install
 
 | | |
 |---|---|
-| Demo / test üretimi makinesi | Muharrem'in dizüstü bilgisayarı, NVIDIA RTX 50xx Laptop GPU 8 GB, 31 GB RAM. _[Muharrem doğrulayacak: notlarda hem "RTX 5060" hem "RTX 5050" geçiyor]_ |
-| İşlemci, işletim sistemi | _[Muharrem dolduracak]_ |
+| Demo / test üretimi makinesi | Muharrem'in dizüstü bilgisayarı: NVIDIA GeForce RTX 5060 Laptop GPU 8 GB (sürücü 582.05), 32 GB RAM (31 GB kullanılabilir) |
+| İşlemci, işletim sistemi | AMD Ryzen 9 8940HX, Windows 11 Pro |
 | Hattın çalıştığı birim | CPU (FLAME fit, profil, burun inceltme), doku pişirme CPU |
-| Ölçülen süre (yüklemeden düzenlenebilir modele) | _[test üretiminden önce demo makinesinde ölçülüp yazılacak]_; geliştirme ölçümleri 10-45 sn arası (makineye ve doku/profil aşamalarına göre) |
+| Ölçülen süre (yüklemeden düzenlenebilir modele) | Demo makinesinde API üzerinden 5 fotoğraf, ısınmış sunucu: **21,7-22,2 sn** (fit 2, profil 4,2, burun inceltme 1,8, doku 12,5-13 sn; 5 Aralık). Test üretiminden önce son kez ölçülüp güncellenecek. |
 
 ## Kısa mimari
 
