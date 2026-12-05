@@ -128,10 +128,15 @@ def fit_multiview(
     lr: float = 0.02,
     device: str = "cpu",
     on_iter: Callable[[str, int], None] | None = None,
+    contour=None,             # pipeline.contour.Contour2D (ön görünüm çene/yanak çizgisi) veya None
+    contour_cand: np.ndarray | None = None,   # kontur adayı köşeler
+    w_contour: float = 0.5,
 ) -> FitResult:
     import torch
 
     nv = len(views)
+    use_c = contour is not None and contour_cand is not None and len(contour_cand) > 0
+    cand_t = torch.as_tensor(contour_cand, device=device) if use_c else None
     beta = torch.zeros(1, n_shape, device=device, requires_grad=True)
     psi = torch.zeros(1, max(n_expr, 0), device=device, requires_grad=True)
     jaw = torch.zeros(1, 3, device=device, requires_grad=True)
@@ -158,8 +163,9 @@ def fit_multiview(
     scale = [float(np.linalg.norm(np.ptp(v.pts2d[v.weights > 0], axis=0))) or 1.0 for v in views]
     history = []
 
-    def loss_fn(nose_w: float):
-        P = emb.points(verts(), faces)[0]
+    def loss_fn(nose_w: float, with_contour: bool = False):
+        V = verts()
+        P = emb.points(V, faces)[0]
         total = 0.0
         for i, v in enumerate(views):
             uv = _project(P, rvec[i], tvec[i], f0_t[i] * torch.exp(logf[i]), v.width / 2, v.height / 2)
@@ -169,6 +175,10 @@ def fit_multiview(
             total = total + (w * hub).sum() / w.sum().clamp(min=1e-6)
         total = total / nv
         total = total + reg_focal * (logf ** 2).mean()
+        if with_contour and use_c:
+            i, v = contour.view, views[contour.view]
+            total = total + w_contour * contour.loss(V[0], cand_t, rvec[i], tvec[i], f0_t[i] * torch.exp(logf[i]),
+                                                     v.width / 2, v.height / 2)
         return total
 
     # Parametre başına öğrenme hızı: birimler farklı (rad, m, log-odak, PCA katsayısı).
@@ -180,7 +190,7 @@ def fit_multiview(
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(iters, 1), eta_min=0.0)
         for it in range(iters):
             opt.zero_grad()
-            loss = loss_fn(nose_w)
+            loss = loss_fn(nose_w, with_contour=reg)             # kontur yalnız şekil aşamasında
             if reg:
                 loss = loss + reg_beta * (beta ** 2).mean()
                 if n_expr:
