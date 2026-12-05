@@ -123,6 +123,7 @@ STEEP_PITCH = 30.0                  # |eğim| bundan büyük yüz fotoğrafı (�
                                     # girmez: MediaPipe noktaları bu açıda güvenilmez (Talha alt: 6-7 px, ötekiler 3)
                                     # ve şekli bozuyordu (saç 15 → 6 mm, saklı arka IoU 0,955 → 0,93). Kamerası fit
                                     # sonrası PnP ile bulunur; siluet fit'ine ve dokuya girer.
+HELDOUT_DEFAULT = __import__("os").getenv("PIPELINE_HELDOUT", "0") == "1"   # görev 9: report.heldout (pahalı)
 SILFIT_DEFAULT = True               # görev 4: bütün görünümlerin silueti şekil fit'inde (options["silfit"])
 SIL_MIN_IOU = 0.80                  # siluet pozu bundan kötüyse görünüm kullanılmaz
 CONTOUR_DEFAULT = True              # ön foto çene/yanak konturu fit + profil aşamasında (options["contour"])
@@ -510,9 +511,33 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
         "extra_views": sil_info or None,
         "silhouette_fit": silfit_info,
     }
+    # Görev 9: saklı görünüm testi (her fotoğraf için kafa onsuz kurulur, o fotoğrafta ölçülür). Pahalı:
+    # fotoğraf başına bir dokusuz hat daha → seçenekle (options["heldout"] ya da PIPELINE_HELDOUT=1)
+    if options.get("heldout", HELDOUT_DEFAULT):
+        import shutil
+        import tempfile
+
+        from .heldout_views import heldout_report, heldout_summary
+
+        t_h = time.perf_counter()
+        tmp = Path(tempfile.mkdtemp(prefix="heldout_"))
+        try:
+            rows = heldout_report(photos, tmp, {k: v for k, v in options.items() if not k.startswith("_")},
+                                  on_progress=lambda f: on_stage("export", 0.9 + 0.09 * f))
+            report["heldout"] = rows
+            report["heldout_summary"] = heldout_summary(rows)
+        except Exception as exc:  # noqa: BLE001 — ölçüm isteğe bağlı; hat düşmez
+            report["heldout"] = []
+            warnings.append(_warn("HELDOUT_FAILED", f"Saklı görünüm testi çalışmadı ({type(exc).__name__}).", "info"))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        timings["heldout_s"] = round(time.perf_counter() - t_h, 2)
     write_json(out_dir / "report.json", report)
     done("export")
     on_stage("export", 1.0)
-    return {"level": level, "glb": out_dir / "model.glb", "meta": out_dir / "meta.json",
-            "report": out_dir / "report.json", "timings": timings, "warnings": warnings, "slots_used": slots_used,
-            "views_used": [p.summary() for p in photos]}
+    out = {"level": level, "glb": out_dir / "model.glb", "meta": out_dir / "meta.json",
+           "report": out_dir / "report.json", "timings": timings, "warnings": warnings, "slots_used": slots_used,
+           "views_used": [p.summary() for p in photos]}
+    if options.get("_return_mesh"):                        # pipeline.heldout_views için (dışa açık değil)
+        out["mesh"] = (V_mm, faces)
+    return out

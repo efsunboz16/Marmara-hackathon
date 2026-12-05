@@ -1,7 +1,7 @@
 # Efsun ilerleme notu
 
 ## Son güncelleme
-2026-12-05 21:55, dal `feat/ai-fit300-foto` (main 051d792 üstü)
+2026-12-06 02:00, dal `feat/ai-gorev9` (görev 9: saklı görünüm raporu)
 
 ## Biten işler
 - Demo makinesi (RTX 5050 Laptop, 8 GB) kuruldu: torch 2.14.1+cu130 CUDA ✓, onnxruntime-gpu 1.32 (CUDA + TensorRT) ✓, mediapipe 1.3.0 ✓. MediaPipe `face_landmarker.task` indirildi.
@@ -45,6 +45,9 @@
 - `mediapipe_landmark_embedding.npz` ve `FLAME_masks.pkl` readme'lerinde lisans yazmıyor; geliştirmede kullanılıyor (§19 kararı), README'de işaretlenmeli.
 
 ## Başkalarından beklenenler / başkalarına söylenecekler
+- **Talha (görev 9 → karne, `feat/ai-gorev9`):** `report.json`'da `heldout` (fotoğraf başına) ve `heldout_summary` var; biçim ARCHITECTURE §12.8. Yalnız `options["heldout"]` ya da ortam değişkeni `PIPELINE_HELDOUT=1` ile hesaplanıyor (10 fotoğrafta ~7 dk). Alan yoksa karnede satırı gizle. Gösterilecekler: `sil_iou` (kafa silueti, 1 = tam örtüşme) ve `lmk_err_px` (yüz görünen fotoğrafta). Etiket önerisi: "Bu fotoğraf model kurulurken kullanılmadı".
+- **Talha (burun boyu kısa, #77 notun):** kod hatası değil, tanım farkı. Bizim `nasion` noktamız alınla burun arasındaki en derin nokta, anatomideki adıyla sellion. FLAME ortalama kafada göz merkezinin 2 mm üstünde; üstündeki 20 mm'lik profil düz (z ≈ 50 mm), ikinci bir çukur yok. Uzunluk normlarındaki nasion alın-burun kemik birleşim yerinin cilt üstündeki noktası, sellion'dan yukarıda olur; kaynaktan doğrulamadım. Kısalık bu tanım farkıyla tutarlı. Fotoğraftan açı ölçen çalışmalar genelde en derin noktayı kullanır, alın-burun açısı için tanımımız uygun; kullandığın normların tanımını yine kontrol et. **Önerim:** burun boyu bandı ekleme; sunumda burun boyunu mutlak sayı olarak değil, değişim (öncesi → sonrası) olarak göster. Nasion köşesini kaydırmıyorum, araç bölgeleri ve alın-burun açısı ona bağlı.
+- **Muharrem (görev 9, demo makinesi):** saklı görünüm testini demoda açmak istersen backend `.env`'e `PIPELINE_HELDOUT=1`. İş 10 fotoğrafta ~7 dk uzar; ilerleme `export` aşamasında 0,90 → 0,99. Önerim: canlı demoda kapalı, önceden hazırlanmış bir işte açık.
 - **Herkes (görev 3, her açıda kamera pozu, `feat/ai-her-aci`):** hat artık fotoğrafları kendisi sınıflandırıyor (`pipeline/views.py`): yüz → nokta fit'i, profile yakın → profil hizalaması, arka/üst → siluet pozu (`pipeline/silpose.py`) + öğrenilmiş 360° baş pozu önseli (`pipeline/headpose.py`, WHENet). Etiketsiz ve karışık sırayla verilen 5 fotoğraf, etiketli çalıştırmayla birebir aynı sonucu veriyor.
 - **Muharrem (görev 1, 2, 6):**
   - `run_pipeline(inputs)`: `inputs["photos"] = [Path, ...]` ya da tanınmayan herhangi bir anahtar (ör. `photo_03`) etiketsiz fotoğraf sayılır; eski yuva anahtarları ipucu olarak çalışır. Uploads klasöründe dosya adını yuva adı yapmana gerek yok.

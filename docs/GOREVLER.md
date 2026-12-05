@@ -212,7 +212,7 @@ Daha uzun ve daha doğru fit artık serbest.
 - `POST /api/check-photo`: `slot` isteğe bağlı. Yanıta `face_found: bool`, `kind: "face" | "silhouette"` eklenir; `detected_slot` en yakın adlandırılmış açı (`front`, `right45`, …, `back`, `top`, `bottom`) olur.
 - `run_pipeline(inputs, ...)`: `inputs["photos"]: list[Path]` (sırasız, açısız); eski yuva anahtarları ipucu olarak kalır. Görünüm adları `p00`, `p01`, …; eski yuvadan gelenler kendi adını korur.
 - İş durumu ve `meta.json`: `views_used: [{name, file, yaw_deg, pitch_deg, kind, used, reason}]`. `meta.input_cameras` bütün kullanılan görünümleri içerir; örtüşme modu bunu kullanır.
-- `report.json`: `heldout: [{view, iou, lmk_err_px}]` (görev 9).
+- `report.json`: `heldout: [{view, file, sil_iou, lmk_err_px, ...}]` + `heldout_summary` (görev 9; kesin biçim ARCHITECTURE §12.8, seçenekle açılır).
 
 ### 9.2 Çekim protokolü (görev 11)
 - **Kişi:** her kişi 15+ fotoğraf, telefon dikey, 1-1,5 m, yüz ifadesi nötr, gözlük yok (ayrı bir sette gözlüklü 3 fotoğraf).
