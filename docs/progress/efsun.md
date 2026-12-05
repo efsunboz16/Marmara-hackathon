@@ -1,7 +1,7 @@
 # Efsun ilerleme notu
 
 ## Son güncelleme
-2026-12-05 21:10, dal: `feat/ai-arac-yumusak`
+2026-12-05 21:16, main `4c773c5` (PR #43 birleşti)
 
 ## Biten işler
 - Demo makinesi (RTX 5050 Laptop, 8 GB) kuruldu: torch 2.14.1+cu130 CUDA ✓, onnxruntime-gpu 1.32 (CUDA + TensorRT) ✓, mediapipe 1.3.0 ✓. MediaPipe `face_landmarker.task` indirildi.
@@ -29,18 +29,25 @@
   - **Kanat oluğu:** `alar_crease_l/r` artık alar-fasiyal oluğun en derin noktası (içbükeylikle bulunuyor; FLAME v1604/2740). Eski nokta kanadın en yan dış yüzeyiydi, `alar_lateral_l/r` adıyla meta'da duruyor. Goode oranı 4 kişide 0,44 → 0,545-0,615.
 
 ## Yarım kalan iş
-- Gerçek hat gerçek fotoğrafla HİÇ çalıştırılmadı (fotoğraf yok). İlk iş: 3 test fotoğrafıyla `python -m pipeline.run ... --mode real`.
+- Yarım kod yok; main temiz. Gerçek hat 4 kişide uçtan uca çalışıyor (~10-12 sn, profil 8/8, inceltme 4/4, doku var).
+- Talha'nın dokulu + inceltmeli teslim kafası hazır: `C:\Users\efsun\Desktop\data\out\talha_teslim\` (model.glb, meta.json, report.json). **USB ile Talha'ya verilmedi henüz.**
+- Araç keskinliği: `npm run keskinlik` 89/144 hedefte (≤ 12°, ≤ 5 kenar). Hâlâ sert: nasal_length +5 (16-18°), supratip_break +2 (16-19°), tip_projection ±4 (14-18°), dorsal_hump −4 (Muharrem'in şeridi, ~14°). Ayarlar `pipeline/tools.py` `RADII_MM`, `SHAPES_MM` (plato), `DEV_CORE_MM/DEV_FALL_MM`. Ölçüm: `backend/scripts/tool_sharpness.py` ve `npm run keskinlik` (`TEST_FITS_DIR` ile gerçek kafalar).
 
 ## Sıradaki 3 iş
-1. Gerçek fotoğrafla uçtan uca deneme; yaw işaretini doğrula (`real.py` `RIGHT_YAW_SIGN`, `landmarks._euler_from_matrix`).
-2. Fit sonucunu fotoğraf üstüne izdüşürüp görsel kontrol; burun ağırlığı ve iterasyon sayısı ayarı; süre ölçümü.
-3. Profil siluet hizalama (DAViD maskesi), sonra burun inceltme.
+1. Örtüşme modunu ekrana bağlatmak: `viewer/overlay.js` (`Overlay` sınıfı, testli) Editor'de kullanılmıyor. `Editor.jsx` Talha'nın; fotoğrafların tarayıcı belleğinde tutulması Muharrem'in `Upload.jsx`'i. İkisine istek yaz ya da onlarla birlikte bağla.
+2. Kalan sert araçlar (yukarıdaki 4): nasal_length için sırt boyunca rampa (nasion 0 → uç 1), supratip_break ve tip_projection için şerit/plato denemesi. Her değişiklikten sonra keskinlik + `extreme_flips` + devset (inceltme kabulü) ölç.
+3. Ramazan'a gerçek hatla test ortamı: fotoğraflar ve çalışan makine. `ramazan-demo.md` gerçek hattı "çalışmıyor" diye anlatıyor; pitch için güncel sayılar: ablasyon profilsiz 0,71/1,67 → +profil 0,60/0,95 → +burun 0,52/0,93 mm (saklı profil, burun penceresi/tüm zincir), Goode 0,545-0,615, toplam ~10 sn CPU.
 
 ## Bilinen hatalar / garip davranışlar
-- Alın-burun açısı FLAME ortalamasında 158° çıkıyor (normal 115-135°): ölçüm pronasale'yi kullanıyor, klinik tanım genelde sırt teğeti. Talha'ya not.
+- Backend venv'inde `xatlas` yoksa doku sessizce düz renge düşüyor (`TEXTURE_FAILED` uyarısı). `pip install -r requirements.txt`.
+- Mock kafa (`make_mock.py`, sentetik, FLAME topolojisi değil) keskinlik tablosunda en kötü sütun; gerçek kafalarla karıştırma.
+- Kısa mesafeden çekilmiş geliştirme fotoğraflarında `TOO_CLOSE` beklenen; demo ~1 m'den telefoto ile çekilmeli.
 - `mediapipe_landmark_embedding.npz` ve `FLAME_masks.pkl` readme'lerinde lisans yazmıyor; geliştirmede kullanılıyor (§19 kararı), README'de işaretlenmeli.
 
 ## Başkalarından beklenenler / başkalarına söylenecekler
+- **Talha (istek):** `viewer/overlay.js` hazır ve testli ama `Editor.jsx`'te kullanılmıyor; örtüşme modu ekranda yok. Bir "Fotoğrafla karşılaştır" düğmesi + `new Overlay(...)` bağlaması gerekiyor (birlikte yapabiliriz).
+- **Muharrem (istek):** `Upload.jsx`'te fotoğraf önizlemesi ve sürükle-bırak ile yaw'dan otomatik yuva ataması yok (`TODO(Üye3)` duruyor). Örtüşme için seçilen fotoğraflar tarayıcı belleğinde Editor'e aktarılmalı.
+- **Ramazan:** gerçek hat artık çalışıyor; notundaki "FLAME yok, fotoğraf yok" engeli kalktı. Demo metnini gerçek sonuçlarla güncelle (sayılar "Sıradaki 3 iş" 3. maddede).
 - **Herkese (meta.json, eklenti):** `landmarks` içine `alar_lateral_l/r` geldi (kanadın en yan noktası). `alar_crease_l/r` artık gerçek oluk noktası; `measure.js` hiç değişmeden doğru Goode veriyor. Mock'lar yeniden üretildi.
 - **Talha:** dokulu + inceltmeli teslim kafan hazır: `level: refined`, `nose_refine_accepted: true`, Goode 0,615. Yüz verisi olduğu için repo/internet yok; USB ile veriyorum. Not: backend venv'inde `xatlas` eksikse doku sessizce düz renge düşüyor (`TEXTURE_FAILED`); `pip install -r requirements.txt`.
 - **Muharrem:** demo makinesinde `python -c "import xatlas"` çalışıyor mu bak; benim venv'imde eksikti, doku düz renge düşüyordu.
