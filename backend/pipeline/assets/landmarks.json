@@ -1,0 +1,19 @@
+{
+  "topology": "flame2023_open",
+  "n_vertices": 5023,
+  "note": "make_assets.py ile \u00fcretildi; FLAME ortalama kafas\u0131nda do\u011fruland\u0131",
+  "glabella": 3555,
+  "nasion": 3553,
+  "rhinion": 3548,
+  "supratip": 3508,
+  "pronasale": 3564,
+  "columella": 3668,
+  "subnasale": 3556,
+  "labrale_superius": 3543,
+  "alar_crease_l": 1608,
+  "alar_crease_r": 2744,
+  "orbitale_l": 3895,
+  "tragion_l": 133,
+  "orbitale_r": 3766,
+  "tragion_r": 778
+}

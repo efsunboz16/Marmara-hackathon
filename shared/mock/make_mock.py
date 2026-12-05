@@ -12,7 +12,7 @@ GLB köşe sayısı topo köşe sayısından fazladır ve `glb_to_topo` gerçek 
 from __future__ import annotations
 
 import json
-import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -97,141 +97,16 @@ def mirror_map() -> list[int]:
     return m + [SOUTH, NORTH]
 
 
-# ---------------------------------------------------------------- yardımcılar
-def unit(v):
-    v = np.asarray(v, float)
-    return v / np.linalg.norm(v)
-
-
-def nearest_front(P, x, y):
-    front = np.where(P[:, 2] > 20)[0]
-    d = (P[front, 0] - x) ** 2 + (P[front, 1] - y) ** 2
-    return int(front[np.argmin(d)])
-
-
-def wendland(q):
-    q = np.clip(q, 0, 1)
-    return (1 - q) ** 4 * (4 * q + 1)
-
-
-def ball(P, centers, r, mask=None):
-    """Merkezlere en yakın uzaklıktan Wendland ağırlığı; seyrek (indeks, ağırlık)."""
-    d = np.min([np.linalg.norm(P - P[c], axis=1) for c in centers], axis=0)
-    w = wendland(d / r)
-    if mask is not None:
-        w = w * mask
-    idx = np.where(w > 1e-3)[0]
-    return idx, w[idx]
-
-
-def r3(v):
-    return [round(float(a), 3) for a in v]
-
-
 # ---------------------------------------------------------------- araçlar
-def make_tools(P, L):
-    pos = lambda n: P[L[n]]
-    nas, prn, sn = pos("nasion"), pos("pronasale"), pos("subnasale")
-    dorsum = unit(prn - nas)
-    sag_n = unit(np.cross([1, 0, 0], dorsum))
-    if sag_n[2] < 0:
-        sag_n = -sag_n
-    front = (P[:, 2] > 20).astype(float)
-    tools = []
-
-    def add(tid, label, level, unit_, lo, hi, step, view, typ, idx, w, dirs=None,
-            pivot=None, axis=None, probe=None):
-        tools.append({
-            "id": tid, "label": label, "level": level, "unit": unit_, "min": lo, "max": hi,
-            "step": step, "view": view, "type": typ,
-            "vertices": [int(i) for i in idx], "weights": [round(float(a), 4) for a in w],
-            "directions": None if dirs is None else [r3(d) for d in dirs],
-            "pivot": None if pivot is None else r3(pivot), "axis": axis, "probe": probe,
-        })
-
-    lateral = lambda idx: [[0.5 * np.sign(P[i, 0]), 0, 0] for i in idx]
-
-    hump = L["rhinion"]
-    idx, w = ball(P, [hump], 14, front)
-    add("dorsal_hump", "Burun sırtı kemeri", "temel", "mm", -4, 2, 0.1, "right90", "translate",
-        idx, w, [sag_n] * len(idx),
-        probe={"kind": "point_line_distance", "vertex": hump, "line": ["nasion", "pronasale"]})
-
-    idx, w = ball(P, [L["pronasale"]], 10, front)
-    add("tip_projection", "Burun ucu çıkıklığı", "temel", "mm", -4, 4, 0.1, "right90", "translate",
-        idx, w, [[0, 0, 1]] * len(idx),
-        probe={"kind": "displacement_along", "vertex": L["pronasale"], "direction": [0, 0, 1]})
-
-    pivot = (pos("alar_crease_l") + pos("alar_crease_r")) / 2
-    pivot[1] = sn[1]
-    idx, w = ball(P, [L["pronasale"]], 12, front)
-    add("tip_rotation", "Burun ucu kalkıklığı", "temel", "deg", -15, 15, 0.5, "right90", "rotate",
-        idx, w, pivot=pivot, axis=[-1, 0, 0],
-        probe={"kind": "angle_about_pivot", "vertex": L["pronasale"]})
-
-    dl, dr = nearest_front(P, 5, -6), nearest_front(P, -5, -6)
-    idx, w = ball(P, [dl, dr], 7, front)
-    add("tip_width", "Burun ucu genişliği", "temel", "mm", -3, 1, 0.1, "front", "translate",
-        idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [dl, dr]})
-
-    al, ar = L["alar_crease_l"], L["alar_crease_r"]
-    idx, w = ball(P, [al, ar], 9, front)
-    add("alar_base_width", "Kanat tabanı genişliği", "temel", "mm", -4, 2, 0.1, "front", "translate",
-        idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [al, ar]})
-
-    wl, wr = nearest_front(P, 5, 15), nearest_front(P, -5, 15)
-    idx, w = ball(P, [wl, wr], 8, front)
-    add("dorsal_width", "Burun sırtı genişliği", "temel", "mm", -2, 2, 0.1, "front", "translate",
-        idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [wl, wr]})
-
-    idx, w = ball(P, [L["nasion"]], 12, front)
-    add("radix", "Burun kökü", "ek", "mm", -3, 3, 0.1, "right90", "translate",
-        idx, w, [[0, 0, 1]] * len(idx),
-        probe={"kind": "displacement_along", "vertex": L["nasion"], "direction": [0, 0, 1]})
-
-    idx, w = ball(P, [L["pronasale"]], 14, front)
-    add("nasal_length", "Burun uzunluğu", "ek", "mm", -5, 5, 0.1, "right90", "translate",
-        idx, w, [dorsum] * len(idx),
-        probe={"kind": "axis_length", "from": "nasion", "to": "pronasale"})
-
-    col = L["columella"]
-    idx, w = ball(P, [col], 6, front)
-    add("columella_show", "Delikler arası köprü", "ek", "mm", -3, 3, 0.1, "right90", "translate",
-        idx, w, [[0, -1, 0]] * len(idx),
-        probe={"kind": "displacement_along", "vertex": col, "direction": [0, -1, 0]})
-
-    fl, fr = nearest_front(P, 17, -9), nearest_front(P, -17, -9)
-    idx, w = ball(P, [fl, fr], 7, front)
-    add("alar_flare", "Kanat açıklığı", "ek", "mm", -2, 2, 0.1, "bottom", "translate",
-        idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [fl, fr]})
-
-    idx, w = ball(P, [nearest_front(P, 0, 5)], 30, front)
-    add("deviation_correction", "Eğrilik düzeltme", "ek", "%", 0, 100, 1, "front", "symmetrize",
-        idx, w, probe={"kind": "asymmetry"})
-
-    st = L["supratip"]
-    n_st = unit(sag_n + np.array([0, 0.2, 0]))
-    idx, w = ball(P, [st], 6, front)
-    add("supratip_break", "Uç üstü çukurluğu", "ek", "mm", -2, 2, 0.1, "right45", "translate",
-        idx, w, [n_st] * len(idx),
-        probe={"kind": "displacement_along", "vertex": st, "direction": r3(n_st)})
-    return tools, dorsum, sag_n
+# Tek kaynak: backend/pipeline/tools.py (FLAME'de de aynı kod çalışır).
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
+from pipeline.tools import find_landmarks, make_tools, measurements, mirror_map as mirror_nn, r3  # noqa: E402
 
 
-def angle(a, o, b):
-    u, v = unit(a - o), unit(b - o)
-    return math.degrees(math.acos(float(np.clip(np.dot(u, v), -1, 1))))
-
-
-def measurements(P, L):
-    p = lambda n: P[L[n]]
-    al = (p("alar_crease_l") + p("alar_crease_r")) / 2
-    return {
-        "nasofrontal_deg": round(angle(p("glabella"), p("nasion"), p("pronasale")), 1),
-        "nasolabial_deg": round(angle(p("columella"), p("subnasale"), p("labrale_superius")), 1),
-        "goode_ratio": round(float((p("pronasale")[2] - al[2]) / np.linalg.norm(p("pronasale") - p("nasion"))), 3),
-        "nasal_length_mm": round(float(np.linalg.norm(p("nasion") - p("subnasale"))), 1),
-    }
+def topo_faces():
+    g2t, _, faces = build_glb_grid()
+    f = g2t[faces]
+    return f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
 
 
 # ---------------------------------------------------------------- yazım
@@ -245,17 +120,8 @@ def checker_texture(n=512, cells=8):
 
 def main():
     P = build_topo()
-    mid = lambda y: min(range(NR), key=lambda r: abs(P[topo_index(r, 0), 1] - y))
-    midv = lambda y: topo_index(mid(y), 0)
-    mid_idx = [topo_index(r, 0) for r in range(NR)]
-    prn = max(mid_idx, key=lambda i: P[i, 2])
-    L = {
-        "glabella": midv(46), "nasion": midv(35), "rhinion": midv(15), "pronasale": prn,
-        "supratip": midv(P[prn, 1] + 7), "columella": midv(-14), "subnasale": midv(-20),
-        "labrale_superius": midv(-30),
-        "alar_crease_l": nearest_front(P, 16, -15), "alar_crease_r": nearest_front(P, -16, -15),
-    }
-    tools, dorsum, sag_n = make_tools(P, L)
+    L = find_landmarks(P)
+    tools, dorsum, sag_n = make_tools(P, topo_faces(), L)
 
     g2t, uv, faces = build_glb_grid()
     V = P[g2t] / 1000.0

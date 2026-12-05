@@ -60,16 +60,16 @@
   ],
   "measurements": {
     "before": {
-      "nasofrontal_deg": 163.3,
-      "nasolabial_deg": 144.6,
-      "goode_ratio": 0.461,
-      "nasal_length_mm": 55.5
+      "nasofrontal_deg": 165.6,
+      "nasolabial_deg": 149.9,
+      "goode_ratio": 0.513,
+      "nasal_length_mm": 49.3
     },
     "after": {
-      "nasofrontal_deg": 163.3,
-      "nasolabial_deg": 144.6,
-      "goode_ratio": 0.461,
-      "nasal_length_mm": 55.5
+      "nasofrontal_deg": 165.6,
+      "nasolabial_deg": 149.9,
+      "goode_ratio": 0.513,
+      "nasal_length_mm": 49.3
     }
   },
   "max_displacement_mm": 2.6,
