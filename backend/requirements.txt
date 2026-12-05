@@ -1,3 +1,6 @@
+# torch CUDA 13 (RTX 50xx / sm_120 icin) PyPIda yok; PyTorch indeksinden gelir
+--extra-index-url https://download.pytorch.org/whl/cu130
+
 fastapi==0.165.1
 uvicorn[standard]==0.55.0
 python-dotenv==1.2.4
@@ -5,3 +8,13 @@ anthropic==2.17.0
 openai==3.65.0
 pytest==9.2.0
 httpx==0.29.0
+
+# AI hatti (docs/ARCHITECTURE.md 5.2)
+torch==2.14.1+cu130
+numpy==2.5.5
+scipy==1.18.1
+onnxruntime-gpu==1.32.0
+mediapipe==1.3.0
+# mediapipe bunu zaten getiriyor; opencv-python(-headless) ayrica kurulmasin (ayni cv2 modulu cakisir)
+opencv-contrib-python==5.1.0.95
+trimesh==5.2.2
