@@ -1,36 +1,38 @@
 # Model dosyalarini backend/models/ altina indirir ve eksikleri raporlar.
 # Kullanim (backend klasorunde): powershell -ExecutionPolicy Bypass -File scripts\download_models.ps1
-# backend/models/ git disidir (.gitignore). Kaynaklar: docs/ARCHITECTURE.md 13.1 ve 18.
+# backend/models/ git disidir (.gitignore). Kaynaklar: docs/ARCHITECTURE.md 13.1, 18 ve 19.
+# Cikis kodu 1 yalniz zorunlu dosya eksikse.
 $ErrorActionPreference = "Stop"
 $models = Join-Path (Split-Path $PSScriptRoot -Parent) "models"
 
-# 1) MediaPipe Face Landmarker (Apache-2.0, Google'in resmi deposu)
-$mpDir = Join-Path $models "mediapipe"
-$mpFile = Join-Path $mpDir "face_landmarker.task"
-New-Item -ItemType Directory -Force $mpDir | Out-Null
-if (Test-Path $mpFile) {
-    Write-Output "[var]    mediapipe/face_landmarker.task"
-} else {
-    $url = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task"
-    Invoke-WebRequest -Uri $url -OutFile $mpFile -UseBasicParsing
-    Write-Output "[indi]   mediapipe/face_landmarker.task"
+function Get-Model($rel, $url) {
+    $file = Join-Path $models $rel
+    New-Item -ItemType Directory -Force (Split-Path $file -Parent) | Out-Null
+    if (Test-Path $file) { Write-Output "[var]    $rel"; return }
+    Invoke-WebRequest -Uri $url -OutFile $file -UseBasicParsing
+    Write-Output "[indi]   $rel"
 }
+
+# 1) MediaPipe (Apache-2.0, Google'in resmi depolari). Level 0 icin zorunlu.
+Get-Model "mediapipe/face_landmarker.task" "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task"
+Get-Model "mediapipe/canonical_face_model.obj" "https://raw.githubusercontent.com/google-ai-edge/mediapipe/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj"
 
 # 2) FLAME 2023 Open (CC-BY-4.0): kayit gerektirir, otomatik indirilmez.
 #    https://flame.is.tue.mpg.de -> Downloads -> FLAME 2023 Open, FLAME Vertex Masks, Mediapipe landmark embedding
 $flameDir = Join-Path $models "flame"
-$flameFiles = @("flame2023_Open.pkl", "FLAME_masks.pkl", "mediapipe_landmark_embedding.npz")
-$missing = @()
-foreach ($f in $flameFiles) {
+$exit = 0
+if (Test-Path (Join-Path $flameDir "flame2023_Open.pkl")) { Write-Output "[var]    flame/flame2023_Open.pkl" }
+else { Write-Output "[EKSIK]  flame/flame2023_Open.pkl (zorunlu)"; $exit = 1 }
+foreach ($f in @("FLAME_masks.pkl", "mediapipe_landmark_embedding.npz")) {
     if (Test-Path (Join-Path $flameDir $f)) { Write-Output "[var]    flame/$f" }
-    else { Write-Output "[EKSIK]  flame/$f"; $missing += $f }
+    else { Write-Output "[uyari]  flame/$f yok (istege bagli; lisans metni yok, ARCHITECTURE 19.1)" }
 }
-if ($missing.Count -gt 0) {
-    Write-Output ""
-    Write-Output "FLAME dosyalari eksik. flame.is.tue.mpg.de'de kayit olup zip'leri indirin,"
+
+Write-Output ""
+if ($exit -ne 0) {
+    Write-Output "FLAME eksik. flame.is.tue.mpg.de'de kayit olup zip'leri indirin,"
     Write-Output "icindekileri su klasore koyun: $flameDir"
-    Write-Output "Hugging Face vb. resmi olmayan kopyalari kullanmayin."
+    Write-Output "Hugging Face vb. resmi olmayan kopyalari kullanmayin. (Level 0 FLAME'siz calisir.)"
     exit 1
 }
-Write-Output ""
-Write-Output "Tum modeller hazir."
+Write-Output "Tum zorunlu modeller hazir."

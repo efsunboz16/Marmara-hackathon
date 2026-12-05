@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 import queue
 import shutil
 import threading
@@ -27,6 +28,22 @@ OUTPUT_FILES = {"model.glb", "meta.json", "report.json", "model_obj.zip", "expor
 
 class Cancelled(Exception):
     pass
+
+
+def verify_output(out_dir: Path) -> None:
+    """Yayından önce: GLB okunuyor mu, köşe sayısı meta.topology ile tutarlı mı (§18.4)."""
+    import trimesh  # noqa: PLC0415 — ağır import, işçi iş parçacığında
+
+    meta = json.loads((out_dir / "meta.json").read_text(encoding="utf-8"))
+    topo = meta["topology"]
+    g2t = topo["glb_to_topo"]
+    mesh = trimesh.load(out_dir / "model.glb", force="mesh", process=False)
+    if len(mesh.vertices) != len(g2t):
+        raise RuntimeError(f"GLB köşe sayısı {len(mesh.vertices)} ≠ glb_to_topo {len(g2t)}")
+    if g2t and (min(g2t) < 0 or max(g2t) >= topo["n_vertices"]):
+        raise RuntimeError("glb_to_topo topoloji dışına taşıyor")
+    if len(meta.get("tools") or []) == 0:
+        raise RuntimeError("meta.json araç içermiyor")
 
 
 @dataclass
@@ -75,8 +92,13 @@ Runner = Callable[..., dict]
 
 
 class JobManager:
-    def __init__(self, runner: Runner, data_dir: Path, max_queue: int = 3):
+    def __init__(self, runner: Runner, data_dir: Path, max_queue: int = 3,
+                 fallback: Runner | None = None, no_face_types: tuple[type[Exception], ...] = ()):
+        """fallback: runner hata verirse çalışan level 0 hattı (§13.3). no_face_types: yedek hattın
+        "yüz yok" istisnaları; iş bunlarla NO_FACE koduyla biter."""
         self.runner = runner
+        self.fallback = fallback
+        self.no_face_types = no_face_types
         self.uploads = data_dir / "uploads"
         self.outputs = data_dir / "outputs"
         self.uploads.mkdir(parents=True, exist_ok=True)
@@ -162,6 +184,16 @@ class JobManager:
                 continue
             self._run(job)
 
+    def _attempt(self, runner: Runner, job: Job, inputs: dict, tmp: Path, on_stage) -> dict:
+        """Bir hattı çalıştırır ve çıktısını doğrular; sorun varsa istisna fırlatır."""
+        res = runner(inputs=inputs, out_dir=tmp, options=job.options, on_stage=on_stage)
+        if job.cancel.is_set():
+            raise Cancelled()
+        if not (tmp / "model.glb").exists():
+            raise RuntimeError("hat model.glb üretmedi")
+        verify_output(tmp)
+        return res
+
     def _run(self, job: Job) -> None:
         jid = job.id
         tmp = self.outputs / f"{jid}.tmp"
@@ -171,12 +203,19 @@ class JobManager:
         job.status, job.t0 = "running", time.perf_counter()
         on_stage = self._on_stage(job)
         try:
-            res = self.runner(inputs=inputs, out_dir=tmp, options=job.options, on_stage=on_stage)
-            if job.cancel.is_set():
-                raise Cancelled()
-            if not (tmp / "model.glb").exists():
-                raise RuntimeError("run_pipeline model.glb üretmedi")
-            # TODO(Üye2): GLB'yi geri oku + glb_to_topo testi (§18.4), sonra yayımla.
+            try:
+                res = self._attempt(self.runner, job, inputs, tmp, on_stage)
+            except Cancelled:
+                raise
+            except Exception as exc:  # noqa: BLE001 — ana hat düştü: level 0 (§13.3 kuralı)
+                if self.fallback is None:
+                    raise
+                shutil.rmtree(tmp, ignore_errors=True)
+                tmp.mkdir(parents=True)
+                res = self._attempt(self.fallback, job, inputs, tmp, on_stage)
+                res["warnings"] = [{"code": "PIPELINE_FALLBACK", "severity": "warning",
+                                    "message": f"Ana hat hata verdi ({type(exc).__name__}); yedek model kullanıldı."}
+                                   ] + list(res.get("warnings") or [])
             final = self.outputs / jid
             shutil.rmtree(final, ignore_errors=True)
             tmp.rename(final)                       # atomik yayın
@@ -193,12 +232,14 @@ class JobManager:
             self._purge(jid)
             return
         except Exception as exc:  # noqa: BLE001 — iş hiçbir koşulda asılı kalmaz
-            # TODO(Üye2): burada level 0 hattını çalıştır (§13.3 kuralı); şimdilik hata.
             shutil.rmtree(tmp, ignore_errors=True)
             job.status = "error"
             job.timings["total_s"] = round(time.perf_counter() - job.t0, 2)
-            job.error = {"code": "PIPELINE_FAILED", "message": "Model üretilemedi.", "field": None,
-                         "detail": type(exc).__name__}
+            if isinstance(exc, self.no_face_types):
+                job.error = {"code": "NO_FACE", "message": "Ön fotoğrafta yüz bulunamadı.", "field": "front"}
+            else:
+                job.error = {"code": "PIPELINE_FAILED", "message": "Model üretilemedi.", "field": None,
+                             "detail": type(exc).__name__}
         finally:
             shutil.rmtree(self.uploads / jid, ignore_errors=True)
             if job.cancel.is_set():
