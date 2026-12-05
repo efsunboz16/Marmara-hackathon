@@ -11,10 +11,10 @@ Roller onaylı (5 Aralık): Efsun AI, Muharrem backend, Talha araçlar + entegra
 | Sınır | Sözleşme | Mock hâli (şu an çalışan) |
 |---|---|---|
 | Efsun → Muharrem | `run_pipeline(inputs, out_dir, options, on_stage, david, bake_texture) -> dict` (§13.3) | `PIPELINE_MODE=mock`: `shared/mock` dosyalarını aşama aşama kopyalar |
-| Muharrem → Ramazan | HTTP API (§12) | `VITE_USE_MOCK=1`: `api.js` iş durumlarını taklit eder |
+| Muharrem (backend) → Muharrem (`api.js`) | HTTP API (§12) | `VITE_USE_MOCK=1`: `api.js` iş durumlarını taklit eder |
 | Efsun → Talha | `meta.json` şeması (§12.5) | `shared/mock/mock_meta.json`: 12 araç, gerçek köşe/ağırlık |
-| Talha → Ramazan | `applyTools`, `measureProbe`, `scatterToGlb`, `measurements` (§12.9) | Hazır, 41 Vitest testi geçiyor |
-| Ramazan → Talha | `viewer.setPositions / setView / renderView` | Hazır (`viewer/Viewer.js`) |
+| Talha (`tools/`) → Talha (`Editor.jsx`) | `applyTools`, `measureProbe`, `scatterToGlb`, `measurements` (§12.9) | Hazır, 107 Vitest testi geçiyor |
+| Talha (`viewer/`) → Talha (`features/`), Efsun (`overlay.js`) | `viewer.setPositions / setView / renderView` | Hazır (`viewer/Viewer.js`) |
 
 **Altın kural:** Sözleşme değişecekse önce `shared/mock/` ve `ARCHITECTURE.md §12`, sonra kod. Değişikliği `docs/progress/<isim>.md` → "Başkalarına söylenecekler" bölümüne yazın.
 
@@ -51,7 +51,7 @@ Herkes önce: bu belgede kendi bölümü + §0 tablosu, `AGENTS.md`, `ARCHITECTU
 
 ## 2. Dal ve birleştirme düzeni
 
-- Her kişi kendi dalında çalışır: `feat/ai-*` (Efsun), `feat/backend-*` (Muharrem), `feat/frontend-*` (Ramazan), `feat/tools-*` (Talha).
+- Her kişi kendi dalında çalışır: `feat/ai-*` (Efsun), `feat/backend-*` (Muharrem), `feat/tools-*` (Talha). Frontend işi için de kişi kendi önekini kullanır (ör. `feat/backend-upload`, `feat/tools-editor`, `feat/ai-overlay`). Ramazan dal açmaz.
 - Main'e birleştirme yalnızca **kontrol noktalarından 30 dk önce** yapılır: K1 17:30, K2 21:30, K3 01:30, K4 04:30. Ara birleştirme yalnızca bir kişiyi bloke eden düzeltmeler içindir.
 - PR'ı yazan araçtan farklı araç inceler (Claude ↔ Codex; AGENTS.md).
 - Herkes yalnızca kendi klasörüne yazar (§3'teki tablo). Başkasının dosyasında değişiklik gerekiyorsa not düşün.
@@ -97,7 +97,7 @@ Teslim ettiği: gerçek `meta.json` (şema §12.5, `glb_to_topo` dahil), `report
 | →14:30 (K0) | Demo makinesinde `pip install -r requirements.txt`; DAViD ONNX gerçek çıkarım testi; MediaPipe ±45/±90 tespit oranı | Sonuçlar `docs/progress/muharrem.md`'de |
 | →16:30 | **Level 0 hattı** (`fallback.py`): MediaPipe kanonik ağı + ön foto dokusu → GLB + meta. `jobs.py` içindeki `TODO(Üye2)` noktasına bağla. | `run_pipeline` istisna atınca iş yine GLB ile bitiyor |
 | →17:30 | `check-photo`: MediaPipe yaw/pitch/roll, yuva tespiti, blur, yüz oranı (§8.4 tablosu) | Yanlış yuvaya konan foto uyarı veriyor |
-| →18:00 (K1) | **Yürüyen iskelet:** gerçek foto → level 0 GLB → tarayıcıda dönüyor | Ramazan'ın ekranında gerçek kişi |
+| →18:00 (K1) | **Yürüyen iskelet:** gerçek foto → level 0 GLB → tarayıcıda dönüyor | Tarayıcıda gerçek kişi (Ramazan elle doğrular) |
 | →22:00 (K2) | Doku pişirme v1 (`texture/`: görünürlük + ağırlıklı ortalama, xatlas UV); GLB yazıcı + geri okuma/`glb_to_topo` testi (`export/`) | Level 1 dokulu |
 | →02:00 (K3) | `david.infer`; video kare seçimi (`video.py`); çok bantlı harmanlama; aşama zaman sınırları + level düşüşü; HEIC | Level düşüş testleri pytest'te |
 | →05:00 (K4) | Süre profili (<60 sn, hedef 30 sn); ısınma; `scripts/purge_data.ps1` | Kronometre ölçümü yazılı |
