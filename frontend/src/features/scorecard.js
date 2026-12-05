@@ -4,6 +4,8 @@
 // Eşikler takımın geliştirme setine göre (4 kişi, Efsun): profil hatası 0,53-0,74 mm, siluet IoU 0,99,
 // nokta hatası ~2-5 px (1152×1536 görüntü). "iyi/orta/zayıf" bir kalite etiketi, klinik bir yargı değil.
 
+import { angleLabel, overlayViews } from './inputViews'
+
 const VIEW = { front: 'ön', right45: 'sağ 45°', left45: 'sol 45°', right90: 'sağ', left90: 'sol' }
 const n1 = (v) => v.toFixed(1).replace('.', ',')
 // 1 mm altındaki hatalar iki ondalıkla: 0,34 → 0,25 tek ondalıkta "0,3 → 0,3" görünür, iyileşme kaybolur.
@@ -13,6 +15,8 @@ export const THRESHOLDS = {
   landmark_px: { good: 3, ok: 6 }, // küçük daha iyi
   iou: { good: 0.97, ok: 0.93 }, // büyük daha iyi
   profile_mm: { good: 1, ok: 2 }, // küçük daha iyi
+  // Arka/üst siluet görünümü: saç ve boyun maskeyi bozar; Efsun'un 10 açılı setinde 0,90-0,95, hat 0,80 altını atar.
+  silhouette_iou: { good: 0.93, ok: 0.88 },
 }
 
 const lowerBetter = (v, t) => (v <= t.good ? 'good' : v <= t.ok ? 'ok' : 'weak')
@@ -89,4 +93,64 @@ export function scorecardRows(report) {
   }
 
   return { rows, note: typeof report.note === 'string' ? report.note : null }
+}
+
+const KIND = { face: 'yüz', profile: 'profil', silhouette: 'siluet' }
+const RANK = { good: 0, ok: 1, weak: 2 }
+const worst = (...st) => st.filter(Boolean).sort((a, b) => RANK[b] - RANK[a])[0] ?? null
+const pct = (x) => `%${Math.round(x * 100)}`
+
+/**
+ * Fotoğraf başına uyum (GOREVLER §9 görev 12): her giriş fotoğrafında modelin ne kadar oturduğu.
+ * Bunlar FİT hatasıdır (fotoğraf modele girdi); bağımsız doğruluk saklı görünüm testinde (pipeline.heldout_views).
+ * @param {object|null} report report.json (views_used, landmark_err_px, silhouette_iou, profile_err_mm, silhouette_fit)
+ * @param {object|null} meta meta.json (input_cameras → açı etiketi ve sıra)
+ * @param {Array} [jobViews] iş durumundaki views_used (kullanılmayan fotoğrafın nedeni: `reason`, eşleşme `view`)
+ * @returns {Array<{slot, label, kind, file, used, value, status, help}>}
+ */
+export function photoRows(report, meta, jobViews) {
+  const used = Array.isArray(report?.views_used) ? report.views_used.filter((v) => v?.name) : []
+  if (!used.length) return []
+  const cams = overlayViews(meta)
+  const order = new Map(cams.map((v, i) => [v.slot, i]))
+  const camBy = new Map(cams.map((v) => [v.slot, v]))
+  const reasons = new Map((jobViews ?? []).filter((v) => v?.view && v.reason).map((v) => [v.view, v.reason]))
+  const lm = report.landmark_err_px ?? {}
+  const iou = report.silhouette_iou ?? {}
+  const prof = report.profile_err_mm ?? {}
+  const edgeAfter = report.silhouette_fit?.accepted ? report.silhouette_fit.views ?? {} : {}
+
+  const rows = used.map((v) => {
+    // views_used yaw'ı +sağ (MediaPipe/WHENet); kamera etiketi −sağ. Kamerası olmayan fotoğrafta yalnız yatay açı.
+    const label = camBy.get(v.name)?.label ?? (Number.isFinite(v.yaw_deg) ? angleLabel({ yaw: -v.yaw_deg, pitch: 0 }) : v.name)
+    const row = { slot: v.name, label, kind: KIND[v.kind] ?? String(v.kind ?? '—'), file: v.file ?? null, used: v.used !== false }
+    if (v.used === false) {
+      return { ...row, value: 'kullanılmadı', status: null,
+        help: reasons.get(v.name) ?? 'Hat bu fotoğrafın açısını bulamadı ya da kabul testini geçmedi; model onsuz kuruldu.' }
+    }
+    if (v.kind === 'face' && Number.isFinite(lm[v.name])) {
+      return { ...row, value: `nokta ${n1(lm[v.name])} px`, status: lowerBetter(lm[v.name], THRESHOLDS.landmark_px),
+        help: 'Modelin yüz noktaları bu fotoğrafa izdüşürüldüğünde fotoğraftaki yerlerine ortalama uzaklık (piksel).' }
+    }
+    if (v.kind === 'face') {
+      const e = edgeAfter[v.name]?.[1]
+      return { ...row, value: `kamera bulundu${Number.isFinite(e) ? ` · kenar ${n1(e)} px` : ''}`, status: null,
+        help: 'Üstten/alttan yüz fotoğrafı şekle girmez; yalnız kamerası bulunur (doku ve örtüşme modu için).' }
+    }
+    if (v.kind === 'profile') {
+      const i = iou[v.name], m = prof[v.name]
+      const parts = [Number.isFinite(m) && `profil ${mm(m)} mm`, Number.isFinite(i) && `siluet ${pct(i)}`].filter(Boolean)
+      return { ...row, value: parts.join(' · ') || 'kullanıldı',
+        status: worst(Number.isFinite(m) && lowerBetter(m, THRESHOLDS.profile_mm), Number.isFinite(i) && higherBetter(i, THRESHOLDS.iou)),
+        help: 'Yandan profil: alından çeneye profil çizgisinin fotoğraftan sapması (mm) ve siluet örtüşmesi.' }
+    }
+    const i = v.silhouette_iou
+    const e = edgeAfter[v.name]?.[1] ?? v.edge_err_px
+    const parts = [Number.isFinite(i) && `siluet ${pct(i)}`, Number.isFinite(e) && `kenar ${n1(e)} px`].filter(Boolean)
+    return { ...row, value: parts.join(' · ') || 'kullanıldı',
+      status: Number.isFinite(i) ? higherBetter(i, THRESHOLDS.silhouette_iou) : null,
+      help: 'Yüzün görünmediği fotoğraf (arka, üst): kafa silueti ile modelin örtüşmesi ve ortalama kenar uzaklığı.' }
+  })
+  const pos = (r) => order.get(r.slot) ?? Number.MAX_SAFE_INTEGER
+  return rows.sort((a, b) => pos(a) - pos(b) || Number(b.used) - Number(a.used) || a.slot.localeCompare(b.slot))
 }

@@ -37,7 +37,8 @@ Model dosyaları `backend/models/` altına gider ve git'e girmez:
   - **`FLAME_masks.pkl` (FLAME Vertex Masks) eksikse hat çalışır ama doku ve saç sessizce düşer:** düz ten rengi, kel kafa; uyarılar `TEXTURE_FAILED`, `HAIR_FAILED`. Doku yüz çekirdeği, saç kabuğu ve siluet pozu bu maskeleri kullanır.
   - Kayıt gerektirir, betik indirmez: [flame.is.tue.mpg.de](https://flame.is.tue.mpg.de) → Downloads'tan indirip zip içeriklerini bu klasöre koyun ya da takımdan elden alın.
   - Hugging Face vb. resmi olmayan kopyaları kullanmayın.
-- **`models/whenet/whenet.tflite`** (isteğe bağlı, 5 MB): yüzü görünmeyen fotoğraflarda baş pozu önseli. Kaynak: [nxp/whenet-imx](https://huggingface.co/nxp/whenet-imx/resolve/main/assets/quantized_tflite_model/whenet.tflite). Yoksa hat çalışır, arka/üst fotoğrafların açısı daha zor bulunur.
+- **`models/whenet/whenet.tflite`** (5 MB, betik indirir): yüzü görünmeyen fotoğraflarda baş pozu. Kaynak: [nxp/whenet-imx](https://huggingface.co/nxp/whenet-imx/resolve/main/assets/quantized_tflite_model/whenet.tflite).
+  - **Toplu (etiketsiz) yüklemede fiilen gerekli.** Yoksa hat çalışır ama 90° profil fotoğrafları "profil" değil "siluet" sayılır: profil hizalaması ve burun profili ölçümü yapılmaz, açı yanlış bulunabilir (Talha'nın sol profili −126°). Uyarı çıkmaz. Etiketli yüklemede (ön, sağ 45, …) gerekmez.
 - **Doku için `xatlas` paketi şart** (`requirements.txt` içinde). Eksikse doku sessizce düz renge düşer (`TEXTURE_FAILED` uyarısı). Kontrol: `python -c "import xatlas"`.
 
 > PowerShell "running scripts is disabled" hatası verirse bir kez şunu çalıştırın:
@@ -126,7 +127,7 @@ Tarayıcı (React + three.js)                         Backend (FastAPI, tek iş�
   - Ticari kullanım için yazılı izin alınmalı ya da kendi eşlememizle değiştirilmeli (B planı, ARCHITECTURE §9).
 - **WHENet eğitim verisi:** model 300W-LP ve CMU Panoptic ile eğitilmiş; NXP model sayfası 300W-LP'yi "yalnız ticari olmayan araştırma" verisi diye belirtiyor ([nxp/whenet-imx](https://huggingface.co/nxp/whenet-imx), [WHENet](https://github.com/Ascend-Research/HeadPoseEstimation-WHENet)).
   - Ağırlıkların lisansı (BSD-3-Clause / MIT) ticari kullanıma izin veriyor; eğitim verisinin koşulunun ağırlıklara geçip geçmediği ticari kullanımdan önce hukuken netleştirilmeli.
-  - Model yoksa hat düşmez: yüzü görünmeyen fotoğraflar önselsiz aranır (daha yavaş, daha az isabetli).
+  - Model yoksa hat düşmez ama etiketsiz yüklemede profil hizalaması kaybolur (yukarıda, `models/whenet/`).
 - **FLAME atfı:** T. Li, T. Bolkart, M. J. Black, H. Li, J. Romero. "Learning a model of facial shape and expression from 4D scans." ACM Transactions on Graphics (SIGGRAPH Asia), 2017. Model: https://flame.is.tue.mpg.de. Repodaki örnek kafa (`shared/mock/flame_mean_*`) FLAME ortalamasından türetilmiştir; ayrıntı [shared/mock/FLAME_ATTRIBUTION.md](shared/mock/FLAME_ATTRIBUTION.md).
 - **Doku fotoğraflardan gelir;** FLAME doku uzayı (BFM tabanlı, NC) kullanılmaz.
 
