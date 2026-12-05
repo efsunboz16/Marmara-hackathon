@@ -248,7 +248,7 @@ Sunucu açılışında tüm modeller yüklenir ve boş bir iş çalıştırılı
 **Aşama 4: Profil hizalama (~1-2 sn).** ±90° fotoğraflar ve video profil kareleri: şekil sabit, yalnız R, t optimize edilir. Kayıp: mesh örtme konturunun (komşu yüzlerin n·v işaret değiştirdiği kenarlar) izdüşümü ile DAViD maske sınırı arasında çift yönlü chamfer; burun-alın-dudak penceresi ×5 ağırlık; omuz/boyun hariç (çene seviyesinin altı kırpılır).
 
 **Aşama 5: Burun inceltme (~3-6 sn, bayrakla açılır/kapanır).**
-- Değişken: FLAME burun maskesindeki köşelere serbest 3D ofset δ (~400 köşe). Maske kenarında δ yumuşak ağırlıkla 0'a iner.
+- Değişken: burun bölgesi köşelerine serbest 3D ofset δ (~250-400 köşe). Bölge, hazır `FLAME_masks.pkl`'den değil, şablonda pronasale'den jeodezik yarıçapla kendimiz seçilir (§18.1). Bölge kenarında δ yumuşak ağırlıkla 0'a iner.
 - Kayıplar: (a) profil karelerinde burun penceresi siluet chamfer; (b) ±45° burun penceresinde normal süreksizliği kenarına zayıf chamfer (R4); (c) görünür köşelerde DAViD normali ile mesh normali arasında 1 − cos; (d) burun noktalarının izdüşüm hatası; (e) Laplacian düzgünlük; (f) zayıf simetri (eğriliği silmemek için düşük ağırlık); (g) ters üçgen cezası.
 - **Kabul testi:** saklı tutulan görünümde (§8.1) burun konturu hatası düşmüyorsa veya ters üçgen varsa δ atılır, level 1 kullanılır.
 
@@ -313,7 +313,7 @@ Süre tanımı (organizatöre sorulacak; varsayım): "Oluştur" düğmesine bas�
 ### 7.1 Ortak çatı
 
 - **Topoloji sabittir.** Araç bölgeleri bir kez, FLAME şablonu üzerinde tanımlanır (`tool_regions.json`, Efsun üretir). Kişi başına değişen yalnız köşe konumlarıdır.
-- **Ağırlıklar jeodeziktir.** Şablonun kenar grafiğinde Dijkstra ile anchor'a jeodezik uzaklık; `w = wendland(d / r)` (C2 sürekli, r'de sıfır) × burun maskesi kenar yumuşatması. Öklid düşüş kullanılmaz: kolumelladan üst dudağa, kanattan yanağa sızar.
+- **Ağırlıklar jeodeziktir.** Şablonun kenar grafiğinde Dijkstra ile anchor'a jeodezik uzaklık; `w = wendland(d / r)` (C2 sürekli, r'de sıfır) × burun bölgesi kenar yumuşatması (bölge §18.1'deki gibi kendimiz seçilir). Öklid düşüş kullanılmaz: kolumelladan üst dudağa, kanattan yanağa sızar.
 - **Üç deformasyon tipi** (tarayıcıda genel kod):
   - `translate`: `v' = v + w_i · değer · d_i`. `d_i` köşe başına birim yön (backend kişinin geometrisine göre hesaplar).
   - `rotate`: `v' = p + R(a, w_i · değer) · (v − p)`; p pivot, a eksen.
@@ -447,7 +447,7 @@ Görüntü: profil görünümünde 3D çizgi + etiket; değer referans aralıkta
 | 1 `flame` | FLAME fit + doku, inceltme yok | İnceltme kabul testi başarısız / zaman aşımı / bayrak kapalı |
 | 0 `fallback` | MediaPipe kanonik yüz ağı (468 köşe, UV'li) + ön fotoğraf dokusu; araç bölgeleri MediaPipe indeksleriyle ayrı `tool_regions_mp.json` | FLAME fit hata/zaman aşımı. Puan kaybı büyük ama "model çıktı" şartını korur |
 
-Ek yedekler: GPU yoksa CPU; DAViD yoksa siluet/normal kayıpları kapanır; video çözülemezse video atlanır; doku harmanlama hata verirse ağırlıklı ortalama. **Demo yedeği:** takım üyesinin önceden üretilmiş modeli `outputs/` altında; canlı demo çökerse "Örnek modeli aç" düğmesi.
+Ek yedekler: GPU yoksa CPU; DAViD yoksa siluet/normal kayıpları kapanır; video çözülemezse video atlanır; doku harmanlama hata verirse ağırlıklı ortalama. **Demo yedeği:** takım üyesinin önceden üretilmiş modeli `backend/data/outputs/demo/` altında (git dışı, kişisel veri); canlı demo çökerse "Örnek modeli aç" düğmesi.
 
 ### 8.9 Işık: unlit + oran tabanlı yeniden gölgeleme (Should)
 
