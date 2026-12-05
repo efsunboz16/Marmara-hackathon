@@ -21,6 +21,10 @@ backend/outputs/
 *.glb
 *.obj
 *.mtl
+# Gerçek yüz içermeyen mock modeller repoda kalır (docs/ARCHITECTURE.md §13)
+!shared/mock/**/*.glb
 
 # FLAME model dosyaları (büyük; masks/embedding lisansı netleşene kadar elden paylaşılır)
 backend/assets/flame/
+# Model ağırlıkları (FLAME, DAViD, MediaPipe; docs/ARCHITECTURE.md §13.1)
+backend/models/

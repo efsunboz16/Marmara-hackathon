@@ -20,6 +20,8 @@ Bu dosya projenin tek mimari kaynağıdır. API sözleşmesinin özeti `AGENTS.m
 14. Saatlik yol haritası, kontrol noktaları, kesme kriterleri
 15. Demo senaryosu ve jüri soruları
 16. Bonus fırsatları
+17. Ek girdi: komşu alanlar taraması (alınanlar)
+18. Araştırma bulguları (doğrulamalar)
 
 ---
 
@@ -974,3 +976,39 @@ Demo, onay vermiş bir takım üyesinin yüzüyle yapılır (gönüllü/gizli se
 2. Süre ölçümü nereden başlıyor: dosya seçimi mi, "Oluştur" mu? Video işleme dahil mi?
 3. "Sağ çapraz" kişinin sağı mı, fotoğrafı çekenin sağı mı?
 4. Test üretiminde dosyalar hangi formatta (HEIC, MOV) gelecek?
+
+---
+
+## 17. Ek girdi: komşu alanlar taraması (Efsun, `01-sota-efsun-komsu-alanlar.md`)
+
+Hakem kararından sonra eklenen 5. belge bir mimari önerisi değil. Beş komşu alanı tarıyor: klinik rinoplasti, antropometri, GP şekil modelleri, telefon verisi, değerlendirme. Toplam 10 katkı fikri içeriyor. Omurga değişmiyor. Her fikir aşağıda mevcut mimariyle karşılaştırıldı ve öncelik sırasına yerleştirildi.
+
+### 17.1 Fikir fikir karar
+
+| # | Fikir | Mimaride durum | Karar | Nereye | Sahip | Ne zaman |
+|---|---|---|---|---|---|---|
+| 1 | Fotoğrafla karşılaştır modu | **Var**: örtüşme modu (§8.1 madde 6) | Genişletilir. Opaklık kaydırıcısına iki mod eklenir: **perde** ve **kenar bindirme** (render'ın Canny kenarları fotoğrafın üstüne). Varsayılan görünüm profil karesi olur. | §8.1, §15 demo 0:50 | Üye3 | 23:00-00:00 (aynı saat) |
+| 2 | EXIF ve biçim kontrolü, yedek odak | **Var**: EXIF odak, 26 mm önsel (§5.3) | Değişmez. Tarama MoGe-2 FOV'u yedek olarak öneriyor, ama MoGe-2 §3'te çıkarıldı; 26 mm önsel ve fit içinde serbest odak yeterli. Ek olarak **ilk saat kontrol listesi** (17.2) K0'a eklenir. | §5.3, §14 K0 | Efsun + Üye4 | 13:30-14:30 |
+| 3 | Telefonun yüz bükmesine karşı robust kayıp ve görünüm başına 2D artık | **Yok** | **Alınır (Must, ucuz).** Nokta ve kontur kayıplarında L2 yerine Huber (δ ≈ 2 px, gözlerarası mesafeye normalize). Her görünüm için 4 parametreli benzerlik dönüşümü (s, θ, tx, ty) optimize edilir; |s−1|, θ ve t'ye güçlü önsel konur. Kalite kontrolüne `OFF_CENTER` uyarısı eklenir: yüz merkezi kadraj merkezinden >%25 uzaksa "Yüzünüzü kadrajın ortasına alın". | §5.3 kayıplar, §8.4 | Efsun (kayıp), Üye2 (uyarı) | 18:00-19:00 |
+| 4 | Türk nüfus normu bantları ve hazır ayar | **Kısmen**: nasolabial referansı tek aralık (§8.7) | **Alınır (Should).** Ölçüm çizgilerinde iki bant gösterilir: "Türk nüfusu ort. ± SS" ve "estetik ideal". Cinsiyet seçilebilir. Değerler `frontend/src/tools/norms.json` sabitinde tutulur. "Tipik Türk erkek rinoplastisi" hazır ayarı: uç kalkıklığı +10°, uç çıkıklığı +1 mm. Kaynak doğrulaması 17.3'te. | §8.7, F15 | Üye4 | K4 sonrası (04:00-06:00) |
+| 5 | Cerrahi eşlik önerisi | **Yok** | **Alınır (Nice, "gösterge").** Burun sırtı kemeri ≤ −2 mm olunca bilgi balonu çıkar: "Gerçek ameliyatta bu kadar kemer alımı sırtı açar; genellikle sırt daraltılır. Sırt genişliği aracını deneyin." Araçlar birbirine **bağlanmaz**, çünkü şartname her aracın yalnız kendi bölgesini değiştirmesini istiyor. Kemik taban/interkantal eşiği kaynakta yok; sadece gösterge olarak sunulur. | §7, F15 | Üye4 | Vakit kalırsa |
+| 6 | Gaussian süreç (GP) burun önseli | **Yok**: inceltme serbest ofset + Laplacian (§5.3) | **Deneysel, bayrak arkasında (`NOSE_PRIOR=gp`). Varsayılan Laplacian kalır.** GP'nin faydası (az parametre, kararlı yakınsama, belirsizlik) gerçek. Ama 24 saatte inceltme aşamasının yeniden yazılması riskli. Koşul: Laplacian sürümü K3'te (02:00) çalışıyor olmalı. GP 02:00-04:00 arasında denenir. K4'te (05:00) saklı profil hatasını Laplacian'a göre düşürmüyorsa kapatılır. Fizibilite araştırması 17.3'te. | §5.3 aşama 4, §9 | Efsun | 02:00-05:00 |
+| 7 | Güven haritası | **Kısmen**: yalnız ölçek belirsizliği var | **Alınır, iki katmanlı.** (a) **Kapsama tabanlı (Must, ucuz, GP'den bağımsız):** her köşe için kaç görünümde göründüğü ve en iyi görünüş açısının kosinüsü `meta.vertex_confidence` (0-1) olarak yazılır. Arayüzde açılır kapanır renk katmanı olur. Burun altı düşük çıkar ve bu dürüstçe gösterilir. (b) GP açıksa sonsal kovaryanstan köşe başına ±mm hesaplanır. | §8.1, §12.5 `meta.json` | Efsun (hesap), Üye3 (katman) | 03:00-05:00 |
+| 8 | Deri kalınlığı önseli ve bilgi katmanı | **Yok** | **Kısmen alınır.** Araç düşüş yarıçapı bölgeye göre ölçeklenir: sellion ×1,3, uç ×1,1, rhinion/kolumella ×0,8. Bu `tool_regions.json` hazırlanırken bir kez uygulanır, çalışma zamanına maliyeti yok. Bilgi katmanı Nice. Kalınlık sayıları 17.3'te doğrulanır. | §7.1, `tool_regions.json` | Efsun | Araç bölgeleri yazılırken |
+| 9 | HEIC yardımcı görüntüleri (derinlik, ten/gözlük matte) | **Kısmen**: HEIC çözme var | **Yalnız geliştirme setinde HEIC Portre varsa.** Varsa derinlik burun penceresinde zayıf metrik kısıt olur. Yoksa sessizce atlanır. Kesinlik ilk saat kontrolünden sonra. `pillow-heif` ile okunabilirliği 17.3'te. | §5.3 aşama 0 | Üye2 | K1 kararı |
+| 10 | Video karelerine dokuda düşük öncelik | **Kısmen**: ağırlıklı harmanlama var | **Alınır (bir satır).** Video karesinden gelen texel ağırlığı ×0,3. Sadece fotoğrafın görmediği bölgede (yanak arkası, kulak) etkin olur. | §8.3 doku | Üye2 | 23:00-00:00 |
+
+### 17.2 İlk saat kontrol listesi (K0'a eklenir; sonuçlar yalnız metin olarak `docs/progress/` notuna)
+- [ ] Geliştirme setindeki dosyaların biçimi (JPEG/HEIC). EXIF'te odak var mı? HEIC ise yardımcı görüntü (derinlik, matte) var mı?
+- [ ] Yüzler kadraj merkezinde mi? Kenarda bükülme belirtisi var mı?
+- [ ] Video çözünürlüğü ve kare hızı. Baş dönüş açısı ±90°'ye ulaşıyor mu? (Ulaşmıyorsa R2 B planı devreye girer.)
+
+### 17.3 Doğrulama bekleyenler (araştırma ajanları, bkz. §18)
+- GP önselinin FLAME 2023 Open ile uygulanabilirliği ve süresi
+- Türk norm değerleri ve deri kalınlığı sayılarının kaynak doğrulaması
+- `pillow-heif` ile HEIC derinlik ve matte okunabilirliği
+
+### 17.4 Sunuma katkısı
+- D kriteri (alan bilgisi): "Ölçümlerimiz Türk nüfusu normlarıyla karşılaştırılıyor" ve "Modelimiz burun altını görmediği yerde emin olmadığını gösteriyor" (güven haritası).
+- Jüri sorusu 3'e ek cevap, ancak GP K4'ü geçerse kullanılır: "FLAME'i tıbbi görüntülemede kullanılan Gaussian süreç modeliyle buruna özel genişlettik."
+- "Simülasyon sonuç garantisi değildir" notu: VECTRA çalışmasında gerçek sonuçta uç, simülasyondan daha çıkık çıkmış. Bu kanıta dayanarak arayüzde gösterilir.
