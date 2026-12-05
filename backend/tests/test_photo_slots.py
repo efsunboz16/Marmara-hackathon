@@ -56,7 +56,9 @@ def test_assign_explicit_slot_wins():
 def test_assign_front_fallback_when_no_frontal():
     v = [face("a", 30), face("b", -52)]
     got = assign_slots(v, set())
-    assert got["right45"] == "a" and got["left45"] == "b"
+    assert got == {"front": "a", "left45": "b"}                          # bütün yüzler yuvadaydı: en düzü öne taşınır
+    v = [sil("arka", None), face("r", 44), sil("l90", "left")]
+    assert assign_slots(v, set()) == {"front": "r", "left90": "l90"}     # tek yüz 45'teydi → ön (NO_FACE değil)
     v = [face("a", 30), face("b", 35)]
     assert assign_slots(v, set()) == {"right45": "b", "front": "a"}      # b 45'e daha yakın; kalan en düz ön
     v = [face("ust", 0, 41.0), face("r", 35)]

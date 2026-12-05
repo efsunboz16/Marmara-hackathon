@@ -164,8 +164,16 @@ def assign_slots(views: list[dict], taken: set[str], right_sign: float = 1.0) ->
                 used.add(name)
                 break
     if "front" not in out and "front" not in taken:     # ön yok: yüzü olan en düz fotoğraf (hat ön ister)
-        faces = sorted((abs(v["pitch_deg"]) > PITCH_MAX, abs(v["yaw_deg"]) + abs(v["pitch_deg"]), v["name"])
-                       for v in views if v["kind"] == "face" and v["name"] not in used)   # önce dik olmayanlar
+        def key(v):
+            return (abs(v["pitch_deg"]) > PITCH_MAX, abs(v["yaw_deg"]) + abs(v["pitch_deg"]), v["name"])
+
+        faces = sorted(key(v) for v in views if v["kind"] == "face" and v["name"] not in used)   # önce dik olmayanlar
+        if not faces:
+            # Bütün yüzler başka yuvada (ör. arka + sağ 45° + sol 90°): en düz yüz o yuvadan öne taşınır. Yoksa iş
+            # yüzü olduğu halde NO_FACE ile düşüyordu (sağlamlık testi, görev 10; pipeline.views de böyle yapar).
+            faces = sorted(key(v) for v in views if v["kind"] == "face")
+            if faces:
+                out = {k: n for k, n in out.items() if n != faces[0][2]}
         if faces:
             out["front"] = faces[0][2]
     return out
