@@ -82,6 +82,19 @@ button.primary { background: #1f6feb; color: #fff; border-color: #1f6feb; }
 .meas td.ref { color: #777; font-size: 0.8rem; cursor: help; white-space: nowrap; }
 .meas th { font-size: 0.8rem; white-space: nowrap; }
 .meas td.ref.hit { color: #1d6b38; font-weight: 600; }
+/* Benzerlik karnesi: durum = nokta + yazı (renk tek başına bilgi taşımaz). */
+.scorecard { border: 1px solid #e1e4e8; border-radius: 8px; padding: 0.45rem 0.6rem; background: #fafbfc; }
+.scorecard summary { font-weight: 600; cursor: pointer; font-size: 0.95rem; }
+.scorecard dl { margin: 0.4rem 0 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.scorecard .sc-row { cursor: help; }
+.scorecard dt { font-size: 0.8rem; color: #555; }
+.scorecard dd { margin: 0; display: flex; gap: 0.45rem; align-items: baseline; font-size: 0.85rem;
+  font-variant-numeric: tabular-nums; }
+.sc-status { display: inline-flex; align-items: center; gap: 0.25rem; font-weight: 600; font-size: 0.78rem; white-space: nowrap; }
+.sc-status .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.sc-status.good { color: #1d6b38; } .sc-status.good .dot { background: #0aac23; }
+.sc-status.ok { color: #8a5a00; } .sc-status.ok .dot { background: #fbb315; }
+.sc-status.weak { color: #9b2424; } .sc-status.weak .dot { background: #d4351c; }
 .subject { display: flex; align-items: center; gap: 0.3rem; font-size: 0.9rem; }
 .subject select { font: inherit; padding: 0.35rem 0.4rem; border: 1px solid #c9ccd2; border-radius: 6px; }
 .hint.small { font-size: 0.78rem; margin: 0.2rem 0 0; }

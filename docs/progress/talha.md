@@ -1,7 +1,7 @@
 # Talha ilerleme notu
 
 ## Son güncelleme
-2026-12-05 21:45
+2026-12-05 22:10
 
 ## Biten işler
 - K0: Geliştirme seti fotoğrafları çekildi (repo dışı), Efsun'da.
@@ -49,11 +49,21 @@
   - `Viewer.renderView` artık tek bir ekran dışı WebGL bağlamını yeniden kullanıyor. Önceden her görüntüde yeni bağlam açılıyordu; 16 görüntüde tarayıcı sınırı ana görüntüleyiciyi düşürebilirdi.
   - Tarayıcıda FLAME kafasıyla PDF üretilip sayfalar kontrol edildi. Talha'nın gerçek fit'iyle de hatasız üretildi; dosya repo dışında (`C:\pro-sicht-dev\fits\talha\talha_ornek_pafta.pdf`), Claude açmadı.
 
+- Dal `feat/benzerlik-karnesi` (K4, §8.1, §12.8): benzerlik karnesi paneli.
+  - `features/scorecard.js`: `report.json` → okunur satırlar.
+    - Model düzeyi; yüz ve burun nokta hatası (px); profil siluet uyumu (IoU); profil çizgisi hatası (mm).
+    - Burun profili "yalnız FLAME → bizim" iyileşmesi ve ölçek belirsizliği.
+    - Durum "iyi/orta/zayıf" (nokta + yazı). Eşikler geliştirme setine göre (`THRESHOLDS`).
+  - Üç kaynağa dayanıklı: FLAME hattı (tam), level 0 yedeği (çoğu alan null, not), mock (eksik alanlar). Rapor yoksa model yine açılıyor, panel "rapor yok" diyor.
+  - Editor: panelin başında açılır kapanır "Benzerlik karnesi"; her satırın açıklaması ipucu olarak.
+  - Talha'nın fit'inde: siluet %99 ve profil 0,6-0,7 mm iyi; nokta hatası 2,8-4,8 px orta; düzey `flame` (burun inceltmesi uygulanmamış).
+  - 288 test (6 yeni). Tarayıcıda mock ve gerçek raporla denendi; yalnız panelin görüntüsü alındı.
+
 ## Yarım kalan iş
 - Yok.
 
 ## Sıradaki işler
-1. Benzerlik karnesi paneli (`report.json`, →05:00, K4) ve README lisans tablosu.
+1. README lisans tablosu (→05:00, K4).
 2. Kaynak doğrulama (sunumdan önce): BJORL 2014 (Türk) çalışmasının ölçüm yöntemi; ikinci bir nokta yöntemi normu (tercihen 3D, Türk ya da Avrupa).
 3. Gerçek dokulu model gelince (Muharrem) yeniden gölgelemenin gücünü ayarla (`ambient`, clamp 0,7-1,3).
 4. Cetvel ölçümlerini (kanat tabanı genişliği, kök-uç uzunluğu; kişi başı) bu nota metin olarak yaz.
@@ -107,6 +117,9 @@ Talha'nın fit'inde ölçüldü:
 ### Efsun: glabella (kapandı)
 - PR #25 ile düzeldi: glabella nasion'ın 12-25 mm üstünde; Talha'nın fit'inde 14,2 mm.
 - Açı bant dışı kalıyor; bant/yöntem araştırması Talha'da (Sıradaki işler 1).
+
+### Efsun: Talha'nın fit'inde burun inceltmesi uygulanmamış
+- `report.json` → `level: "flame"`, `nose_refine_accepted: false`, `nose_profile_err_mm: null`. Fit, burun inceltme (#31) birleşmeden önce mi üretildi, yoksa inceltme reddedildi mi? Yeni sürümle yeniden üretilirse karnede "yalnız FLAME → bizim" satırı da görünür (sunum için güçlü kanıt).
 
 ### Muharrem'e not
 - **Kişi etiketi:** Yükleme ekranı `subject_label` göndermiyor, iş yanıtında da yok. Talha bu yüzden kişi seçimini Editor'e koydu (kisi1/2/3). Backend `export` uç noktası `changes.subject`'i zaten kullanıyor; ek iş gerekmiyor.
