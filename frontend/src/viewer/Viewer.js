@@ -186,6 +186,35 @@ export class Viewer {
     if (this.after) this._applyTopo(this.after, topoPositions)
   }
 
+  /**
+   * Fark haritası (F16): "sonrası" kafasını köşe renkleriyle (doğrusal RGB, GLB köşe sırası) boyar.
+   * null → orijinal malzemeye döner. Işıklı malzeme: renk + şekil birlikte okunur.
+   */
+  setDiffColors(colors) {
+    const m = this.after
+    if (!m) return
+    if (!colors) {
+      if (m.userData.baseMaterial) {
+        m.material = m.userData.baseMaterial
+        delete m.userData.baseMaterial
+      }
+      return
+    }
+    const g = m.geometry
+    const attr = g.getAttribute('color')
+    if (attr && attr.array.length === colors.length) {
+      attr.array.set(colors)
+      attr.needsUpdate = true
+    } else {
+      g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(colors), 3))
+    }
+    if (!m.userData.baseMaterial) {
+      m.userData.baseMaterial = m.material
+      this._diffMaterial ??= new THREE.MeshLambertMaterial({ vertexColors: true })
+      m.material = this._diffMaterial
+    }
+  }
+
   setView(id) {
     if (!this.meta) return
     const p = cameraPose(this.meta, id)
