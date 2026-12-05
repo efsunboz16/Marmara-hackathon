@@ -1,7 +1,7 @@
 # Efsun ilerleme notu
 
 ## Son güncelleme
-2026-12-05 akşam (K1 öncesi), dal: `feat/ai-flame`
+2026-12-05 21:10, dal: `feat/ai-arac-yumusak`
 
 ## Biten işler
 - Demo makinesi (RTX 5050 Laptop, 8 GB) kuruldu: torch 2.14.1+cu130 CUDA ✓, onnxruntime-gpu 1.32 (CUDA + TensorRT) ✓, mediapipe 1.3.0 ✓. MediaPipe `face_landmarker.task` indirildi.
@@ -16,11 +16,17 @@
   - Geliştirme seti (4 kişi, 8 profil): 8/8 kabul, profil hatası 0,53–0,74 mm, bantta IoU 0,99. Profil kameraları `input_cameras`'a giriyor (örtüşme 90°'de de çalışır). Süre kişi başı ~9–11 sn (profil ~6 sn).
   - **Saklı profil testi** (`python -m pipeline.heldout`): fit'te hiç kullanılmayan profilde siluet hatası profilsiz 1,67 mm → öteki profille 0,95 mm (−%43, 8/8 iyileşme). Profil hizalaması genelliyor; fotoğrafa uydurma değil.
 
-- **Burun inceltme (K4, dal `feat/ai-burun-inceltme`):** `pipeline/nose_refine.py`. FLAME fit'inin üstüne yalnız burun bölgesinde (15 mm jeodezik, ~120 köşe) serbest ofset; kameralar sabit. Kayıplar: profil siluet + burun noktaları + Laplacian + simetri + ters üçgen. Kabul testi işte her seferinde; reddedilirse inceltmesiz kafa (level `flame`) birebir geri gelir (doğrulandı). Süre ~2,5 sn; toplam 13-16 sn.
+- **Burun inceltme (K4, dal `feat/ai-burun-inceltme`):** `pipeline/nose_refine.py`. FLAME fit'inin üstüne yalnız burun bölgesinde (7,5 mm jeodezik, ~120 köşe) serbest ofset; kameralar sabit. Kayıplar: profil siluet + burun noktaları + Laplacian + simetri + ters üçgen. Kabul testi işte her seferinde; reddedilirse inceltmesiz kafa (level `flame`) birebir geri gelir (doğrulandı). Süre ~2,5 sn; toplam 13-16 sn.
   - **Saklı profil (K4 kararı):** burun penceresi (nasion-subnasale) hatası profil hizalamalı fit'te 0,60 mm → inceltmeyle 0,52 mm (−%13); 4/4 kişi, 8/8 yön iyileşti. Bayrak açık (`NOSE_REFINE_DEFAULT = True`).
   - **Sunum ablasyonu** (saklı profil, burun penceresi / tüm zincir, mm): profilsiz 0,71 / 1,67 → + profil 0,60 / 0,95 → + burun inceltme 0,52 / 0,93.
   - Denenip bırakılanlar: bölge 22 mm (0,53 mm, 3/4); Laplacian 0,5 (2 kişide araç uçlarında 1-2 ters üçgen) → 5,0'da 0.
   - Dürüst not: kazanç mutlak olarak küçük (~0,1 mm); FLAME + profil zaten yarım mm'nin altında. DAViD normalleri gelince (c) kaybı eklenebilir.
+
+- **Araç keskinliği + kanat oluğu (dal `feat/ai-arac-yumusak`, Talha + Muharrem istekleri):**
+  - Kök hata: `tools.edge_graph` her iç kenarı iki kez ekliyordu, jeodezik uzaklıklar 2× çıkıyordu (bütün araç bölgeleri tasarlananın yarısıydı). Düzeltildi. Burun inceltme bölgesi birebir aynı kalsın diye yarıçap 15 → 7,5 mm.
+  - Bölgeler en büyük yer değiştirmenin ~5-8 katı (Muharrem'in ilkesi); tip_projection ve radix plato (çekirdek + düşüş), eğrilik düzeltme plato 9 + 14 mm.
+  - `npm run keskinlik` en kötü değer 40-77° → 12-21°; gerçek kafalarda ters üçgen 0, inceltme 4/4 kabul. Hâlâ hedef üstü (≤ 12°): nasal_length +5, supratip_break +2, tip_projection ±4 (15-18°), dorsal_hump −4 (Muharrem'in şeridi, 14°).
+  - **Kanat oluğu:** `alar_crease_l/r` artık alar-fasiyal oluğun en derin noktası (içbükeylikle bulunuyor; FLAME v1604/2740). Eski nokta kanadın en yan dış yüzeyiydi, `alar_lateral_l/r` adıyla meta'da duruyor. Goode oranı 4 kişide 0,44 → 0,545-0,615.
 
 ## Yarım kalan iş
 - Gerçek hat gerçek fotoğrafla HİÇ çalıştırılmadı (fotoğraf yok). İlk iş: 3 test fotoğrafıyla `python -m pipeline.run ... --mode real`.
@@ -35,6 +41,9 @@
 - `mediapipe_landmark_embedding.npz` ve `FLAME_masks.pkl` readme'lerinde lisans yazmıyor; geliştirmede kullanılıyor (§19 kararı), README'de işaretlenmeli.
 
 ## Başkalarından beklenenler / başkalarına söylenecekler
+- **Herkese (meta.json, eklenti):** `landmarks` içine `alar_lateral_l/r` geldi (kanadın en yan noktası). `alar_crease_l/r` artık gerçek oluk noktası; `measure.js` hiç değişmeden doğru Goode veriyor. Mock'lar yeniden üretildi.
+- **Talha:** dokulu + inceltmeli teslim kafan hazır: `level: refined`, `nose_refine_accepted: true`, Goode 0,615. Yüz verisi olduğu için repo/internet yok; USB ile veriyorum. Not: backend venv'inde `xatlas` eksikse doku sessizce düz renge düşüyor (`TEXTURE_FAILED`); `pip install -r requirements.txt`.
+- **Muharrem:** demo makinesinde `python -c "import xatlas"` çalışıyor mu bak; benim venv'imde eksikti, doku düz renge düşüyordu.
 - **Muharrem:** `run_pipeline` gerçek modda `PipelineError(code="NO_FACE", field="front")` fırlatabilir (`pipeline/real.py`); `jobs.py` bunu 422 NO_FACE'e çevirmeli, diğer istisnalarda level 0'a düşmeli. `bake_texture(V_mm, faces, images, fit_result) -> {"uv", "glb_to_topo", "glb_faces", "image"}` taslak imza; netleştirelim. `requirements.txt`'e `matplotlib` gerekmez (mediapipe zaten getiriyor, yalnız make_assets --plot kullanıyor).
 - **Talha:** `measure.js` alın-burun açısı tanımını gözden geçir (yukarıda). Araç bölgeleri artık jeodezik; FLAME'de her araç 13-36 köşe oynatıyor. README lisans tablosuna FLAME masks/embedding "lisans belirtilmemiş" satırı.
 - **Talha (isteklerin):**
