@@ -1,7 +1,7 @@
 # Talha ilerleme notu
 
 ## Son güncelleme
-2026-12-05 23:00
+2026-12-05 23:40
 
 ## Biten işler
 - K0: Geliştirme seti fotoğrafları çekildi (repo dışı), Efsun'da.
@@ -72,6 +72,16 @@
   - `TEST_FITS_DIR` ile 422 test geçti. Keskinlik bu kafada 17/24 hedefte. Kalan sertler: tip_projection ±4 (17-18°), radix +3 (19,6°), supratip_break +2 (18,7°), nasal_length (12-16°), dorsal_hump −4 (14,2°).
   - Editor (12 araç min/max, ölçümler), karne ve pafta bu kafayla hatasız; görüntü alınmadı, görsel kontrol Talha'da.
   - Karnede düzeltme: 1 mm altındaki değerler iki ondalıkla ("0,3 → 0,3" yerine "0,34 → 0,25 mm").
+
+- **Talha fit v3 (Efsun, #46 araç bölgeleri)** doğrulandı: yalnız `meta.json` değişti (tip_projection, radix, nasal_length, supratip_break bölgeleri genişledi; süre 33,8 sn). GLB ve report aynı, doku çift görüntüsü sürüyor. Eski sürüm: `C:/pro-sicht-dev/arsiv/talha_v2/`. 423 test geçti; keskinlik bu kafada 19/24 (kalanlar 12-16°).
+- Dal `feat/ortusme-modu` (Efsun'un isteği, GOREVLER §6.3): örtüşme modu Editor'e bağlandı.
+  - "Fotoğrafla karşılaştır" düğmesi: model, giriş fotoğrafının üstünde o kameradan (Efsun'un `viewer/overlay.js`'i).
+  - Kontroller: görünüm (`meta.input_cameras` içindeki slotlar), saydamlık, tel kafes, öncesi/sonrası.
+  - Kaydırıcı değişince model fotoğraf üstünde anında güncelleniyor (aynı geometri).
+  - Fotoğraf `photos` prop'undan (slot → Blob) gelir; yoksa ekrandan "Fotoğraf seç". Fotoğraf yalnız tarayıcıda kalır.
+  - Düzeltme: Overlay kutusu genişliğe göre boyutlanınca dikey fotoğraf yatay alanda oranı bozuyordu (aspect-ratio + max-height çakışması). Editor kutuyu yüksekliğe göre boyutluyor; oran 0,7500 = 1152/1536, birebir.
+  - Giriş kamerası olmayan modelde (mock, FLAME örnek, level 0) düğme pasif ve açıklamalı.
+  - Tarayıcıda gerçek fit + sentetik dama fotoğrafıyla sayısal denendi (oran, model fotoğraf içinde, kaydırıcıyla güncelleniyor); görüntü alınmadı.
 
 ## Yarım kalan iş
 - Yok.
@@ -147,6 +157,11 @@ Talha'nın fit'inde ölçüldü:
 
 ### Efsun: Talha'nın fit'inde burun inceltmesi uygulanmamış
 - `report.json` → `level: "flame"`, `nose_refine_accepted: false`, `nose_profile_err_mm: null`. Fit, burun inceltme (#31) birleşmeden önce mi üretildi, yoksa inceltme reddedildi mi? Yeni sürümle yeniden üretilirse karnede "yalnız FLAME → bizim" satırı da görünür (sunum için güçlü kanıt).
+
+### Muharrem'e istek: fotoğrafları Editor'e aktar (örtüşme modu)
+- `Upload.jsx`: `onDone(done, elapsedS)` → `onDone(done, elapsedS, files)` (seçilen `files` state'i: slot → File).
+- `App.jsx`: `setDone({ job, elapsedS, photos })` ve `<Editor ... photos={done.photos} />`.
+- Bu kadar. Editor `photos` prop'unu zaten okuyor (`photoForSlot` ile SWAPPED düzeltmesi dahil). Aktarılmazsa örtüşme yine çalışır ama fotoğraf ekrandan elle seçilir.
 
 ### Muharrem'e not: dokuda "çift görüntü" (Talha'nın yeni dokulu kafası, 23:10)
 - **Gözlem (Talha, paftada):** kaş, göz ve burun kenarları iki kez, hafif gölge gibi üst üste görünüyor.
