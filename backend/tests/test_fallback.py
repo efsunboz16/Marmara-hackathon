@@ -134,3 +134,62 @@ def test_pipeline_no_face_skips_fallback(tmp_path):
     assert job.status == "error" and job.error["code"] == "NO_FACE" and job.error["field"] == "front"
     assert job.error["message"] == "Ön fotoğrafta yüz bulamadık."
     assert not called                                           # yedek hat çalışmadı
+
+
+# ---------------------------------------------------------------- #67: ön yoksa / önde yüz yoksa başka fotoğraf
+def _fake_faces(monkeypatch, faces):
+    """faces: dosya adı → burun kayıklığı (yüz) ya da None (yüz yok). İşaret pikseli sol üstte: dik görüntü."""
+    from pathlib import Path
+
+    imgs = {}
+    for name, a in faces.items():
+        img = np.zeros((6, 6, 3), np.uint8)
+        img[0, 0] = (255, 255, 255) if a is not None else (0, 0, 0)
+        img[0, 1, 0] = int(round((a or 0) * 100))
+        imgs[name] = img
+    upside = {n for n in faces if n.endswith("_ters")}
+    for n in upside:
+        imgs[n] = np.ascontiguousarray(imgs[n][::-1, ::-1])
+    monkeypatch.setattr(fb, "load_rgb", lambda p: imgs[Path(p).name])
+
+    def detect(rgb):
+        if rgb[0, 0, 0] != 255:
+            raise fb.NoFace("yok")
+        lm = np.zeros((478, 3))
+        a = rgb[0, 1, 0] / 100
+        lm[234, 0], lm[454, 0], lm[1, 0] = 0.0, 100.0, 50.0 + 50.0 * a
+        return lm
+
+    monkeypatch.setattr(fb, "detect_landmarks", detect)
+
+
+def test_pick_face_uses_front_when_it_has_a_face(monkeypatch):
+    from pathlib import Path
+
+    _fake_faces(monkeypatch, {"on": 0.0, "yan": 0.3})
+    name, _, _, warn = fb._pick_face({"front": Path("on"), "photos": [Path("yan")]})
+    assert name == "front" and warn == []
+
+
+def test_pick_face_without_front_takes_most_frontal(monkeypatch):
+    from pathlib import Path
+
+    _fake_faces(monkeypatch, {"yan45": 0.5, "yan20": 0.2, "arka": None})
+    name, _, _, warn = fb._pick_face({"photos": [Path("arka"), Path("yan45"), Path("yan20")]})
+    assert name == "yan20" and warn[0]["code"] == "FALLBACK_FRONT_SWITCHED"
+
+
+def test_pick_face_front_without_face_switches_and_handles_upside_down(monkeypatch):
+    from pathlib import Path
+
+    _fake_faces(monkeypatch, {"on": None, "on_ters": 0.05, "yan": 0.4})
+    name, rgb, _, warn = fb._pick_face({"front": Path("on"), "right45": Path("yan"), "photos": [Path("on_ters")]})
+    assert name == "on_ters" and rgb[0, 0, 0] == 255 and warn[0]["code"] == "FALLBACK_FRONT_SWITCHED"
+
+
+def test_pick_face_no_face_anywhere(monkeypatch):
+    from pathlib import Path
+
+    _fake_faces(monkeypatch, {"on": None, "arka": None})
+    with pytest.raises(fb.NoFace):
+        fb._pick_face({"front": Path("on"), "photos": [Path("arka")]})
