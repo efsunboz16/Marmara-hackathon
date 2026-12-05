@@ -50,8 +50,12 @@ GRAZE_FILL = 0.08       # ön fotoğrafın iyi görmediği yerde (kafa arkası, 
 DETAIL_W = 0.15         # saç ayrıntısı bu ağırlığın altındaki (görülmeyen + yatık görülen) texellere karışır
 EAR_DARK = 0.4          # kulakta ten parlaklığının bu oranından koyu örnek = kulağa düşmüş saç/arka plan, atılır
 CORE_FRONT_W = 0.05     # ön görünüm ağırlığı bunun altındaysa (ön iyi görmüyorsa) yan görünümler kalır
+NOSE_FRONT_W = 0.008    # burunda eşik: ön fotoğraf yüzeyi gördüğü sürece (yatık da olsa) yalnız ön
+                        # (45°'nin yerel ton farkı burun yanında keskin kenarlı açık yama basıyordu)
+NOSTRIL_DARK = 0.22     # burun deliği dibi = burun teni × bu (ton korunur, koyu)
 
 FLAME_MASKS = Path(__file__).resolve().parents[1] / "models" / "flame" / "FLAME_masks.pkl"
+NOSTRIL_FILE = Path(__file__).with_name("nostril_flame.npz")   # scripts/make_nostril.py üretir
 
 _lock = threading.Lock()
 _cache: dict = {}
@@ -402,18 +406,40 @@ def _face_core(F: np.ndarray, n: int) -> np.ndarray | None:
             return None
     except Exception:  # noqa: BLE001
         return None
-    from scipy.sparse import coo_matrix, diags
-
-    e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
-    A = coo_matrix((np.ones(2 * len(e)), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(n, n)).tocsr()
-    A.data[:] = 1.0
-    A = diags(1.0 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
+    A = _neighbor_mean(F, n)
     s = np.zeros(n)
     s[idx] = 1.0
     for _ in range(CORE_RAMP):
         s = A @ s
         s[idx] = 1.0
     return np.clip(s, 0.0, 1.0)
+
+
+def _neighbor_mean(F: np.ndarray, n: int):
+    """Satırı normalize komşuluk matrisi: (A @ x)[v] = v'nin komşularının ortalaması."""
+    from scipy.sparse import coo_matrix, diags
+
+    e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    A = coo_matrix((np.ones(2 * len(e)), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(n, n)).tocsr()
+    A.data[:] = 1.0
+    return diags(1.0 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
+
+
+def _nostril_weight(n: int) -> np.ndarray | None:
+    """Köşe başına burun deliği içi ağırlığı (0-1, FLAME topolojisi). Dosya yoksa / FLAME değilse None."""
+    with _lock:
+        if "nostril" not in _cache:
+            try:
+                z = np.load(NOSTRIL_FILE)
+                _cache["nostril"] = (np.asarray(z["idx"], np.int64), np.asarray(z["w"], np.float32), int(z["n"]))
+            except (OSError, KeyError):
+                _cache["nostril"] = None
+        d = _cache["nostril"]
+    if d is None or d[2] != n:
+        return None
+    s = np.zeros(n, np.float32)
+    s[d[0]] = d[1]
+    return s
 
 
 def _head_zones(V_mm: np.ndarray) -> dict | None:
@@ -640,7 +666,15 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
     # yüz çekirdeği: ön iyi görüyorsa yalnız ön (yan görünümler kaymış ikinci kopya basmasın)
     core = _face_core(F, len(P)) if n_cam > 1 and names[0] == "front" else None
     if core is not None:
-        sx = (core.astype(np.float32)[tri] * b32[:, :, 0]).sum(1) * np.clip(ws[0] / CORE_FRONT_W, 0, 1)
+        nv = np.zeros(len(P))                               # burun: 1, dışına 3 adım yumuşak geçiş
+        nv[np.asarray(_flame_masks()["nose"], np.int64)] = 1.0
+        A = _neighbor_mean(F, len(P))
+        for _ in range(3):
+            nv = np.maximum(nv, A @ nv)
+        nt = (nv.astype(np.float32)[tri] * b32[:, :, 0]).sum(1)
+        thr = CORE_FRONT_W + (NOSE_FRONT_W - CORE_FRONT_W) * nt
+        sx = (core.astype(np.float32)[tri] * b32[:, :, 0]).sum(1) * np.clip(ws[0] / thr, 0, 1)
+        del nv, A, nt, thr
         for i in range(1, n_cam):
             ws[i] = ws[i] * (1.0 - sx)
         del sx
@@ -672,6 +706,20 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
         fw += GRAZE_FILL * (1.0 - np.clip(ws[0] / CORE_FRONT_W, 0, 1)).astype(np.float32)
     color = (color * Wsum[:, None] + fill * fw[:, None]) / (Wsum + fw)[:, None]
     del fw
+    # burun deliği içi koyu: görünürlük toleransı (DEPTH_TOL) deliğin içini kanat kenarı/kolumelladan
+    # ayıramıyor, ön fotoğraf içeriye önündeki teni basıyordu (alttan görünümde açık renkli delik)
+    ns = _nostril_weight(len(P)) if len(V_mm) == len(P) and names[0] == "front" else None
+    if ns is not None:
+        st = (ns[tri] * b32[:, :, 0]).sum(1)
+        on = st > 0.01
+        nm = np.zeros(len(P), np.float32)
+        nm[np.asarray(_flame_masks()["nose"], np.int64)] = 1.0
+        ref_t = ((nm[tri] * b32[:, :, 0]).sum(1) > 0.5) & (ws[0] > 0.3) & ~on
+        if on.any() and ref_t.sum() > 100:
+            dark = np.median(cols[0][ref_t], 0).astype(np.float32) * NOSTRIL_DARK
+            a = st[on, None]
+            color[on] = color[on] * (1.0 - a) + dark * a
+        del st, on, nm, ref_t
     if zones and info.get("has_hair"):                       # kafa arkasına saç dokusu (kel kafada yok)
         Xh = (np.asarray(V_mm, np.float32)[tri] * b32).sum(1)
         dst, det, a = _hair_detail(Xh, color, fill, Wsum, zones)
