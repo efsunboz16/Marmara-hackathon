@@ -765,11 +765,14 @@ Kurallar: `final` yalnız değeri 0 olmayan araçları içerir (değişiklik yok
   "level": "refined",
   "landmark_err_px": { "front": 2.1, "right45": 2.8, "left45": 2.6 },
   "silhouette_iou": { "right90": 0.962, "left90": 0.958 },
+  "profile_err_mm": { "right90": 0.6, "left90": 0.7 },
+  "profile_accepted": true,
   "nose_profile_err_mm": { "flame_only": 2.4, "refined": 1.1, "view": "right90", "held_out": true },
   "scale_uncertainty_pct": 5.5,
   "nose_refine_accepted": true
 }
 ```
+`silhouette_iou`: model silueti ile kişi maskesinin IoU'su, profil zincirinin satır bandında ve kulak önünde (saç/boyun hariç). `profile_err_mm`: görüntü profili (maskenin en öndeki kenarı) ile modelin orta hat profili arasındaki ortalama uzaklık, fit'e giren profilde (saklı değil). `profile_accepted: false` ise profil hizalaması kabul testini geçmedi ve model profilsiz fit'tir (uyarı `PROFILE_REJECTED`); profil fotoğrafı yoksa bu üç alan `null`.
 `held_out` = ölçülen görünüm fit'e girmedi. Gizli sette saklı görünüm yoksa `held_out: false` ve arayüz bunu "fit görünümünde ölçüldü" diye yazar.
 
 ### 12.9 Frontend modülleri arası sözleşme (JS)
