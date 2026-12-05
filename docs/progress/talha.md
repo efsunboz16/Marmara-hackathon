@@ -1,7 +1,7 @@
 # Talha ilerleme notu
 
 ## Son güncelleme
-2026-12-06 00:45 (GOREVLER §9 görev 12: örtüşme modu N görünüm)
+2026-12-06 00:55 (kaynak doğrulama)
 
 ## Biten işler
 - K0: Geliştirme seti fotoğrafları çekildi (repo dışı), Efsun'da.
@@ -123,9 +123,33 @@
 - Sonuç (Talha): alın-burun 146° tipik içinde (yeşil), burun-dudak 122,5° tipiğin biraz üstünde (turuncu).
 
 **Sınırlar (jüriye açıkça söylenecek):**
-- Normlar tek çalışmadan (İran, 16-18 yaş, 2D fotoğraf).
-- Bizim ölçümümüz 3D modelde. BJORL 2014 (Türk) çalışmasının yöntemi doğrulanamadı.
-- BMC Oral Health 2019 3D çalışması (PMC6714104) bot korumasına takıldı.
+- Renk bandı tek çalışmadan (İran, 16-18 yaş, 2D fotoğraf); Türk çalışması aynı tanımla destekliyor (aşağıda).
+- Bizim ölçümümüz 3D modelde; normlar doğrudan ölçüm ya da 2D fotoğraf.
+
+## Kaynak doğrulama (6 Aralık 00:50)
+**1. BJORL 2014 (Türk), yöntemi doğrulandı.** Uzun A, Ozdemir F. "Morphometric analysis of nasal shapes and angles in young adults." Braz J Otorhinolaryngol 2014;80(5):397-402, doi:10.1016/j.bjorl.2014.07.010.
+- n = 115 (59 K, 56 E), 18-30 yaş (ort. 21,2), üniversite öğrencisi. Antropometrik ölçüm, Frankfort düzleminde, aynı araştırmacı. Fotoğraf ya da 3D olduğu yazmıyor; doğrudan ölçüm olmalı.
+- **Alın-burun: üç nokta g-n-prn** (glabella-nasion-pronasale). K 133,2 ± 8,9°, E 123,9 ± 13,2°.
+- **Burun-dudak: üç nokta prn-sn-ls** (kolumella değil, burun ucu). K 98,9 ± 10,0°, E 97,9 ± 8,8°.
+- Burun boyu ve kanat genişliği ölçülmüş ama ortalaması verilmemiş.
+
+**2. BMC Oral Health 2019 (3D, İspanya), okundu.** Menéndez López-Mateos ML ve ark. "Three-dimensional photographic analysis of the face in European adults from southern Spain with normal occlusion: reference anthropometric measurements." BMC Oral Health 2019;19:196, doi:10.1186/s12903-019-0898-y.
+- n = 100 (50 K, 50 E), 20-30 yaş, 3D lazer + kamera yüz tarayıcı (Planmeca ProFace).
+- **Alın-burun açısı yok.** Tabloda "nasolabial angle G-N-Prn" 28,2 ± 4,3° (E) / 24,3 ± 4,3° (K) yazıyor. Bu hem ad hem değer olarak tutarsız: G-N-Prn iç açısı 28° olamaz. Tümleyeni (180 − x) olarak okunursa 152° / 156°, bizim modellerdeki 139-150°'ye yakın. Ama doğrulanamadığı için **kullanılmamalı**.
+- **Kullanılabilir uzunluklar (3D, mm):** N-Sn (burun boyu) E 56,9 ± 4,5, K 56,2 ± 2,8. N-Prn E 48,4 ± 4,8, K 47,6 ± 3,0. Kanat genişliği E 36,6 ± 3,3, K 31,2 ± 2,2.
+
+**3. Tanım farkı bizim ölçümümüzde ne kadar?** (FLAME ortalama kafa / Talha fit'i)
+- Alın-burun: bizim g-n-rhinion 149,0 / 139,2°; normların g-n-prn tanımı 151,4 / 138,5°. **Fark 0,7-2,4°**, renk bandı için önemsiz.
+- Burun-dudak: bizim cm-sn-ls 117,5 / 127,1°; BJORL'un prn-sn-ls tanımı 126,7 / 141,7°. **Fark 9-15°.** BJORL burun-dudak normu bizim ölçümümüzle **karşılaştırılamaz**. Mevcut band (Moshkelgosha, Cm-Sn-Ls) bizim tanımımızla aynı, doğru seçim.
+
+**4. Yeni bulgu: modelde burun boyu kısa.** n-sn FLAME ortalamasında 48,9 mm, Talha'da 46,3 mm. 3D norm 56-57 mm (İspanya), Türk erkek 56,9 mm (Uzun 2006). N-Prn de 38-42 mm, normda 48 mm. Yani **~%15-20 kısa**.
+- Ölçek hatası (iris ±%5-6) bunu açıklamıyor. Büyük olasılıkla FLAME'deki `nasion` köşesi anatomik nasion'dan aşağıda (sırta doğru) ya da `subnasale` yukarıda. Efsun'a not aşağıda.
+- Sunumda burun boyunu mutlak sayı olarak öne çıkarma; değişim (öncesi → sonrası farkı) güvenilir.
+
+**Karar önerisi (kod değişmedi, Talha onayı bekliyor):**
+- Alın-burun tipik bandı: Moshkelgosha kalsın (bizimle aynı nokta tanımı). Açıklamaya Türk normu eklensin: "Türk gençlerde K 133 ± 9°, E 124 ± 13° (Uzun & Ozdemir 2014, aynı g-n-prn tanımı)".
+- Burun-dudak: değişmesin (BJORL tanımı farklı).
+- Burun boyu: 3D norm (56-57 ± 3-4 mm) bant olarak eklenebilir. Ama model sistematik kısa ölçtüğü için herkes "kısa" görünür. Efsun nasion'u kontrol edene kadar **eklenmesin**.
 
 ## Bilinen hatalar / garip davranışlar
 - "Kendi içine geçme" tam kontrol edilmiyor; ters üçgen sayısı yaklaşık gösterge.
@@ -133,6 +157,12 @@
 - Mock modunda gösterilen kafa yalnız `shared/mock/mock_*`. Başka kafayla denemek için tarayıcı betiği dosya isteğini yönlendiriyor; kodda değişiklik yok.
 
 ## Başkalarından beklenenler / başkalarına söylenecekler
+
+### Efsun: modelde burun boyu norma göre ~%15-20 kısa (nasion yeri?)
+- `measurements` n-sn: FLAME ortalama kafa 48,9 mm, Talha 46,3 mm. N-Prn 38-42 mm.
+- 3D norm (Menéndez López-Mateos 2019, İspanya, n=100): N-Sn 56-57 mm, N-Prn 48 mm. Türk erkek (Uzun 2006) n-sn 56,9 mm.
+- İris ölçeği (±%5-6) bunu açıklamıyor. FLAME `nasion` köşesi anatomik nasion'un (alın-burun girintisinin en derin noktası) altında mı? Profil fotoğrafında nasion'u kontrol edebilir misin?
+- Araçlar ve değişim ölçümleri etkilenmiyor; yalnız mutlak burun boyu ve alın-burun açısı (nasion tepe noktası) etkilenir.
 
 ### Efsun: "Eğrilik düzeltme" aracı gerçek burunda neredeyse etkisiz
 Talha'nın fit'inde ölçüldü:
