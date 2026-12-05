@@ -46,7 +46,7 @@
    - eşleşen `meta.json`
    - varsa `report.json`
    - Profil hizalamalı yeni sürümle (`feat/ai-profil`) yeniden üretirsen daha iyi, ama yeni meta'yı da birlikte ver.
-2. Teslim: USB ya da kabloyla Talha'nın bilgisayarına, repo dışında `C:\pro-sicht-devits	alha\` klasörüne.
+2. Teslim: USB ya da kabloyla Talha'nın bilgisayarına, repo dışında `C:\pro-sicht-dev\fits\talha\` klasörüne.
    - Drive, WhatsApp, e-posta ya da sohbet yok.
    - Talha yolu Claude'a söyler; Claude dosyayı yalnız yerelde işler. Doku gelince yüz görüntüsünü Claude'a göstermeyiz.
 3. **Bitti sayılır:**
