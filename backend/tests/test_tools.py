@@ -74,3 +74,14 @@ def test_no_flipped_triangles_flame_template():
          if isinstance(v, int) and k != "n_vertices"}
     tools, _, _ = make_tools(P, a.faces, L)
     assert extreme_flips(P, a.faces, tools, mirror_map(P)) == {}
+
+
+def test_flame_mirror_is_involution():
+    """FLAME ayna eşlemesi birebir: eşin eşi kendisi (eğrilik düzeltme %100'de tam simetri için şart)."""
+    from pipeline.tools import flame_mirror
+
+    m = flame_mirror(5023)
+    if m is None:
+        pytest.skip("assets/mirror_flame.json yok")
+    m = np.asarray(m)
+    assert (m[m] == np.arange(5023)).all()

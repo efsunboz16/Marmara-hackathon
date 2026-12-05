@@ -42,3 +42,4 @@ def symmetrize_midplane(V: np.ndarray, mirror: list[int] | np.ndarray) -> float:
     """Orta sagital düzlemi X=0'a oturtan küçük X kayması (ayna çiftlerinin ortalaması)."""
     m = np.asarray(mirror)
     return float(np.mean((V[:, 0] + V[m, 0]) / 2))
+
