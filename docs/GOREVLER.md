@@ -1,7 +1,8 @@
 # Görev dağılımı: 4 kişi paralel (5 Aralık 13:30 → 6 Aralık 13:30)
 
 Kaynak: `docs/ARCHITECTURE.md`. Mimari kararlar orada; bu belge yalnızca **kim, neyi, hangi sırayla** yapacağını söyler.
-Roller onaylı (5 Aralık): Efsun AI, Muharrem backend, Ramazan frontend, Talha araçlar + entegrasyon + sunum.
+Roller onaylı (5 Aralık): Efsun AI, Muharrem backend, Talha araçlar + entegrasyon + sunum.
+**Değişiklik (5 Aralık ~17:45):** Ramazan'ın AI aracı kotası bitti; frontend işleri Muharrem, Talha ve Efsun'a dağıtıldı (§6). Ramazan AI gerektirmeyen işlere geçti (§6.4).
 
 ## 0. Neden aynı anda çalışabiliyoruz
 
@@ -10,10 +11,10 @@ Roller onaylı (5 Aralık): Efsun AI, Muharrem backend, Ramazan frontend, Talha 
 | Sınır | Sözleşme | Mock hâli (şu an çalışan) |
 |---|---|---|
 | Efsun → Muharrem | `run_pipeline(inputs, out_dir, options, on_stage, david, bake_texture) -> dict` (§13.3) | `PIPELINE_MODE=mock`: `shared/mock` dosyalarını aşama aşama kopyalar |
-| Muharrem → Ramazan | HTTP API (§12) | `VITE_USE_MOCK=1`: `api.js` iş durumlarını taklit eder |
+| Muharrem (backend) → Muharrem (`api.js`) | HTTP API (§12) | `VITE_USE_MOCK=1`: `api.js` iş durumlarını taklit eder |
 | Efsun → Talha | `meta.json` şeması (§12.5) | `shared/mock/mock_meta.json`: 12 araç, gerçek köşe/ağırlık |
-| Talha → Ramazan | `applyTools`, `measureProbe`, `scatterToGlb`, `measurements` (§12.9) | Hazır, 41 Vitest testi geçiyor |
-| Ramazan → Talha | `viewer.setPositions / setView / renderView` | Hazır (`viewer/Viewer.js`) |
+| Talha (`tools/`) → Talha (`Editor.jsx`) | `applyTools`, `measureProbe`, `scatterToGlb`, `measurements` (§12.9) | Hazır, 107 Vitest testi geçiyor |
+| Talha (`viewer/`) → Talha (`features/`), Efsun (`overlay.js`) | `viewer.setPositions / setView / renderView` | Hazır (`viewer/Viewer.js`) |
 
 **Altın kural:** Sözleşme değişecekse önce `shared/mock/` ve `ARCHITECTURE.md §12`, sonra kod. Değişikliği `docs/progress/<isim>.md` → "Başkalarına söylenecekler" bölümüne yazın.
 
@@ -44,12 +45,13 @@ Herkes önce: bu belgede kendi bölümü + §0 tablosu, `AGENTS.md`, `ARCHITECTU
 |---|---|---|---|
 | **Efsun** | `backend/pipeline/run.py` (sözleşme; gerçek hat `NotImplementedError` satırına), `shared/mock/make_mock.py` (`make_tools` = araç bölgesi üreticisinin taslağı), `shared/mock/mock_meta.json` (hedef çıktı), ARCH §5.3, §8.11, §12.5, §12.8 | `backend/pipeline/` altında `flame.py`, `landmarks.py`, `fit.py`, `tools.py`, `profile.py`, `nose_refine.py`, `scale.py`, `report.py` | `python -m pipeline.run --front a.jpg --right45 b.jpg --left45 c.jpg --out out/ --mode real`; çıkan `meta.json` ile Talha'nın Vitest testleri de geçmeli |
 | **Muharrem** | `backend/main.py`, `backend/jobs.py` (iki `TODO(Üye2)`: level 0 düşüşü, GLB geri okuma), `backend/quality.py`, `backend/errors.py`, `backend/tests/test_api.py`, ARCH §8.4, §12, §13.3 | `backend/fallback.py` (level 0), `video.py`, `david.py`, `texture/`, `export/`, `scripts/`, `tests/` | `uvicorn main:app --reload --host 127.0.0.1` → `http://127.0.0.1:8000/docs`; `PIPELINE_MODE=real` şu an hata verdiği için level 0 düşüşü hemen denenebilir |
-| **Ramazan** | `frontend/src/api.js` (tek `fetch` noktası + mock), `pages/Upload.jsx`, `pages/Editor.jsx`, `viewer/Viewer.js`, `viewer/cameras.js`, `App.jsx`, `App.css` | `pages/`, `viewer/`, `api.js`, stiller | `frontend/.env` içine `VITE_USE_MOCK=1`, sonra `npm run dev`. İlk iş: tarayıcıda görsel kontrol (henüz yapılmadı) |
+| **Ramazan** | §6.4 | Kod yazmaz | Tarayıcıda elle test, demo provası, fotoğraf çekimi |
+| *Frontend (dağıtıldı)* | `frontend/src/api.js`, `pages/Upload.jsx` → Muharrem; `pages/Editor.jsx`, `viewer/Viewer.js`, `viewer/cameras.js`, `App.css` → Talha; `viewer/overlay.js` → Efsun | §6 tablosu | `frontend/.env` içine `VITE_USE_MOCK=1`, sonra `npm run dev` |
 | **Talha** | `frontend/src/tools/noseTools.js`, `tools/noseTools.test.js`, `tools/measure.js`, `tools/history.js`, `features/exportPackage.js`, ARCH §6, §12.7, §12.9 | `features/diffmap.js`, `features/pafta.js`, ölçüm çizgileri, `README.md`, sunum | `npm test` (saf fonksiyonlar); görmek için `VITE_USE_MOCK=1 npm run dev` |
 
 ## 2. Dal ve birleştirme düzeni
 
-- Her kişi kendi dalında çalışır: `feat/ai-*` (Efsun), `feat/backend-*` (Muharrem), `feat/frontend-*` (Ramazan), `feat/tools-*` (Talha).
+- Her kişi kendi dalında çalışır: `feat/ai-*` (Efsun), `feat/backend-*` (Muharrem), `feat/tools-*` (Talha). Frontend işi için de kişi kendi önekini kullanır (ör. `feat/backend-upload`, `feat/tools-editor`, `feat/ai-overlay`). Ramazan dal açmaz.
 - Main'e birleştirme yalnızca **kontrol noktalarından 30 dk önce** yapılır: K1 17:30, K2 21:30, K3 01:30, K4 04:30. Ara birleştirme yalnızca bir kişiyi bloke eden düzeltmeler içindir.
 - PR'ı yazan araçtan farklı araç inceler (Claude ↔ Codex; AGENTS.md).
 - Herkes yalnızca kendi klasörüne yazar (§3'teki tablo). Başkasının dosyasında değişiklik gerekiyorsa not düşün.
@@ -60,7 +62,10 @@ Herkes önce: bu belgede kendi bölümü + §0 tablosu, `AGENTS.md`, `ARCHITECTU
 |---|---|---|
 | **Efsun** | AI / model | `backend/pipeline/**`, `shared/mock/make_mock.py`, `mock_meta.json`, `mock_head.glb` |
 | **Muharrem** | Backend + demo makinesi | `backend/main.py`, `jobs.py`, `quality.py`, `errors.py`, `video.py`, `david.py`, `texture/`, `export/`, `scripts/`, `tests/`, `requirements.txt` |
-| **Ramazan** | Frontend | `frontend/src/api.js`, `App.*`, `pages/`, `viewer/`, `index.css`, `package.json` |
+| **Muharrem** (+frontend) | Yükleme akışı + gerçek backend bağlantısı | `frontend/src/api.js`, `pages/Upload.jsx`, `App.jsx` |
+| **Talha** (+frontend) | Düzenleme ekranı + görüntüleyici | `frontend/src/pages/Editor.jsx`, `viewer/Viewer.js`, `viewer/cameras.js`, `App.css`, `index.css`, `package.json` |
+| **Efsun** (+frontend) | Örtüşme modu | `frontend/src/viewer/overlay.js` (yeni) |
+| **Ramazan** | Test, prova, sunum desteği (kod yok) | — |
 | **Talha** | Araçlar + entegrasyon + sunum | `frontend/src/tools/`, `frontend/src/features/`, `shared/mock/mock_report.json`, `mock_changes.json`, `README.md`, sunum |
 
 ---
@@ -92,27 +97,53 @@ Teslim ettiği: gerçek `meta.json` (şema §12.5, `glb_to_topo` dahil), `report
 | →14:30 (K0) | Demo makinesinde `pip install -r requirements.txt`; DAViD ONNX gerçek çıkarım testi; MediaPipe ±45/±90 tespit oranı | Sonuçlar `docs/progress/muharrem.md`'de |
 | →16:30 | **Level 0 hattı** (`fallback.py`): MediaPipe kanonik ağı + ön foto dokusu → GLB + meta. `jobs.py` içindeki `TODO(Üye2)` noktasına bağla. | `run_pipeline` istisna atınca iş yine GLB ile bitiyor |
 | →17:30 | `check-photo`: MediaPipe yaw/pitch/roll, yuva tespiti, blur, yüz oranı (§8.4 tablosu) | Yanlış yuvaya konan foto uyarı veriyor |
-| →18:00 (K1) | **Yürüyen iskelet:** gerçek foto → level 0 GLB → tarayıcıda dönüyor | Ramazan'ın ekranında gerçek kişi |
+| →18:00 (K1) | **Yürüyen iskelet:** gerçek foto → level 0 GLB → tarayıcıda dönüyor | Tarayıcıda gerçek kişi (Ramazan elle doğrular) |
 | →22:00 (K2) | Doku pişirme v1 (`texture/`: görünürlük + ağırlıklı ortalama, xatlas UV); GLB yazıcı + geri okuma/`glb_to_topo` testi (`export/`) | Level 1 dokulu |
 | →02:00 (K3) | `david.infer`; video kare seçimi (`video.py`); çok bantlı harmanlama; aşama zaman sınırları + level düşüşü; HEIC | Level düşüş testleri pytest'te |
 | →05:00 (K4) | Süre profili (<60 sn, hedef 30 sn); ısınma; `scripts/purge_data.ps1` | Kronometre ölçümü yazılı |
 
 Not: `requirements.txt` içindeki `anthropic`/`openai` kaldırıldı. `download_models.ps1` FLAME masks/embedding dosyalarını isteğe bağlı saymalı (şu an yoksa çıkış 1).
 
-## 6. Ramazan: Frontend (yükleme, görüntüleyici, düzen)
+## 6. Frontend işleri (Ramazan'dan devredildi)
 
-**Başlangıç noktası:** `VITE_USE_MOCK=1 npm run dev` → yükleme ekranı, ilerleme + kronometre, 3B görüntüleyici (6 görünüm, tek/yan yana/perde), araç paneli ve ölçüm tablosu çalışıyor.
+Mantık: her iş, ona en yakın veriyi üreten kişiye gitti. Muharrem API'yi ve `check-photo` uyarılarını yazıyor → yükleme akışı onda. Talha'nın araçları düzenleme ekranında yaşıyor → görüntüleyici ve düzen onda. Örtüşme modu Efsun'un `input_cameras` çıktısını kullanıyor ve `pipeline/devviz.py` ile aynı hesap → Efsun'da.
+**Kesilenler:** mobil düzen (F19) ve tarayıcıda MediaPipe poz rehberi. Yerine `check-photo`'nun yaw uyarısı yeter.
+
+**Başlangıç noktası:** `VITE_USE_MOCK=1 npm run dev` → yükleme, ilerleme + kronometre, görüntüleyici (6 görünüm, tek/yan yana/perde), araç paneli, ölçüm tablosu çalışıyor. **Tarayıcıda henüz kimse görsel kontrol yapmadı**: ilk açan Ramazan olsun (§6.4).
+
+### 6.1 Muharrem: yükleme akışı + backend bağlantısı (`api.js`, `pages/Upload.jsx`, `App.jsx`)
 
 | Saat | İş | Bitti sayılır |
 |---|---|---|
-| →14:30 (K0) | İskeleti çalıştır, mock akışı baştan sona dene | Ekran görüntüsü progress notunda |
-| →16:30 | Yükleme UX: sürükle-bırak, foto önizlemesi, check-photo uyarıları, tarayıcıda MediaPipe poz rehberi (isteğe bağlı) | 3 yuva dolunca "Oluştur" aktif |
-| →18:00 (K1) | Gerçek backend'e bağla (`VITE_USE_MOCK=0`); hata/boş durum metinleri | Muharrem'in level 0 GLB'si görüntüleyicide |
-| →22:00 (K2) | Görüntüleyici cilası: ışık, ten rengi, perde tutamacı (sürüklenebilir çizgi), görünüm etiketleri, kamera geçiş animasyonu | 6 görünüm + perde demo'da akıcı |
-| →02:00 (K3) | Örtüşme modu (`meta.input_cameras`, foto tarayıcı belleğinden); canlı saat | Model fotoğrafın üstüne oturuyor |
-| →05:00 (K4) | Düzen/tipografi (frontend-design), mobil temel, büyük kontroller | Jüri ekranında okunaklı |
+| →18:00 (K1) | `VITE_USE_MOCK=0` ile kendi backend'ine bağla; `PIPELINE_MODE=real` ile Efsun'un hattını API'den dene | Gerçek foto → GLB tarayıcıda |
+| →22:00 (K2) | Foto önizlemesi (küçük resim), `check-photo` uyarılarını yuvanın altında göster, hata/boş durum metinleri | Yanlış yuva/karanlık foto uyarısı görünüyor |
+| →02:00 (K3) | Sürükle-bırak (birden çok dosyayı tek seferde bırakınca yaw'dan otomatik yuva atama); demo sürümü: `npm run build` → FastAPI aynı adresten sunuyor | Tek tıkla demo başlıyor |
 
-Not: `api.js` dışındaki hiçbir dosya `fetch` çağırmaz. Görüntüleyici API'sini değiştirirsen Talha'ya haber ver.
+### 6.2 Talha: düzenleme ekranı + görüntüleyici (`pages/Editor.jsx`, `viewer/`, stiller)
+
+Talha'nın kendi işlerinden (§7) fark haritası ve pafta zaten görüntüleyiciye bağlı; ikisini birlikte yürütmek daha az çakışma demek.
+
+| Saat | İş | Bitti sayılır |
+|---|---|---|
+| →18:00 (K1) | Gerçek meta ile Editor'ü aç; araç seçince görünüm geçişi, kaydırıcı köşeleri oynatıyor | 1 araç gerçek kafada çalışıyor |
+| →22:00 (K2) | Görüntüleyici cilası: ışık, ten rengi, perde tutamacı (sürüklenebilir dikey çizgi), "Öncesi/Sonrası" etiketleri | 6 görünüm + perde akıcı |
+| →05:00 (K4) | Düzen ve tipografi (jüri ekranında okunaklı, büyük kontroller); kamera geçiş animasyonu (Should) | — |
+
+### 6.3 Efsun: örtüşme modu (`viewer/overlay.js`)
+
+| Saat | İş | Bitti sayılır |
+|---|---|---|
+| →02:00 (K3) | Fotoğraf tarayıcı belleğinden (sunucudan indirilmez); `meta.input_cameras` (kafa çerçevesinde R, t mm; OpenCV kuralı) ile three.js kamerası; model fotoğrafın üstünde yarı saydam | Model 3 fotoğrafta yüze oturuyor (devviz ile aynı görüntü) |
+
+### 6.4 Ramazan: AI gerektirmeyen işler
+
+| Saat | İş |
+|---|---|
+| Hemen | Tarayıcıda elle test: `VITE_USE_MOCK=1 npm run dev`, akışı baştan sona dene; bozuk görünen her şeyi ekran görüntüsüyle `docs/progress/ramazan.md`'ye yaz (kod düzeltmesi ilgili kişiye) |
+| K2 sonrası | Gerçek hatla test: 4 kişinin fotoğrafları + farklı ışık/açıdan yeni çekimler (zor durum seti: gözlük izi, sakal, karanlık) |
+| 05:00→ | Talha ile slayt ve demo senaryosu, test üretimi provası, ekran kaydı; jüri soru listesi |
+
+Not: `api.js` dışındaki hiçbir dosya `fetch` çağırmaz. Görüntüleyici API'si (`setPositions`, `setView`, `renderView`) değişirse Efsun ve Talha birbirine haber verir.
 
 ## 7. Talha: Araçlar, ölçüm, teslim paketi, sunum
 
@@ -122,7 +153,7 @@ Not: `api.js` dışındaki hiçbir dosya `fetch` çağırmaz. Görüntüleyici A
 |---|---|---|
 | →14:30 (K0) | Geliştirme seti çekimi (4 kişi: 3 foto + 2 profil + video, **repo dışı**); cetvel ölçümleri; rol onayı | Set Efsun'da |
 | →16:30 | 12 aracın yön/ağırlık/aralıklarını klinik açıdan gözden geçir; ters üçgen/kendi içine geçme kontrolü (uç değerlerde) | Uç değer testleri Vitest'te |
-| →18:00 (K1) | `measure.js`: ölçüm tanımlarını literatürle doğrula; profil görünümünde ölçüm çizgileri (Ramazan'ın viewer'ına overlay) | Ölçümler sağ profilde çiziliyor |
+| →18:00 (K1) | `measure.js`: ölçüm tanımlarını literatürle doğrula; profil görünümünde ölçüm çizgileri (görüntüleyici artık sende, §6.2) | Ölçümler sağ profilde çiziliyor |
 | →22:00 (K2) | `changes.json` §12.7'ye tam uyum (geri alma kayıtları, `measured`); gerçek meta ile testler | Teslim zip'i açılıyor, JSON doğru |
 | →02:00 (K3) | `features/diffmap.js` (fark haritası, köşe rengi + lejant); `features/pafta.js` (jsPDF, 6 görünüm × öncesi/sonrası, `viewer.renderView`) | Zip'te pafta PDF var |
 | →05:00 (K4) | Benzerlik karnesi paneli (`report.json`); oran tabanlı gölgeleme (Should); README lisans tablosu | — |

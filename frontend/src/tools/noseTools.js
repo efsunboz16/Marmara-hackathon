@@ -19,6 +19,12 @@ const DEG = Math.PI / 180
 
 export const toolById = (meta, id) => meta.tools.find((t) => t.id === id)
 
+/** Değeri aracın [min, max] aralığına çeker (ARCHITECTURE §7.1). Sayı olmayan değer 0 olur. */
+export function clampToolValue(tool, value) {
+  if (!Number.isFinite(value)) return 0
+  return Math.min(tool.max, Math.max(tool.min, value))
+}
+
 function rotateAbout(p, pivot, axis, rad) {
   // Rodrigues
   const k = unit(axis)
@@ -37,13 +43,13 @@ function rotateAbout(p, pivot, axis, rad) {
 /**
  * @param {Float32Array} basePositions topo köşeleri (mm), düzenlenmemiş
  * @param {object} meta meta.json
- * @param {Record<string, number>} values {tool_id: değer}
+ * @param {Record<string, number>} values {tool_id: değer}; aralık dışı değerler [min, max]'a çekilir
  * @returns {Float32Array} yeni konumlar; her çağrıda temelden hesaplanır (sıra bağımsız toplama)
  */
 export function applyTools(basePositions, meta, values) {
   const out = new Float32Array(basePositions)
   for (const tool of meta.tools) {
-    const value = values?.[tool.id] ?? 0
+    const value = clampToolValue(tool, values?.[tool.id] ?? 0)
     if (!value) continue
     const { vertices: V, weights: W } = tool
     if (tool.type === 'translate') {
@@ -123,6 +129,32 @@ export function measureProbe(positions, meta, toolId) {
     default:
       throw new Error(`Bilinmeyen probe: ${pr.kind}`)
   }
+}
+
+/**
+ * Yüz normali yön değiştiren (ters dönen) üçgen sayısı (ARCHITECTURE §7.1).
+ * Arayüz: değişiklikten sonra > 0 ise son geçerli değerde kalınır ve uyarı gösterilir.
+ * İki konum dizisi aynı uzayda olmalı (ikisi de topo mm ya da ikisi de GLB m).
+ * Önceden (neredeyse) dejenere üçgenler sayılmaz: eşik kenar uzunluklarına göreli, birimden bağımsız.
+ * @param {ArrayLike<number>} indices üçgen köşe indisleri (3'erli)
+ * @param {ArrayLike<number>} before
+ * @param {ArrayLike<number>} after
+ */
+export function countFlippedTriangles(indices, before, after) {
+  let flipped = 0
+  for (let t = 0; t + 2 < indices.length; t += 3) {
+    const a = indices[t]
+    const b = indices[t + 1]
+    const c = indices[t + 2]
+    const ab = sub(get(before, b), get(before, a))
+    const ac = sub(get(before, c), get(before, a))
+    const n0 = cross(ab, ac)
+    // |ab × ac| = |ab|·|ac|·sin(açı); sin < 1e-6 ise üçgen çizgiye çökmüş sayılır.
+    if (norm(n0) <= 1e-6 * norm(ab) * norm(ac)) continue
+    const n1 = cross(sub(get(after, b), get(after, a)), sub(get(after, c), get(after, a)))
+    if (dot(n0, n1) <= 0) flipped++
+  }
+  return flipped
 }
 
 /** En büyük köşe yer değiştirmesi (mm): changes.json max_displacement_mm ve uyarılar için. */

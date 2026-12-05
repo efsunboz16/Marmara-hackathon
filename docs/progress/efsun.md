@@ -1,26 +1,36 @@
 # Efsun ilerleme notu
 
 ## Son güncelleme
-2026-12-05 11:04
+2026-12-05 akşam (K1 öncesi), dal: `feat/ai-flame`
 
 ## Biten işler
-- PR #1 (`chore/iskelet`, FastAPI + React/Vite iskeleti) incelendi ve doğrulandı: backend `pytest` 2/2 geçti, frontend `npm run build` ve `npm run lint` hatasız.
-- `backend/requirements.txt` sürümleri sabitlendi (PR #2, merge edildi): fastapi 0.165.1, uvicorn 0.55.0, python-dotenv 1.2.4, anthropic 2.17.0, openai 3.65.0, pytest 9.2.0, httpx 0.29.0.
-- Merge edilmiş `chore/iskelet` ve `fix/requirements-pin` branch'leri silindi; repoda yalnızca `main` var.
+- Demo makinesi (RTX 5050 Laptop, 8 GB) kuruldu: torch 2.14.1+cu130 CUDA ✓, onnxruntime-gpu 1.32 (CUDA + TensorRT) ✓, mediapipe 1.3.0 ✓. MediaPipe `face_landmarker.task` indirildi.
+- FLAME 2023 Open yüklendi: 5023 köşe, 300 şekil + 100 ifade, LBS GPU'da çalışıyor (`pipeline/flame.py`, chumpy gerektirmez).
+- `pipeline/landmarks.py`: EXIF döndürme + 35 mm odak (GPS okunmaz), MediaPipe 478 nokta, yaw/pitch/roll, iris çapı, burun/kontur ağırlıkları, MediaPipe→FLAME (105 nokta) okuyucu.
+- `pipeline/fit.py`: çok görünümlü perspektif fit (burun dışı çıpalarla RANSAC PnP → yalnız poz, burun 0 → poz + şekil, burun ×3; Huber). Sentetik test: ön yüz hatası 4,7 → 0,36 mm, izdüşüm ~1,2 px.
+- `pipeline/tools.py`: 12 araç bölgesi (jeodezik Dijkstra + Wendland, seyrek ağda yarıçap kendini büyütüyor) + landmark bulucu (dış profil içbükeyliği). Mock üreticisi artık bunu kullanıyor (tek kaynak); 41 Vitest testi geçiyor.
+- `pipeline/assets/landmarks.json`: FLAME şablon landmark'ları + Frankfort (tragion, orbitale), çizimle doğrulandı. FLAME çerçevesi Frankfort'a zaten çok yakın.
+- `pipeline/scale.py` (iris 11,7 mm + Frankfort), `pipeline/output.py` (GLB geri okuma testi + meta + report), `pipeline/real.py` (gerçek hat: `PIPELINE_MODE=real`).
 
 ## Yarım kalan iş
-- Yok. Hackathon konusu henüz açıklanmadı; iskelet hazır ve çalışıyor.
+- Gerçek hat gerçek fotoğrafla HİÇ çalıştırılmadı (fotoğraf yok). İlk iş: 3 test fotoğrafıyla `python -m pipeline.run ... --mode real`.
 
 ## Sıradaki 3 iş
-1. Konu açıklanınca `/mimari-kurulu <konu>` çalıştır; iskeletin kullanılıp kullanılmayacağına karar ver (AGENTS.md "İskelet notu").
-2. AGENTS.md'de "Proje", "Amaç" ve "API sözleşmesi" bölümlerini doldur (architect agent).
-3. AI/model tarafı: hangi sağlayıcının (Anthropic / OpenAI) kullanılacağını seç, anahtarı `backend/.env`'e koy.
+1. Gerçek fotoğrafla uçtan uca deneme; yaw işaretini doğrula (`real.py` `RIGHT_YAW_SIGN`, `landmarks._euler_from_matrix`).
+2. Fit sonucunu fotoğraf üstüne izdüşürüp görsel kontrol; burun ağırlığı ve iterasyon sayısı ayarı; süre ölçümü.
+3. Profil siluet hizalama (DAViD maskesi), sonra burun inceltme.
 
 ## Bilinen hatalar / garip davranışlar
-- `pytest` çalışırken FastAPI/opentelemetry kaynaklı bir DeprecationWarning çıkıyor; zararsız.
-- `pip install` ağ zaman aşımı / boş indirme yüzünden hash uyuşmazlığı verirse `--no-cache-dir --timeout 120` ile tekrar dene.
-- Yalnızca doğrudan bağımlılıklar sabit; alt bağımlılıklar (pydantic, starlette vb.) serbest.
+- Alın-burun açısı FLAME ortalamasında 158° çıkıyor (normal 115-135°): ölçüm pronasale'yi kullanıyor, klinik tanım genelde sırt teğeti. Talha'ya not.
+- `mediapipe_landmark_embedding.npz` ve `FLAME_masks.pkl` readme'lerinde lisans yazmıyor; geliştirmede kullanılıyor (§19 kararı), README'de işaretlenmeli.
 
 ## Başkalarından beklenenler / başkalarına söylenecekler
-- **Üye2 (Backend):** `backend/requirements.txt` sürümleri sabitlendi (PR #2). Yeni paket eklerken sürümüyle (`==`) yaz.
-- **Herkes:** Çapraz inceleme kuralı: Claude'un yazdığı branch merge öncesi Codex ile incelenmeli (PR #1 ve #2 bu adım olmadan merge edildi).
+- **Muharrem:** `run_pipeline` gerçek modda `PipelineError(code="NO_FACE", field="front")` fırlatabilir (`pipeline/real.py`); `jobs.py` bunu 422 NO_FACE'e çevirmeli, diğer istisnalarda level 0'a düşmeli. `bake_texture(V_mm, faces, images, fit_result) -> {"uv", "glb_to_topo", "glb_faces", "image"}` taslak imza; netleştirelim. `requirements.txt`'e `matplotlib` gerekmez (mediapipe zaten getiriyor, yalnız make_assets --plot kullanıyor).
+- **Talha:** `measure.js` alın-burun açısı tanımını gözden geçir (yukarıda). Araç bölgeleri artık jeodezik; FLAME'de her araç 13-36 köşe oynatıyor. README lisans tablosuna FLAME masks/embedding "lisans belirtilmemiş" satırı.
+- **Talha (isteklerin):**
+  1. FLAME örnek kafa hazır: `shared/mock/flame_mean_head.glb` + `flame_mean_meta.json` (gerçek hat biçimi, §12.5; kişisel veri yok, CC-BY-4.0 atfı `shared/mock/FLAME_ATTRIBUTION.md`'de, README lisans tablosuna da ekle). Tam simetrik referans kafa; gerçek kişiler asimetrik. Yeniden üretme: `backend\.venv\Scripts\python.exe shared\mock\make_flame_mean.py`.
+     - 107 Vitest testinin hepsi bu kafada da geçiyor (dosya adlarını değiştirerek denedim). Kalıcı yapmak için `noseTools.test.js`'i iki meta üzerinde `describe.each` ile koşturabilirsin.
+     - Testlerin FLAME'de bulduğu iki hata düzeldi: `dorsal_width` (ve `tip_width`, `alar_flare`) ölçüm çifti artık ayna eşi, yani genişlik değişimi = değer; ayna eşlemesi artık birebir (`assets/mirror_flame.json`, eşin eşi kendisi), eğrilik düzeltme ağırlıkları simetrik.
+  2. Gerçek fit çıktısı: `C:\Users\efsun\Desktop\data\out\talha\` (`meta.json` + `model.glb`, dokusuz) elden/USB ile verilecek; repoya girmez.
+- **Herkes:** mock kafa yeniden üretildi (aynı şema, landmark'lar biraz değişti).
+- **Talha:** `tip_rotation:15` katlanması düzeldi (`RADII_MM`: tip_rotation 12→36, columella_show 6→12, nasal_length 14→20 mm; bölgeler burun maskesinde kalıyor). `noseTools.test.js` içindeki `KNOWN_FOLDS` satırını testin kendi notuna uyarak sildim. Python'da aynı ölçüt: `pipeline.tools.extreme_flips` (mock, FLAME şablonu ve 4 kişide 0 ters üçgen).

@@ -1,0 +1,220 @@
+"""Gerçek hat: fotoğraflar → FLAME fit → ölçek/çerçeve → GLB + meta + report. Sahip: Efsun.
+
+Şu anki kapsam (level "flame", dokusuz):
+  quality ✓  video ✗  david ✗  fit ✓  profile ✗  nose_refine ✗  scale ✓  texture (bake_texture varsa)  export ✓
+Eksik aşamalar on_stage ile işaretlenir ve atlanır; level düşüşü jobs.py'de (Muharrem).
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+
+from .landmarks import Landmarker, load_image, load_mp_embedding, nose_mask_from_front, view_weights
+from .output import build_meta, write_glb, write_json
+
+ASSETS = Path(__file__).resolve().parent / "assets"
+PHOTO_SLOTS = ("front", "right45", "left45", "right90", "left90")
+FIT_SLOTS = ("front", "right45", "left45")
+# Geliştirme setinde doğrulandı (4 kişi): right45 (kişinin SAĞ yanı görünür) → yaw pozitif (+37..+49°).
+RIGHT_YAW_SIGN = 1.0
+
+_CACHE: dict = {}
+
+
+class PipelineError(Exception):
+    def __init__(self, code: str, message: str, field: str | None = None):
+        super().__init__(message)
+        self.code, self.message, self.field = code, message, field
+
+
+def _warn(code, message, severity="info"):
+    return {"code": code, "severity": severity, "message": message}
+
+
+def _models(device=None):
+    """Isınma: ilk çağrıda yüklenir, sonra bellekte kalır."""
+    if "flame" not in _CACHE:
+        from .flame import FlameModel
+
+        # Fit CPU'da: küçük problem (105 nokta, 5023 köşe), GPU'da çekirdek ek yükü baskın.
+        # Ölçüm (efsun, ısınmış): CPU 2,0 sn, GPU 5,9 sn; sonuçlar aynı. GPU DAViD'e kalır.
+        _CACHE["flame"] = FlameModel.load(device=device or "cpu")
+        _CACHE["emb"] = load_mp_embedding()
+        _CACHE["landmarker"] = Landmarker()
+    return _CACHE["flame"], _CACHE["emb"], _CACHE["landmarker"]
+
+
+def _template_landmarks(n_vertices: int) -> dict | None:
+    p = ASSETS / "landmarks.json"
+    if p.exists():
+        d = json.loads(p.read_text(encoding="utf-8"))
+        if d.get("n_vertices") == n_vertices:
+            return d
+    return None
+
+
+def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, bake_texture=None) -> dict:
+    import torch
+
+    from .fit import View, fit_multiview
+    from .scale import apply_frame, head_frame, iris_scale, symmetrize_midplane
+    from .tools import find_landmarks
+
+    timings, warnings = {}, []
+    t = time.perf_counter()
+
+    def stage(name, p):
+        nonlocal t
+        now = time.perf_counter()
+        on_stage(name, p)
+        t = now
+
+    def done(name):
+        timings[f"{name}_s"] = round(time.perf_counter() - t, 3)
+
+    # ---------------------------------------------------------------- 0 kalite + noktalar
+    stage("quality", 0.0)
+    flame, emb, lmk = _models()
+    images, dets = {}, {}
+    profiles = {}
+    for slot in PHOTO_SLOTS:
+        if slot in inputs:
+            img, f35 = load_image(inputs[slot])
+            if slot in ("right90", "left90"):
+                profiles[slot] = (img, f35)       # MediaPipe ±90°'de yüz bulmaz; profil aşaması siluetle kullanır
+                continue
+            det = lmk.detect(img)
+            if det is None:
+                if slot == "front":
+                    raise PipelineError("NO_FACE", "Ön fotoğrafta yüz bulamadık.", "front")
+                warnings.append(_warn("NO_FACE_VIEW", f"{slot} fotoğrafında yüz bulunamadı; atlandı.", "warn"))
+                continue
+            images[slot], dets[slot] = (img, f35), det
+    slots_used = {s: s for s in dets} | {s: s for s in profiles}
+    r, l = dets.get("right45"), dets.get("left45")
+    if r and l and np.sign(r.yaw_deg) != RIGHT_YAW_SIGN and np.sign(l.yaw_deg) == RIGHT_YAW_SIGN:
+        dets["right45"], dets["left45"] = l, r
+        images["right45"], images["left45"] = images["left45"], images["right45"]
+        slots_used.update(right45="left45", left45="right45")
+        warnings.append(_warn("SWAPPED", "Sağ ve sol fotoğraflar yer değiştirmiş görünüyor; düzelttik."))
+    done("quality")
+
+    stage("video", 0.12)
+    done("video")                                     # TODO(Efsun/Muharrem): video kareleri
+    stage("david", 0.18)
+    done("david")                                     # TODO: DAViD maske + normal (profil/burun için)
+
+    # ---------------------------------------------------------------- 3 FLAME fit
+    stage("fit", 0.25)
+    idx = emb.lmk_idx
+    nose = nose_mask_from_front(dets["front"])[idx]
+    views = []
+    for slot in FIT_SLOTS:
+        if slot in dets:
+            d = dets[slot]
+            views.append(View(slot, d.pts2d[idx], view_weights(d)[idx], d.width, d.height, images[slot][1]))
+    n_shape = min(int(options.get("n_shape", 100)), flame.n_shape)
+    n_expr = min(int(options.get("n_expr", 20)), flame.n_expr)
+    res = fit_multiview(flame, flame.faces, emb, views, nose, n_shape=n_shape, n_expr=n_expr,
+                        use_jaw=True, device=flame.device,
+                        on_iter=lambda tag, it: on_stage("fit", 0.25 + (0.1 if tag == "full" else 0.0)))
+    done("fit")
+
+    stage("profile", 0.45)
+    done("profile")                                   # TODO(Efsun, K3): siluet chamfer
+    stage("nose_refine", 0.55)
+    done("nose_refine")                               # TODO(Efsun, K4): serbest ofset + kabul testi
+    level = "flame"
+
+    # ---------------------------------------------------------------- 6 ölçek + çerçeve
+    stage("scale", 0.7)
+    V = res.vertices.astype(np.float64)               # FLAME birimi: m
+    s, model_iris = 1.0, None
+    fi = [v.name for v in views].index("front")
+    det = dets["front"]
+    with torch.no_grad():
+        from .fit import _rodrigues
+
+        R = _rodrigues(torch.tensor(res.rvecs[fi], dtype=torch.float64)).numpy()
+    P_emb = (V[flame.a.faces[emb.face_idx]] * emb.bary[:, :, None]).sum(1)
+    eye = [k for k, m in enumerate(idx) if m in (33, 133, 263, 362)]
+    if eye:
+        depth = float(np.mean((P_emb[eye] @ R.T + res.tvecs[fi])[:, 2]))
+        s, model_iris = iris_scale(det.iris_diameter_px(), depth, float(res.focal_px[fi]))
+        if not 0.85 < s < 1.15:
+            warnings.append(_warn("SCALE_SUSPECT", f"İris ölçeği şüpheli (×{s:.2f}); FLAME ölçeği kullanıldı.", "warn"))
+            s = 1.0
+    V_mm = V * 1000.0 * s
+
+    tl = _template_landmarks(flame.n_vertices)
+    Rf, o = np.eye(3), np.zeros(3)                     # kafa çerçevesi: X_head = Rf (1000 s X − o) − sh
+    if tl and all(k in tl for k in ("tragion_l", "tragion_r", "orbitale_l", "orbitale_r")):
+        Rf, o = head_frame(*(V_mm[tl[k]] for k in ("tragion_l", "tragion_r", "orbitale_l", "orbitale_r")))
+        V_mm = apply_frame(V_mm, Rf, o)
+    else:
+        warnings.append(_warn("FRAME_APPROX", "Frankfort noktaları tanımlı değil; FLAME çerçevesi kullanıldı."))
+    from .tools import flame_mirror, mirror_map
+
+    mirror = flame_mirror(len(V_mm)) or mirror_map(V_mm)
+    sh = np.array([symmetrize_midplane(V_mm, mirror), 0.0, 0.0])
+    V_mm = V_mm - sh
+    faces = flame.a.faces
+    L = {k: v for k, v in (tl or {}).items() if k in (
+        "glabella", "nasion", "rhinion", "supratip", "pronasale", "columella", "subnasale",
+        "labrale_superius", "alar_crease_l", "alar_crease_r")}
+    if len(L) < 10:
+        L = find_landmarks(V_mm, faces)
+    done("scale")
+
+    # ---------------------------------------------------------------- 7 doku
+    stage("texture", 0.8)
+    uv = glb_to_topo = glb_faces = texture = None
+    if bake_texture is not None:
+        try:
+            tex = bake_texture(V_mm, faces, images, res)          # sözleşme Muharrem ile netleşecek
+            uv, glb_to_topo, glb_faces, texture = tex["uv"], tex["glb_to_topo"], tex["glb_faces"], tex["image"]
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(_warn("TEXTURE_FAILED", f"Doku üretilemedi ({type(exc).__name__}); düz renk.", "warn"))
+    done("texture")
+
+    # ---------------------------------------------------------------- 8 çıktı
+    stage("export", 0.9)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    g2t = write_glb(out_dir / "model.glb", V_mm, faces, uv, glb_to_topo, glb_faces, texture)
+    # Giriş kameraları kafa çerçevesinde (mm): x_cam ∝ R_h X_head + t_h  (örtüşme modu, §12.5)
+    from .fit import _rodrigues as _rod
+
+    cams = []
+    for i, v in enumerate(views):
+        Rc = _rod(torch.tensor(res.rvecs[i], dtype=torch.float64)).numpy()
+        Rh = Rc @ Rf.T
+        th = Rh @ sh + Rc @ o + 1000.0 * s * res.tvecs[i]
+        cams.append({"slot": v.name, "width": v.width, "height": v.height,
+                     "fx": float(res.focal_px[i]), "fy": float(res.focal_px[i]),
+                     "cx": v.width / 2, "cy": v.height / 2,
+                     "R": [[round(float(a), 6) for a in row] for row in Rh], "t": [round(float(a), 3) for a in th],
+                     "convention": "opencv: u = fx·x/z + cx, +y aşağı"})
+    scale_info = {"method": "iris" if model_iris else "flame", "iris_mm": 11.7, "uncertainty_pct": 5.5,
+                  "factor": round(s, 4), "model_iris_mm": round(model_iris, 2) if model_iris else None}
+    job_id = out_dir.name.removesuffix(".tmp")
+    meta = build_meta(job_id, level, V_mm, faces, L, g2t, scale_info, cams, {"total_s": round(sum(timings.values()), 2)},
+                      mirror=mirror)
+    write_json(out_dir / "meta.json", meta, compact=True)
+    report = {
+        "level": level,
+        "landmark_err_px": {k: round(v, 2) for k, v in res.err_px.items()},
+        "landmark_err_px_nose": {k: (round(v, 2) if v is not None else None) for k, v in res.err_px_nose.items()},
+        "silhouette_iou": None,
+        "nose_profile_err_mm": None,
+        "scale_uncertainty_pct": 5.5,
+        "nose_refine_accepted": False,
+    }
+    write_json(out_dir / "report.json", report)
+    done("export")
+    on_stage("export", 1.0)
+    return {"level": level, "glb": out_dir / "model.glb", "meta": out_dir / "meta.json",
+            "report": out_dir / "report.json", "timings": timings, "warnings": warnings, "slots_used": slots_used}
