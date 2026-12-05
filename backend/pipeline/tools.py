@@ -31,6 +31,9 @@ def edge_graph(P: np.ndarray, faces: np.ndarray):
 
     e = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
     e = e[e[:, 0] != e[:, 1]]
+    # Her iç kenar iki üçgende geçer; coo → csr tekrarları TOPLAR. Tekilleştirilmezse uzunluk 2× sayılıyordu
+    # (5 Aralık 22:00'ye kadar bütün jeodezik yarıçaplar gerçekte yarı boydaydı).
+    e = np.unique(np.sort(e, axis=1), axis=0)
     w = np.linalg.norm(P[e[:, 0]] - P[e[:, 1]], axis=1)
     n = len(P)
     g = coo_matrix((np.r_[w, w], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(n, n)).tocsr()
@@ -81,6 +84,22 @@ def flame_mirror(n_vertices: int) -> list[int] | None:
 
 
 # ---------------------------------------------------------------- landmark bulucu
+
+
+def _concavity(P: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """Köşe başına içbükeylik (mm): komşu ortalamasına uzanan vektörün köşe normali üzerindeki izdüşümü (+ = oluk)."""
+    from scipy.sparse import coo_matrix
+
+    F = np.asarray(faces)
+    e = np.unique(np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), axis=1), axis=0)
+    A = coo_matrix((np.ones(2 * len(e)), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(len(P),) * 2).tocsr()
+    lap = A @ P / np.maximum(np.asarray(A.sum(1)), 1) - P
+    fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    vn = np.zeros_like(P, dtype=np.float64)
+    for k in range(3):
+        np.add.at(vn, F[:, k], fn)
+    vn /= np.linalg.norm(vn, axis=1, keepdims=True) + 1e-12
+    return (lap * vn).sum(1)
 
 
 def find_landmarks(P: np.ndarray, faces: np.ndarray | None = None, mid_tol: float = 1.5) -> dict[str, int]:
@@ -139,8 +158,20 @@ def find_landmarks(P: np.ndarray, faces: np.ndarray | None = None, mid_tol: floa
     al = int(left[np.argmax(P[left, 0] - 0.15 * np.abs(P[left, 2] - P[sn, 2]))])
     from scipy.spatial import cKDTree
 
-    _, ar = cKDTree(P).query(P[al] * np.array([-1, 1, 1]))          # sağ = solun ayna eşi
-    out = {"alar_crease_l": al, "alar_crease_r": int(ar)}
+    tree = cKDTree(P)
+    _, ar = tree.query(P[al] * np.array([-1, 1, 1]))                # sağ = solun ayna eşi
+    # Kanat oluğu (alar-fasiyal oluk, "ac"): kanadın yanağa birleştiği içbükey çizginin kanat tabanı hizasındaki
+    # en derin noktası. Yandaki nokta (al) kanadın dış yüzeyidir; oluk onun ~8 mm gerisindedir. Goode oranı ve
+    # kanat tabanı aracı oluğu kullanır (Talha: eski noktayla Goode 0,44 çıkıyordu).
+    crease = al
+    if faces is not None:
+        conc = _concavity(P, faces)
+        c = np.flatnonzero((P[:, 1] > P[sn, 1] - 2) & (P[:, 1] < P[sn, 1] + 8) & (np.abs(P[:, 0] - P[al, 0]) < 4)
+                           & (P[:, 2] < P[al, 2]) & (P[:, 2] > P[al, 2] - 14) & (conc > 0.3))
+        if len(c):
+            crease = int(c[np.argmax(conc[c] - 0.05 * (P[c, 2] - P[al, 2]))])   # içbükey ve geride
+    _, cr = tree.query(P[crease] * np.array([-1, 1, 1]))
+    out = {"alar_crease_l": int(crease), "alar_crease_r": int(cr), "alar_lateral_l": al, "alar_lateral_r": int(ar)}
     return {"glabella": gla, "nasion": nas, "rhinion": rhi, "supratip": st, "pronasale": prn,
             "columella": col, "subnasale": sn, "labrale_superius": ls, **out}
 
@@ -154,13 +185,18 @@ def nearest(P, target, pool):
 
 # Jeodezik etki yarıçapı (mm). tip_rotation ve columella_show uç değerde üçgen ters çeviriyordu (mock ve FLAME);
 # extreme_flips ile ayarlandı. Bölgeler burun maskesiyle sınırlı, dudağa/yanağa taşmaz.
-DEV_SOURCES = ("nasion", "rhinion", "supratip", "pronasale", "columella", "subnasale", "alar_crease_l", "alar_crease_r")
-DEV_CORE_MM, DEV_FALL_MM = 9.0, 6.0    # eğrilik düzeltme: plato yarıçapı ve kenar düşüşü
+DEV_SOURCES = ("nasion", "rhinion", "supratip", "pronasale", "columella", "subnasale", "alar_lateral_l", "alar_lateral_r")
+DEV_CORE_MM, DEV_FALL_MM = 9.0, 14.0    # eğrilik düzeltme: plato yarıçapı ve kenar düşüşü (gerçek kafada kırılmasın)
+
+# Plato şekilleri (çekirdek, düşüş) mm: RADII_MM'deki tek merkezli topun yerine geçer (araç keskinliği).
+SHAPES_MM: dict[str, tuple[float, float]] = {"tip_projection": (6.0, 32.0), "radix": (5.0, 26.0)}
 
 RADII_MM = {
-    "dorsal_hump": 14, "tip_projection": 10, "tip_rotation": 36, "tip_width": 7, "alar_base_width": 9,
-    "dorsal_width": 8, "radix": 12, "nasal_length": 20, "columella_show": 12, "alar_flare": 7,
-    "deviation_correction": 30, "supratip_break": 6,
+    # Araç keskinliği taraması (5 kafa: FLAME ortalama + 4 kişi; scripts/tool_sharpness.py ölçütü): yarıçap en büyük
+    # yer değiştirmenin ~5-8 katı. Önceki değerler edge_graph 2× hatası yüzünden gerçekte yarı boydaydı.
+    "dorsal_hump": 14, "tip_projection": 10, "tip_rotation": 36, "tip_width": 14, "alar_base_width": 20,
+    "dorsal_width": 12, "radix": 12, "nasal_length": 40, "columella_show": 22, "alar_flare": 12,
+    "deviation_correction": 30, "supratip_break": 26,
 }
 
 
@@ -205,6 +241,7 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
     mirror = np.asarray(mirror if mirror is not None else mirror_map(P))
     g = edge_graph(P, faces)
     pos = lambda n: P[L[n]]  # noqa: E731
+    lat = lambda side: P[L.get(f"alar_lateral_{side}", L[f"alar_crease_{side}"])]  # noqa: E731 — kanadın en yan noktası
     nas, prn, sn = pos("nasion"), pos("pronasale"), pos("subnasale")
     dorsum = unit(prn - nas)
     sag_n = unit(np.cross([1, 0, 0], dorsum))
@@ -224,6 +261,19 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
             r *= 1.25
         return idx, w[idx]
 
+    def plateau(centers, tid):
+        """Plato bölgesi: merkezlere jeodezik ≤ çekirdek tam 1 (rijit taşınır), sonraki düşüş kuşağında Wendland ile 0.
+        Keskinlik ~ yer değiştirme / düşüş²: düşüş en büyük yer değiştirmenin birkaç katı tutulur (Muharrem'in ölçümü)."""
+        core, fall = SHAPES_MM[tid]
+        d = geodesic(g, centers, limit=core + fall)
+        w = np.where(d <= core, 1.0, wendland((d - core) / fall))
+        w[~np.isfinite(d)] = 0.0
+        idx = np.where(w > 1e-3)[0]
+        return idx, w[idx]
+
+    def reg(centers, tid):
+        return plateau(centers, tid) if tid in SHAPES_MM else region(centers, R[tid])
+
     def add(tid, label, level, unit_, lo, hi, step, view, typ, idx, w, dirs=None,
             pivot=None, axis=None, probe=None):
         tools.append({
@@ -241,58 +291,58 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
         idx, w, [sag_n] * len(idx),
         probe={"kind": "point_line_distance", "vertex": hump, "line": ["nasion", "pronasale"]})
 
-    idx, w = region([L["pronasale"]], R["tip_projection"])
+    idx, w = reg([L["pronasale"]], "tip_projection")
     add("tip_projection", "Burun ucu çıkıklığı", "temel", "mm", -4, 4, 0.1, "right90", "translate",
         idx, w, [[0, 0, 1]] * len(idx),
         probe={"kind": "displacement_along", "vertex": L["pronasale"], "direction": [0, 0, 1]})
 
-    pivot = (pos("alar_crease_l") + pos("alar_crease_r")) / 2
+    pivot = (lat("l") + lat("r")) / 2
     pivot[1] = sn[1]
-    idx, w = region([L["pronasale"]], R["tip_rotation"])
+    idx, w = reg([L["pronasale"]], "tip_rotation")
     add("tip_rotation", "Burun ucu kalkıklığı", "temel", "deg", -15, 15, 0.5, "right90", "rotate",
         idx, w, pivot=pivot, axis=[-1, 0, 0],
         probe={"kind": "angle_about_pivot", "vertex": L["pronasale"]})
 
-    tw = 0.3 * abs(pos("alar_crease_l")[0] - pos("alar_crease_r")[0])
+    tw = 0.3 * abs(lat("l")[0] - lat("r")[0])
     tip_y = prn[1] - 0.15 * (prn[1] - sn[1])
     dl = nearest(P, [tw, tip_y, prn[2] - 4], face_side)
     dr = int(mirror[dl])
-    idx, w = region([dl, dr], R["tip_width"])
+    idx, w = reg([dl, dr], "tip_width")
     add("tip_width", "Burun ucu genişliği", "temel", "mm", -3, 1, 0.1, "front", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [dl, dr]})
 
     al, ar = L["alar_crease_l"], L["alar_crease_r"]
-    idx, w = region([al, ar], R["alar_base_width"])
+    idx, w = reg([al, ar], "alar_base_width")
     add("alar_base_width", "Kanat tabanı genişliği", "temel", "mm", -4, 2, 0.1, "front", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [al, ar]})
 
     rh = pos("rhinion")
     wl = nearest(P, [5, rh[1], rh[2] - 3], face_side)
     wr = int(mirror[wl])
-    idx, w = region([wl, wr], R["dorsal_width"])
+    idx, w = reg([wl, wr], "dorsal_width")
     add("dorsal_width", "Burun sırtı genişliği", "temel", "mm", -2, 2, 0.1, "front", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [wl, wr]})
 
-    idx, w = region([L["nasion"]], R["radix"])
+    idx, w = reg([L["nasion"]], "radix")
     add("radix", "Burun kökü", "ek", "mm", -3, 3, 0.1, "right90", "translate",
         idx, w, [[0, 0, 1]] * len(idx),
         probe={"kind": "displacement_along", "vertex": L["nasion"], "direction": [0, 0, 1]})
 
-    idx, w = region([L["pronasale"]], R["nasal_length"])
+    idx, w = reg([L["pronasale"]], "nasal_length")
     add("nasal_length", "Burun uzunluğu", "ek", "mm", -5, 5, 0.1, "right90", "translate",
         idx, w, [dorsum] * len(idx),
         probe={"kind": "axis_length", "from": "nasion", "to": "pronasale"})
 
     col = L["columella"]
-    idx, w = region([col], R["columella_show"])
+    idx, w = reg([col], "columella_show")
     add("columella_show", "Delikler arası köprü", "ek", "mm", -3, 3, 0.1, "right90", "translate",
         idx, w, [[0, -1, 0]] * len(idx),
         probe={"kind": "displacement_along", "vertex": col, "direction": [0, -1, 0]})
 
-    a = pos("alar_crease_l")
+    a = lat("l")
     fl = nearest(P, [a[0] + 1, a[1] + 5, a[2] + 3], face_side)
     fr = int(mirror[fl])
-    idx, w = region([fl, fr], R["alar_flare"])
+    idx, w = reg([fl, fr], "alar_flare")
     add("alar_flare", "Kanat açıklığı", "ek", "mm", -2, 2, 0.1, "bottom", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [fl, fr]})
 
@@ -311,7 +361,7 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
 
     st = L["supratip"]
     n_st = unit(sag_n + np.array([0, 0.2, 0]))
-    idx, w = region([st], R["supratip_break"])
+    idx, w = reg([st], "supratip_break")
     add("supratip_break", "Uç üstü çukurluğu", "ek", "mm", -2, 2, 0.1, "right45", "translate",
         idx, w, [n_st] * len(idx),
         probe={"kind": "displacement_along", "vertex": st, "direction": r3(n_st)})

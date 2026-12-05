@@ -246,6 +246,15 @@ export default function Editor({ job, elapsedS, onBack }) {
       if (res.mock || !res.zip_url) {
         downloadJson(changes, `${changes.subject}_changes.json`)
         if (pafta) downloadBlob(pafta.blob, pafta.filename)
+      } else {
+        // Zip doğrudan iner (demoda ayrıca bağlantıya tıklamak gerekmesin). Adres backend'e çözülür:
+        // geliştirmede arayüz 5173, backend 8000 portunda; "/api/..." olduğu gibi kullanılırsa yanlış sunucuya gider.
+        try {
+          const zip = await fetchArrayBuffer(resolveUrl(res.zip_url))
+          downloadBlob(new Blob([zip], { type: 'application/zip' }), `${changes.subject}_teslim.zip`)
+        } catch (e) {
+          warnings.push(`Zip otomatik inmedi (${e.message}); aşağıdaki bağlantıyı kullanın.`)
+        }
       }
       setExportInfo({ ...res, subject: changes.subject })
       if (warnings.length) setError(warnings.join(' · '))
@@ -426,7 +435,7 @@ export default function Editor({ job, elapsedS, onBack }) {
         </div>
         {busy && <p className="hint" role="status">{busy}</p>}
         {exportInfo?.zip_url && (
-          <a href={exportInfo.zip_url} download={`${exportInfo.subject}_teslim.zip`}>
+          <a href={resolveUrl(exportInfo.zip_url)} download={`${exportInfo.subject}_teslim.zip`}>
             {exportInfo.subject}_teslim.zip ({exportInfo.files.join(', ')})
           </a>
         )}

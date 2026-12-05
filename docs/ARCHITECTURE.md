@@ -252,7 +252,7 @@ Sunucu açılışında tüm modeller yüklenir ve boş bir iş çalıştırılı
 - Değişken: burun bölgesi köşelerine serbest 3D ofset δ (~250-400 köşe). Bölge, hazır `FLAME_masks.pkl`'den değil, şablonda pronasale'den jeodezik yarıçapla kendimiz seçilir (§18.1). Bölge kenarında δ yumuşak ağırlıkla 0'a iner.
 - Kayıplar: (a) profil karelerinde burun penceresi siluet chamfer; (b) ±45° burun penceresinde normal süreksizliği kenarına zayıf chamfer (R4); (c) görünür köşelerde DAViD normali ile mesh normali arasında 1 − cos; (d) burun noktalarının izdüşüm hatası; (e) Laplacian düzgünlük; (f) zayıf simetri (eğriliği silmemek için düşük ağırlık); (g) ters üçgen cezası.
 - **Kabul testi:** saklı tutulan görünümde (§8.1) burun konturu hatası düşmüyorsa veya ters üçgen varsa δ atılır, level 1 kullanılır.
-- **Uygulama (`pipeline/nose_refine.py`, 5 Aralık):** bölge burun noktalarından 15 mm jeodezik (~120 köşe), kayıplar (a) profil siluet, (d) nokta, (e) Laplacian (λ=5), (f) simetri, (g) ters üçgen; (b) ve (c) DAViD gelince. İşteki kabul testi: ters üçgen yok, nokta hatası ≤ ×1,1, profil burun penceresi hatası artmıyor, kayma ≤ 4 mm, 12 aracın uç değerlerinde ters üçgen yok. Saklı profil (4 kişi, 8 yön): burun penceresi 0,60 → 0,52 mm, 8/8 iyileşme → K4 ölçütü sağlandı, bayrak açık.
+- **Uygulama (`pipeline/nose_refine.py`, 5 Aralık):** bölge burun noktalarından 7,5 mm jeodezik (~120 köşe; önce edge_graph 2× hatasıyla "15 mm" yazıyordu), kayıplar (a) profil siluet, (d) nokta, (e) Laplacian (λ=5), (f) simetri, (g) ters üçgen; (b) ve (c) DAViD gelince. İşteki kabul testi: ters üçgen yok, nokta hatası ≤ ×1,1, profil burun penceresi hatası artmıyor, kayma ≤ 4 mm, 12 aracın uç değerlerinde ters üçgen yok. Saklı profil (4 kişi, 8 yön): burun penceresi 0,60 → 0,52 mm, 8/8 iyileşme → K4 ölçütü sağlandı, bayrak açık.
 
 **Aşama 6: Ölçek ve hizalama (~0,1 sn).** İris çapı (§8.2) ile metrik ölçek; FLAME şablonundaki tragion ve orbitale köşelerinden Frankfort düzlemi; orta sagital düzlem X=0. Model bu çerçeveye taşınır.
 
@@ -678,6 +678,8 @@ Uzunluklar mm, açılar derece, koordinatlar kafa çerçevesinde (§8.11). Köş
     "subnasale":  { "v": 3534, "pos": [0.0, -18.9, 96.3] },
     "alar_crease_l": { "v": 2750, "pos": [17.2, -14.0, 88.0] },
     "alar_crease_r": { "v": 1610, "pos": [-17.1, -14.1, 88.2] },
+    "alar_lateral_l": { "v": 2754, "pos": [16.9, -12.0, 96.0] },
+    "alar_lateral_r": { "v": 1614, "pos": [-16.8, -12.0, 96.0] },
     "glabella":   { "v": 3555, "pos": [0.0, 45.0, 90.0] },
     "labrale_superius": { "v": 3547, "pos": [0.0, -30.0, 95.0] }
   },

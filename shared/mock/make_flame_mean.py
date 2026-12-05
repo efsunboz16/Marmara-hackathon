@@ -24,7 +24,7 @@ from pipeline.scale import apply_frame, head_frame, symmetrize_midplane  # noqa:
 from pipeline.tools import extreme_flips, flame_mirror, measurements  # noqa: E402
 
 LANDMARKS = ("glabella", "nasion", "rhinion", "supratip", "pronasale", "columella", "subnasale",
-             "labrale_superius", "alar_crease_l", "alar_crease_r")
+             "labrale_superius", "alar_crease_l", "alar_crease_r", "alar_lateral_l", "alar_lateral_r")
 
 
 def main() -> None:

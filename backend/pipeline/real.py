@@ -267,8 +267,8 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     faces = flame.a.faces
     L = {k: v for k, v in (tl or {}).items() if k in (
         "glabella", "nasion", "rhinion", "supratip", "pronasale", "columella", "subnasale",
-        "labrale_superius", "alar_crease_l", "alar_crease_r")}
-    if len(L) < 10:
+        "labrale_superius", "alar_crease_l", "alar_crease_r", "alar_lateral_l", "alar_lateral_r")}
+    if len(L) < 12:
         L = find_landmarks(V_mm, faces)
     if level == "refined":                            # kabul testinin son adımı: araçlar inceltilmiş burnu katlamasın
         from .tools import extreme_flips, make_tools
