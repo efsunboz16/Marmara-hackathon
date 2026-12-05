@@ -1,5 +1,6 @@
 // "1.00 mm uygula → 1.00 mm ölç" sözleşmesi (ARCHITECTURE §6, §12.9) mock ve FLAME kafalarında.
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createHistory } from './history'
 import {
@@ -44,14 +45,26 @@ function readGlb(buf) {
 
 // Testler iki kafada koşar: mock elipsoit ve FLAME ortalama kafa (gerçek topoloji; Efsun, PR #20).
 const FIXTURES = [
-  ['mock', 'mock_meta.json', 'mock_head.glb'],
-  ['flame_mean', 'flame_mean_meta.json', 'flame_mean_head.glb'],
+  ['mock', new URL('mock_meta.json', MOCK), new URL('mock_head.glb', MOCK)],
+  ['flame_mean', new URL('flame_mean_meta.json', MOCK), new URL('flame_mean_head.glb', MOCK)],
 ]
+
+// Gerçek fit'ler (ARCHITECTURE §7.3): kişisel veri, repoya girmez; yalnız yerelde koşar.
+// TEST_FITS_DIR=<klasör> → her alt klasörde meta.json + model.glb (ör. C:\pro-sicht-dev\fits).
+const FITS_DIR = process.env.TEST_FITS_DIR
+if (FITS_DIR) {
+  for (const d of readdirSync(FITS_DIR, { withFileTypes: true })) {
+    const dir = join(FITS_DIR, d.name)
+    if (d.isDirectory() && existsSync(join(dir, 'meta.json')) && existsSync(join(dir, 'model.glb'))) {
+      FIXTURES.push([`fit:${d.name}`, join(dir, 'meta.json'), join(dir, 'model.glb')])
+    }
+  }
+}
 
 for (const [fixture, metaFile, glbFile] of FIXTURES) {
   describe(fixture, () => {
-    const meta = JSON.parse(readFileSync(new URL(metaFile, MOCK), 'utf8'))
-    const mockGlb = readGlb(readFileSync(new URL(glbFile, MOCK)))
+    const meta = JSON.parse(readFileSync(metaFile, 'utf8'))
+    const mockGlb = readGlb(readFileSync(glbFile))
     const glb = mockGlb.positions
     const base = gatherFromGlb(glb, meta)
     // Üçgenler topo köşeleri üzerinden: UV dikişinde bölünmüş GLB köşeleri aynı topo köşesine düşer.
@@ -121,9 +134,25 @@ for (const [fixture, metaFile, glbFile] of FIXTURES) {
         expect(base).toEqual(copy)
       })
 
-      it('eğrilik düzeltme %100 simetrik kafada etkisiz', () => {
+      // Örnek kafalar (mock, flame_mean) tam simetrik üretildi; gerçek yüz hiçbir zaman değildir.
+      it.skipIf(fixture.startsWith('fit:'))('eğrilik düzeltme %100 simetrik kafada etkisiz', () => {
         const out = applyTools(base, meta, { deviation_correction: 100 })
         expect(measureProbe(out, meta, 'deviation_correction')).toBeLessThan(0.05)
+      })
+
+      it('eğrilik düzeltme %100: tam ağırlıklı köşeler simetrik olur, toplam asimetri artmaz', () => {
+        const t = meta.tools.find((x) => x.id === 'deviation_correction')
+        const out = applyTools(base, meta, { deviation_correction: 100 })
+        const pairErr = (P, v) => {
+          const m = meta.mirror[v]
+          return Math.hypot(P[3 * v] + P[3 * m], P[3 * v + 1] - P[3 * m + 1], P[3 * v + 2] - P[3 * m + 2])
+        }
+        t.vertices.forEach((v, k) => {
+          const wm = t.weights[t.vertices.indexOf(meta.mirror[v])] ?? 0
+          if (t.weights[k] >= 0.999 && wm >= 0.999) expect(pairErr(out, v)).toBeLessThan(0.01)
+        })
+        expect(measureProbe(out, meta, 'deviation_correction'))
+          .toBeLessThanOrEqual(measureProbe(base, meta, 'deviation_correction') + 1e-6)
       })
     })
 
