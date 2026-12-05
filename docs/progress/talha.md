@@ -1,7 +1,7 @@
 # Talha ilerleme notu
 
 ## Son güncelleme
-2026-12-06 00:55 (kaynak doğrulama)
+2026-12-06 01:30 (gölgeleme kararı)
 
 ## Biten işler
 - K0: Geliştirme seti fotoğrafları çekildi (repo dışı), Efsun'da.
@@ -96,6 +96,10 @@
   - Yalnız FLAME kafada (yedek model yalnız yüz maskesi). Hedef kafa merkezine kaydırılıyor; gerçek fit'te arka ön görünümle aynı ölçekte, üst kareye sığıyor.
   - Pafta 6 standart görünümde kaldı. `meta.views` aynı adla tanım verirse o kullanılır.
 - README: WHENet modeli ve `ai-edge-litert` lisans satırları (Efsun'un isteği). 300W-LP eğitim verisi araştırma amaçlı diye işaretli.
+- Yeniden gölgeleme gücü (6 Aralık 01:30): **`ambient` 0,35 kalıyor** (Talha gözle seçti; kod değişmedi).
+  - Kafa: güncel main ile bu makinede üretildi (5 fotoğraf, `refined`, doku + saç kabuğu, uyarı yok, 38 sn; repo dışı `C:/pro-sicht-dev/fits/talha_dokulu/`).
+  - Ölçüm (12 araç uç değerde, oynayan köşelerde |oran−1|): 0,35'te ortalama %4,5, sınıra (0,7-1,3) dayanan köşe ort. %1,4, en kötü %7,9 (uç kalkıklığı +15°; burnun alt yüzü). 0,5: %3,7 / %0,6 / %4,8. 0,75: %2,8 / %0,05 / %1,0.
+  - Karşılaştırma levhası (öncesi, 0,35, 0,5, 0,75 × 5 araç) gözle incelendi; 0,35'te leke görülmedi, değişim en iyi okunan ayar.
 
 ## Yarım kalan iş
 - Yok.
@@ -104,7 +108,7 @@
 (GOREVLER §9 sonrası sıra.) Görev 12'nin kalanı: karnede görünüm başına saklı test hatası (`report.heldout`, Efsun'un görev 9'u gelince). Görev 13: sunum (Ramazan'la).
 1. (Bitti) README lisans tablosu.
 2. Kaynak doğrulama (sunumdan önce): BJORL 2014 (Türk) çalışmasının ölçüm yöntemi; ikinci bir nokta yöntemi normu (tercihen 3D, Türk ya da Avrupa).
-3. Gerçek dokulu model gelince (Muharrem) yeniden gölgelemenin gücünü ayarla (`ambient`, clamp 0,7-1,3).
+3. (Bitti: 0,35 kalıyor, "Biten işler") Yeniden gölgeleme gücü.
 4. Cetvel ölçümlerini (kanat tabanı genişliği, kök-uç uzunluğu; kişi başı) bu nota metin olarak yaz.
 
 ## Araştırma: ölçüm referans bantları (5 Aralık 19:30, dal `feat/tools-olcum-bantlari`)
