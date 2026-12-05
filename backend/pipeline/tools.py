@@ -190,6 +190,11 @@ DEV_CORE_MM, DEV_FALL_MM = 9.0, 14.0    # eğrilik düzeltme: plato yarıçapı 
 
 # Plato şekilleri (çekirdek, düşüş) mm: RADII_MM'deki tek merkezli topun yerine geçer (araç keskinliği).
 SHAPES_MM: dict[str, tuple[float, float]] = {"tip_projection": (6.0, 32.0), "radix": (5.0, 26.0)}
+# Ağırlık alanını ağ üzerinde yumuşatma adımı (araç başına; make_tools.smooth). Dijkstra uzaklığı köşeden köşeye
+# basamaklı: düşüş kuşağında tek kenarda ağırlık 0,2 atlayabiliyor (kırışık). Merkezler sonra yine tam 1.
+# Yalnız kök ve supratip: 5 kafada en kötü 22,9 → 13,0° ve 15,7 → 10,1°. Genişlik araçlarında merkez ölçeklemesi
+# (1'de kesme) yeni kırık açıyor; uç projeksiyonu/burun uzunluğu/kolumellada bölge burun deliğine giriyor: kapalı.
+SMOOTH_ITERS: dict[str, int] = {"radix": 8, "supratip_break": 8}
 
 RADII_MM = {
     # Araç keskinliği taraması (5 kafa: FLAME ortalama + 4 kişi; scripts/tool_sharpness.py ölçütü): yarıçap en büyük
@@ -250,6 +255,13 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
     face_side = np.where(P[:, 2] > P[L["subnasale"], 2] - 25)[0]   # arka kafa aday değil
     tools = []
 
+    n = len(P)
+    ee = np.unique(np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1), axis=0)
+    from scipy.sparse import coo_matrix
+
+    adj = coo_matrix((np.ones(2 * len(ee)), (np.r_[ee[:, 0], ee[:, 1]], np.r_[ee[:, 1], ee[:, 0]])), shape=(n, n)).tocsr()
+    deg = np.maximum(np.asarray(adj.sum(1)).ravel(), 1)
+
     def region(centers, r, min_count=12):
         """Jeodezik Wendland bölgesi. Seyrek ağda (FLAME burnu) yarıçap köşe sayısı yetene kadar büyür."""
         for _ in range(8):
@@ -271,8 +283,22 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
         idx = np.where(w > 1e-3)[0]
         return idx, w[idx]
 
+    def smooth(idx, w, centers, k):
+        """Tembel Laplacian: w ← (w + komşu ortalaması)/2, k kez; bölge dışı 0 sabit. Sonra merkezler (ölçüm
+        noktaları) yine tam 1 olacak biçimde ölçeklenir ve 1'de kesilir: kaydırıcı değeri = ölçülen korunur."""
+        full = np.zeros(n)
+        full[idx] = w
+        inside = full > 0
+        for _ in range(k):
+            full = np.where(inside, 0.5 * (full + adj @ full / deg), 0.0)
+        full = np.minimum(full / full[centers].min(), 1.0)
+        keep = full[idx] > 1e-3
+        return idx[keep], full[idx][keep]
+
     def reg(centers, tid):
-        return plateau(centers, tid) if tid in SHAPES_MM else region(centers, R[tid])
+        idx, w = plateau(centers, tid) if tid in SHAPES_MM else region(centers, R[tid])
+        k = SMOOTH_ITERS.get(tid, 0)
+        return smooth(idx, w, centers, k) if k else (idx, w)
 
     def add(tid, label, level, unit_, lo, hi, step, view, typ, idx, w, dirs=None,
             pivot=None, axis=None, probe=None):
