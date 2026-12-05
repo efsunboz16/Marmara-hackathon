@@ -1,7 +1,7 @@
 # Talha ilerleme notu
 
 ## Son güncelleme
-2026-12-05 19:45
+2026-12-05 20:15
 
 ## Biten işler
 - K0: Geliştirme seti fotoğrafları çekildi (repo dışı), Efsun'da.
@@ -17,14 +17,21 @@
   - `TEST_FITS_DIR=C:\pro-sicht-dev\fits npm test` → **383 geçti, 1 atlandı.** Atlanan "simetrik kafada etkisiz" testi gerçek yüze uymuyor.
   - Editor bu kafayla açıldı: 12 araç min/max'a kadar sorunsuz gidiyor, koruma hiç devreye girmiyor, konsolda hata yok. Kişisel veri olduğu için ekran görüntüsü alınmadı; görsel kontrol Talha'da.
 
+- Dal `feat/tools-changes-json` (K2, §12.7): `changes.json` şartnameye tam uyum.
+  - **Kişi seçimi** (kisi1/2/3) teslim düğmesinin yanında, tarayıcıda hatırlanıyor. Dosya adları `kisiN_*` oluyor; önceden hep `kisi1` idi, test üretiminde 3 kişinin paketleri aynı adı alacaktı.
+  - Saatler yerel ve ofsetli (`2026-12-06T12:41:10+03:00`); ekran kaydındaki saatle karşılaştırılabilir.
+  - `final` sırası `meta.tools` sırası. Değerler step'e yuvarlı. Eğrilik düzeltmede `measured` artık % (asimetri azalması).
+  - `validateChanges`: şema ve tutarlılık denetimi (final ↔ history). Teslimden önce çalışıyor ama teslimi engellemiyor, sorun varsa ekrana yazıyor.
+  - `mock_changes.json`: sahte SHA yerine gerçek SHA-256.
+  - 271 test. Tarayıcıda uçtan uca denendi (kisi2, klavye, geri al, indir): inen dosya denetimden geçti.
+
 ## Yarım kalan iş
 - Yok.
 
 ## Sıradaki işler
-1. `changes.json` §12.7'ye tam uyum (→22:00, K2).
-2. Görüntüleyici cilası (→22:00, K2, §6.2): ışık, ten rengi, sürüklenebilir perde tutamacı.
-3. Kaynak doğrulama (sunumdan önce): BJORL 2014 (Türk) çalışmasının ölçüm yöntemi; ikinci bir nokta yöntemi normu (tercihen 3D, Türk ya da Avrupa).
-4. Cetvel ölçümlerini (kanat tabanı genişliği, kök-uç uzunluğu; kişi başı) bu nota metin olarak yaz.
+1. Görüntüleyici cilası (→22:00, K2, §6.2): ışık, ten rengi, sürüklenebilir perde tutamacı.
+2. Kaynak doğrulama (sunumdan önce): BJORL 2014 (Türk) çalışmasının ölçüm yöntemi; ikinci bir nokta yöntemi normu (tercihen 3D, Türk ya da Avrupa).
+3. Cetvel ölçümlerini (kanat tabanı genişliği, kök-uç uzunluğu; kişi başı) bu nota metin olarak yaz.
 
 ## Araştırma: ölçüm referans bantları (5 Aralık 19:30, dal `feat/tools-olcum-bantlari`)
 **Sorun:** Gerçek kafalarda 4 ölçümün dördü de bant dışındaydı. Örnek Talha: alın-burun 146°, burun-dudak 122,5°, Goode 0,44.
@@ -77,5 +84,6 @@ Talha'nın fit'inde ölçüldü:
 - Açı bant dışı kalıyor; bant/yöntem araştırması Talha'da (Sıradaki işler 1).
 
 ### Muharrem'e not
+- **Kişi etiketi:** Yükleme ekranı `subject_label` göndermiyor, iş yanıtında da yok. Talha bu yüzden kişi seçimini Editor'e koydu (kisi1/2/3). Backend `export` uç noktası `changes.subject`'i zaten kullanıyor; ek iş gerekmiyor.
 - `backend/fallback.py` (level 0) da alın-burun açısını pronasale ile hesaplıyor. Efsun'un `tools.py` değişikliğindeki gibi `rhinion` olmalı.
 - **Doku:** Talha'nın son fit'i de dokusuz. Brief'e göre dokusuz (gri) model A kriterinde 0 puan alıyor. `bake_texture` (K2, 22:00) en kritik iş.

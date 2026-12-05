@@ -2,7 +2,14 @@
 // Sahip: Talha (GOREVLER §6.2; görüntüleyici, düzen, araç mantığı).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { exportPackage, fetchArrayBuffer, fetchJson, resolveUrl, USE_MOCK } from '../api'
-import { buildChanges, downloadJson, sha256Hex } from '../features/exportPackage'
+import {
+  buildChanges,
+  downloadJson,
+  safeSubject,
+  sha256Hex,
+  SUBJECTS,
+  validateChanges,
+} from '../features/exportPackage'
 import { createMeasureOverlay } from '../features/measureOverlay'
 import { createHistory } from '../tools/history'
 import {
@@ -38,6 +45,11 @@ export default function Editor({ job, elapsedS, onBack }) {
   const [curtain, setCurtain] = useState(0.5)
   const [showMeas, setShowMeas] = useState(false)
   const [exportInfo, setExportInfo] = useState(null)
+  const [subject, setSubject] = useState(() => safeSubject(localStorage.getItem('prosicht.subject')))
+  const pickSubject = (s) => {
+    setSubject(s)
+    localStorage.setItem('prosicht.subject', s)
+  }
   const [error, setError] = useState(null)
   const [foldWarn, setFoldWarn] = useState(null)
   const [, bump] = useState(0) // geri al düğmelerinin durumu için
@@ -157,12 +169,15 @@ export default function Editor({ job, elapsedS, onBack }) {
     try {
       const changes = buildChanges({
         meta, job, values, history: history.entries(), base, edited, measBefore, measAfter,
-        glbSha256: await sha256Hex(glbBuf.current), maxDisplacementMm: maxDisplacement(base, edited),
+        glbSha256: await sha256Hex(glbBuf.current), maxDisplacementMm: maxDisplacement(base, edited), subject,
       })
-      // TODO(Üye4): pafta.js ile PDF üret ve ikinci argüman olarak gönder.
+      // Şema denetimi teslimi ENGELLEMEZ (test üretiminde süre kritik); sorun varsa ekranda yazar.
+      const problems = validateChanges(changes, meta)
+      if (problems.length) setError(`changes.json uyarısı: ${problems.join('; ')}`)
+      // TODO(Talha): pafta.js ile PDF üret ve üçüncü argüman olarak gönder.
       const res = await exportPackage(job.job_id, changes, null)
-      if (res.mock || !res.zip_url) downloadJson(changes, 'kisi1_changes.json')
-      setExportInfo(res)
+      if (res.mock || !res.zip_url) downloadJson(changes, `${changes.subject}_changes.json`)
+      setExportInfo({ ...res, subject: changes.subject })
     } catch (e) {
       setError(`Dışa aktarılamadı: ${e.message}`)
     }
@@ -260,10 +275,21 @@ export default function Editor({ job, elapsedS, onBack }) {
         )}
 
         <div className="row">
+          {/* Test üretiminde 3 kişi: dosya adları kisiN_* olur (§8.13). Seçim tarayıcıda hatırlanır. */}
+          <label className="subject">
+            Kişi{' '}
+            <select value={subject} onChange={(e) => pickSubject(e.target.value)} aria-label="Teslim edilen kişi">
+              {SUBJECTS.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </label>
           <button className="primary" onClick={doExport} disabled={!meta}>Teslim paketini indir</button>
           <button onClick={onBack}>Yeni kişi</button>
         </div>
-        {exportInfo?.zip_url && <a href={exportInfo.zip_url} download>export.zip ({exportInfo.files.join(', ')})</a>}
+        {exportInfo?.zip_url && (
+          <a href={exportInfo.zip_url} download={`${exportInfo.subject}_teslim.zip`}>
+            {exportInfo.subject}_teslim.zip ({exportInfo.files.join(', ')})
+          </a>
+        )}
         {error && <p className="error">{error}</p>}
       </aside>
     </section>
