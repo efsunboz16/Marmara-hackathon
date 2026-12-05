@@ -1,0 +1,133 @@
+# Görev dağılımı: 4 kişi paralel (5 Aralık 13:30 → 6 Aralık 13:30)
+
+Kaynak: `docs/ARCHITECTURE.md`. Mimari kararlar orada; bu belge yalnızca **kim, neyi, hangi sırayla** yapacağını söyler.
+Roller: Efsun ve Muharrem kesin. Ramazan ve Talha öneridir; ilk 15 dakikada onaylanır, sonra bu satır silinir.
+
+## 0. Neden aynı anda çalışabiliyoruz
+
+İskelet (`feat/iskelet`) uçtan uca **çalışıyor**. Gerçek model yokken bile `fotoğraf yükle → iş → model → 12 araç → karşılaştırma → teslim` akışı mock verilerle dönüyor. Her kişi kendi parçasının mock'unu gerçeğiyle değiştirir. Başkasını beklemez.
+
+| Sınır | Sözleşme | Mock hâli (şu an çalışan) |
+|---|---|---|
+| Efsun → Muharrem | `run_pipeline(inputs, out_dir, options, on_stage, david, bake_texture) -> dict` (§13.3) | `PIPELINE_MODE=mock`: `shared/mock` dosyalarını aşama aşama kopyalar |
+| Muharrem → Ramazan | HTTP API (§12) | `VITE_USE_MOCK=1`: `api.js` iş durumlarını taklit eder |
+| Efsun → Talha | `meta.json` şeması (§12.5) | `shared/mock/mock_meta.json`: 12 araç, gerçek köşe/ağırlık |
+| Talha → Ramazan | `applyTools`, `measureProbe`, `scatterToGlb`, `measurements` (§12.9) | Hazır, 41 Vitest testi geçiyor |
+| Ramazan → Talha | `viewer.setPositions / setView / renderView` | Hazır (`viewer/Viewer.js`) |
+
+**Altın kural:** Sözleşme değişecekse önce `shared/mock/` ve `ARCHITECTURE.md §12`, sonra kod. Değişikliği `docs/progress/<isim>.md` → "Başkalarına söylenecekler" bölümüne yazın.
+
+## 1. Çalıştırma (herkes)
+
+```powershell
+# Backend (backend klasöründe)
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+pytest                                   # 7 test
+uvicorn main:app --reload --host 127.0.0.1   # http://127.0.0.1:8000/docs
+
+# Frontend (frontend klasöründe)
+npm install
+npm test                                 # 41 test (noseTools, measure, history)
+npm run dev                              # http://localhost:5173
+# Backend'siz: frontend/.env içine VITE_USE_MOCK=1
+
+# Mock kafayı yeniden üret (shared/mock değişirse)
+backend\.venv\Scripts\python.exe shared\mock\make_mock.py
+```
+
+## 2. Dal ve birleştirme düzeni
+
+- Her kişi kendi dalında çalışır: `feat/ai-*` (Efsun), `feat/backend-*` (Muharrem), `feat/frontend-*` (Ramazan), `feat/tools-*` (Talha).
+- Main'e birleştirme yalnızca **kontrol noktalarından 30 dk önce** yapılır: K1 17:30, K2 21:30, K3 01:30, K4 04:30. Ara birleştirme yalnızca bir kişiyi bloke eden düzeltmeler içindir.
+- PR'ı yazan araçtan farklı araç inceler (Claude ↔ Codex; AGENTS.md).
+- Herkes yalnızca kendi klasörüne yazar (§3'teki tablo). Başkasının dosyasında değişiklik gerekiyorsa not düşün.
+
+## 3. Sahiplik
+
+| Kişi | Rol | Yazdığı yerler |
+|---|---|---|
+| **Efsun** | AI / model | `backend/pipeline/**`, `shared/mock/make_mock.py`, `mock_meta.json`, `mock_head.glb` |
+| **Muharrem** | Backend + demo makinesi | `backend/main.py`, `jobs.py`, `quality.py`, `errors.py`, `video.py`, `david.py`, `texture/`, `export/`, `scripts/`, `tests/`, `requirements.txt` |
+| **Ramazan** (öneri) | Frontend | `frontend/src/api.js`, `App.*`, `pages/`, `viewer/`, `index.css`, `package.json` |
+| **Talha** (öneri) | Araçlar + entegrasyon + sunum | `frontend/src/tools/`, `frontend/src/features/`, `shared/mock/mock_report.json`, `mock_changes.json`, `README.md`, sunum |
+
+---
+
+## 4. Efsun: AI hattı (`backend/pipeline/`)
+
+**Başlangıç noktası:** `pipeline/run.py` içinde `run_pipeline` var. Mock dalı çalışıyor; gerçek dal `NotImplementedError` fırlatıyor. API'siz deneme:
+`python -m pipeline.run --front a.jpg --right45 b.jpg --left45 c.jpg --out out/ --mode real`
+
+| Saat | İş | Bitti sayılır |
+|---|---|---|
+| →14:30 (K0) | FLAME 2023 Open'ı torch'ta yükle (`pipeline/flame.py`). Mock kafayı istersen FLAME ortalama kafayla değiştir (aynı şema). | `flame.forward(shape, expr, pose)` 5023 köşe döndürüyor |
+| →15:30 | MediaPipe 478 → FLAME eşlemesi (`pipeline/landmarks.py`; lisans kontrolü, gerekirse kendi eşlemen) | 3 fotoğrafta 2B nokta + FLAME köşe eşleşmesi |
+| →16:30 | `tool_regions.json` üretici (`pipeline/tools.py`): anchor + jeodezik Wendland ağırlıklar, 6 temel araç. `make_mock.py` içindeki `make_tools` hazır taslak. | Talha'nın Vitest testleri FLAME meta'sıyla da geçiyor |
+| →18:00 (K1) | Çok görünümlü fit v0 (yalnız noktalar, solvePnPRansac pozu, burun ağırlığı 0) | Gerçek fotoğraftan FLAME mesh |
+| →22:00 (K2) | Tam perspektif + EXIF odak + iris ölçeği + Frankfort çerçevesi; `meta.json` yazıcı; level 1 uçtan uca (Muharrem ile) | `PIPELINE_MODE=real` ile API'den dokulu kafa geliyor |
+| →02:00 (K3) | Profil siluet hizalama (DAViD maskesi); video kareleri | `report.json` siluet IoU dolu |
+| →05:00 (K4) | Burun inceltme + kabul testi; `report.json` (saklı profil hatası); ablasyon | Kabul/bayrak kararı yazılı |
+| →07:30 (K5) | Parametreleri dondur | — |
+
+Teslim ettiği: gerçek `meta.json` (şema §12.5, `glb_to_topo` dahil), `report.json`, `level` alanı.
+
+## 5. Muharrem: Backend + demo makinesi
+
+**Başlangıç noktası:** §12'deki tüm uç noktalar çalışıyor (`main.py`), tek işçili kuyruk (`jobs.py`), içerik imzasıyla dosya doğrulama (`quality.py`), 7 pytest testi.
+
+| Saat | İş | Bitti sayılır |
+|---|---|---|
+| →14:30 (K0) | Demo makinesinde `pip install -r requirements.txt`; DAViD ONNX gerçek çıkarım testi; MediaPipe ±45/±90 tespit oranı | Sonuçlar `docs/progress/muharrem.md`'de |
+| →16:30 | **Level 0 hattı** (`fallback.py`): MediaPipe kanonik ağı + ön foto dokusu → GLB + meta. `jobs.py` içindeki `TODO(Üye2)` noktasına bağla. | `run_pipeline` istisna atınca iş yine GLB ile bitiyor |
+| →17:30 | `check-photo`: MediaPipe yaw/pitch/roll, yuva tespiti, blur, yüz oranı (§8.4 tablosu) | Yanlış yuvaya konan foto uyarı veriyor |
+| →18:00 (K1) | **Yürüyen iskelet:** gerçek foto → level 0 GLB → tarayıcıda dönüyor | Ramazan'ın ekranında gerçek kişi |
+| →22:00 (K2) | Doku pişirme v1 (`texture/`: görünürlük + ağırlıklı ortalama, xatlas UV); GLB yazıcı + geri okuma/`glb_to_topo` testi (`export/`) | Level 1 dokulu |
+| →02:00 (K3) | `david.infer`; video kare seçimi (`video.py`); çok bantlı harmanlama; aşama zaman sınırları + level düşüşü; HEIC | Level düşüş testleri pytest'te |
+| →05:00 (K4) | Süre profili (<60 sn, hedef 30 sn); ısınma; `scripts/purge_data.ps1` | Kronometre ölçümü yazılı |
+
+Not: `requirements.txt` içindeki `anthropic`/`openai` kaldırıldı. `download_models.ps1` FLAME masks/embedding dosyalarını isteğe bağlı saymalı (şu an yoksa çıkış 1).
+
+## 6. Ramazan: Frontend (yükleme, görüntüleyici, düzen)
+
+**Başlangıç noktası:** `VITE_USE_MOCK=1 npm run dev` → yükleme ekranı, ilerleme + kronometre, 3B görüntüleyici (6 görünüm, tek/yan yana/perde), araç paneli ve ölçüm tablosu çalışıyor.
+
+| Saat | İş | Bitti sayılır |
+|---|---|---|
+| →14:30 (K0) | İskeleti çalıştır, mock akışı baştan sona dene | Ekran görüntüsü progress notunda |
+| →16:30 | Yükleme UX: sürükle-bırak, foto önizlemesi, check-photo uyarıları, tarayıcıda MediaPipe poz rehberi (isteğe bağlı) | 3 yuva dolunca "Oluştur" aktif |
+| →18:00 (K1) | Gerçek backend'e bağla (`VITE_USE_MOCK=0`); hata/boş durum metinleri | Muharrem'in level 0 GLB'si görüntüleyicide |
+| →22:00 (K2) | Görüntüleyici cilası: ışık, ten rengi, perde tutamacı (sürüklenebilir çizgi), görünüm etiketleri, kamera geçiş animasyonu | 6 görünüm + perde demo'da akıcı |
+| →02:00 (K3) | Örtüşme modu (`meta.input_cameras`, foto tarayıcı belleğinden); canlı saat | Model fotoğrafın üstüne oturuyor |
+| →05:00 (K4) | Düzen/tipografi (frontend-design), mobil temel, büyük kontroller | Jüri ekranında okunaklı |
+
+Not: `api.js` dışındaki hiçbir dosya `fetch` çağırmaz. Görüntüleyici API'sini değiştirirsen Talha'ya haber ver.
+
+## 7. Talha: Araçlar, ölçüm, teslim paketi, sunum
+
+**Başlangıç noktası:** `tools/noseTools.js` (translate/rotate/symmetrize), `measure.js`, `history.js`, `features/exportPackage.js` ve 41 test hazır.
+
+| Saat | İş | Bitti sayılır |
+|---|---|---|
+| →14:30 (K0) | Geliştirme seti çekimi (4 kişi: 3 foto + 2 profil + video, **repo dışı**); cetvel ölçümleri; rol onayı | Set Efsun'da |
+| →16:30 | 12 aracın yön/ağırlık/aralıklarını klinik açıdan gözden geçir; ters üçgen/kendi içine geçme kontrolü (uç değerlerde) | Uç değer testleri Vitest'te |
+| →18:00 (K1) | `measure.js`: ölçüm tanımlarını literatürle doğrula; profil görünümünde ölçüm çizgileri (Ramazan'ın viewer'ına overlay) | Ölçümler sağ profilde çiziliyor |
+| →22:00 (K2) | `changes.json` §12.7'ye tam uyum (geri alma kayıtları, `measured`); gerçek meta ile testler | Teslim zip'i açılıyor, JSON doğru |
+| →02:00 (K3) | `features/diffmap.js` (fark haritası, köşe rengi + lejant); `features/pafta.js` (jsPDF, 6 görünüm × öncesi/sonrası, `viewer.renderView`) | Zip'te pafta PDF var |
+| →05:00 (K4) | Benzerlik karnesi paneli (`report.json`); oran tabanlı gölgeleme (Should); README lisans tablosu | — |
+| 05:00→ | Slaytlar (pitch-coach), demo senaryosu, test üretimi provası, demo kaydı | K6 provası < 3 dk/kişi |
+
+## 8. Ortak kontrol noktaları
+
+| Kod | Saat | Herkesin göstereceği |
+|---|---|---|
+| K0 | 14:30 | Roller onaylı; herkes iskeleti kendi makinesinde çalıştırdı; GPU testleri yazılı |
+| K1 | 18:00 | Gerçek foto → level 0 GLB → görüntüleyici → 1 araç köşeleri oynatıyor |
+| K2 | 22:00 | Level 1 (FLAME + doku); 6 temel araç; 6 görünüm; yan yana + perde; GLB + changes.json indirme; süre ölçüldü |
+| K3 | 02:00 | Tüm Must özellikler; level düşüşleri test edildi |
+| K4 | 05:00 | Burun inceltme kararı; < 60 sn; 12 araç; fark haritası; pafta |
+| K5 | 07:30 | **Özellik dondurma** |
+| K6 | 10:30 | Tam prova (3 kişi, ekran kaydı) |
+| K7 | 12:30 | Kod dondurma, `git tag` |
+
+Ayrıntılı saat saat plan: `ARCHITECTURE.md §14.2`. Kesme kriterleri: `§14.3`.

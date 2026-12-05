@@ -1,0 +1,159 @@
+// 12 burun aracı: saf fonksiyonlar (ARCHITECTURE §12.9). Sahip: Entegrasyon + araçlar (Üye4).
+// Tüm konumlar TOPO köşelerinde ve mm cinsinden. GLB'ye geçiş scatterToGlb ile (m).
+//
+// Araç tipleri (meta.tools[i].type):
+//   translate  : p += value · w · direction            (value mm)
+//   rotate     : p = R(axis, value·w) (p − pivot) + pivot (value derece)
+//   symmetrize : p += (value/100) · w · (ayna(p) − p)/2   (value %)
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const norm = (a) => Math.hypot(a[0], a[1], a[2])
+const unit = (a) => {
+  const n = norm(a) || 1
+  return [a[0] / n, a[1] / n, a[2] / n]
+}
+const get = (P, i) => [P[3 * i], P[3 * i + 1], P[3 * i + 2]]
+const DEG = Math.PI / 180
+
+export const toolById = (meta, id) => meta.tools.find((t) => t.id === id)
+
+function rotateAbout(p, pivot, axis, rad) {
+  // Rodrigues
+  const k = unit(axis)
+  const v = sub(p, pivot)
+  const c = Math.cos(rad)
+  const s = Math.sin(rad)
+  const kxv = cross(k, v)
+  const kv = dot(k, v) * (1 - c)
+  return [
+    pivot[0] + v[0] * c + kxv[0] * s + k[0] * kv,
+    pivot[1] + v[1] * c + kxv[1] * s + k[1] * kv,
+    pivot[2] + v[2] * c + kxv[2] * s + k[2] * kv,
+  ]
+}
+
+/**
+ * @param {Float32Array} basePositions topo köşeleri (mm), düzenlenmemiş
+ * @param {object} meta meta.json
+ * @param {Record<string, number>} values {tool_id: değer}
+ * @returns {Float32Array} yeni konumlar; her çağrıda temelden hesaplanır (sıra bağımsız toplama)
+ */
+export function applyTools(basePositions, meta, values) {
+  const out = new Float32Array(basePositions)
+  for (const tool of meta.tools) {
+    const value = values?.[tool.id] ?? 0
+    if (!value) continue
+    const { vertices: V, weights: W } = tool
+    if (tool.type === 'translate') {
+      for (let k = 0; k < V.length; k++) {
+        const d = tool.directions[k]
+        const s = value * W[k]
+        const i = 3 * V[k]
+        out[i] += s * d[0]
+        out[i + 1] += s * d[1]
+        out[i + 2] += s * d[2]
+      }
+    } else if (tool.type === 'rotate') {
+      for (let k = 0; k < V.length; k++) {
+        // Döndürme temel konumdan hesaplanır, öteki araçların kayması üstüne eklenir.
+        const p = get(basePositions, V[k])
+        const q = rotateAbout(p, tool.pivot, tool.axis, value * W[k] * DEG)
+        const i = 3 * V[k]
+        out[i] += q[0] - p[0]
+        out[i + 1] += q[1] - p[1]
+        out[i + 2] += q[2] - p[2]
+      }
+    } else if (tool.type === 'symmetrize') {
+      const s = value / 100
+      for (let k = 0; k < V.length; k++) {
+        const p = get(basePositions, V[k])
+        const m = get(basePositions, meta.mirror[V[k]])
+        const target = [-m[0], m[1], m[2]]
+        const i = 3 * V[k]
+        for (let a = 0; a < 3; a++) out[i + a] += (s * W[k] * (target[a] - p[a])) / 2
+      }
+    }
+  }
+  return out
+}
+
+function landmark(positions, meta, name) {
+  return get(positions, meta.landmarks[name].v)
+}
+
+/** Aracın probe tanımına göre geometriden ölçülen mutlak değer (mm veya derece).
+ *  Kullanım: measureProbe(sonra) − measureProbe(önce) ≈ kaydırıcı değeri. */
+export function measureProbe(positions, meta, toolId) {
+  const tool = toolById(meta, toolId)
+  const pr = tool.probe
+  switch (pr.kind) {
+    case 'displacement_along':
+      return dot(get(positions, pr.vertex), unit(pr.direction))
+    case 'pair_distance':
+      return norm(sub(get(positions, pr.vertices[0]), get(positions, pr.vertices[1])))
+    case 'axis_length':
+      return norm(sub(landmark(positions, meta, pr.to), landmark(positions, meta, pr.from)))
+    case 'point_line_distance': {
+      // İşaretli: orta sagital düzlemde çizgiye dik yön (+X × doğru yönü).
+      const a = landmark(positions, meta, pr.line[0])
+      const b = landmark(positions, meta, pr.line[1])
+      const n = unit(cross([1, 0, 0], sub(b, a)))
+      return dot(sub(get(positions, pr.vertex), a), n[2] < 0 ? n.map((x) => -x) : n)
+    }
+    case 'angle_about_pivot': {
+      const k = unit(tool.axis)
+      const v = sub(get(positions, pr.vertex), tool.pivot)
+      // Eksene dik düzlemde açı; referans ekseni sabit (+Z ya da +Y).
+      const ref = Math.abs(k[2]) < 0.9 ? [0, 0, 1] : [0, 1, 0]
+      const e1 = unit(sub(ref, k.map((x) => x * dot(ref, k))))
+      const e2 = cross(k, e1)
+      return Math.atan2(dot(v, e2), dot(v, e1)) / DEG
+    }
+    case 'asymmetry': {
+      let sum = 0
+      for (const v of tool.vertices) {
+        const p = get(positions, v)
+        const m = get(positions, meta.mirror[v])
+        sum += norm(sub(p, [-m[0], m[1], m[2]]))
+      }
+      return sum / tool.vertices.length
+    }
+    default:
+      throw new Error(`Bilinmeyen probe: ${pr.kind}`)
+  }
+}
+
+/** En büyük köşe yer değiştirmesi (mm): changes.json max_displacement_mm ve uyarılar için. */
+export function maxDisplacement(a, b) {
+  let m = 0
+  for (let i = 0; i < a.length; i += 3) m = Math.max(m, Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2]))
+  return m
+}
+
+/** GLB köşelerinden (m) topo konumlarına (mm). glb_to_topo çok→bir; ilk görülen alınır. */
+export function gatherFromGlb(glbPositions, meta) {
+  const g2t = meta.topology.glb_to_topo
+  const out = new Float32Array(meta.topology.n_vertices * 3)
+  for (let g = 0; g < g2t.length; g++) {
+    const t = 3 * g2t[g]
+    out[t] = glbPositions[3 * g] * 1000
+    out[t + 1] = glbPositions[3 * g + 1] * 1000
+    out[t + 2] = glbPositions[3 * g + 2] * 1000
+  }
+  return out
+}
+
+/** Topo konumlarını (mm) GLB köşe dizisine (m) kopyalar. glbPositionAttr: THREE.BufferAttribute veya Float32Array. */
+export function scatterToGlb(topoPositions, meta, glbPositionAttr) {
+  const g2t = meta.topology.glb_to_topo
+  const arr = glbPositionAttr.array ?? glbPositionAttr
+  for (let g = 0; g < g2t.length; g++) {
+    const t = 3 * g2t[g]
+    arr[3 * g] = topoPositions[t] / 1000
+    arr[3 * g + 1] = topoPositions[t + 1] / 1000
+    arr[3 * g + 2] = topoPositions[t + 2] / 1000
+  }
+  if (glbPositionAttr.isBufferAttribute) glbPositionAttr.needsUpdate = true
+}

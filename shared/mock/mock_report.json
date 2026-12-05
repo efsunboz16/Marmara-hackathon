@@ -1,0 +1,23 @@
+{
+  "level": "refined",
+  "mock": true,
+  "landmark_err_px": {
+    "front": 2.1,
+    "right45": 2.8,
+    "left45": 2.6
+  },
+  "silhouette_iou": {
+    "right90": 0.962,
+    "left90": 0.958
+  },
+  "nose_profile_err_mm": {
+    "flame_only": 2.4,
+    "refined": 1.1,
+    "median": 1.0,
+    "p90": 1.9,
+    "view": "right90",
+    "held_out": true
+  },
+  "scale_uncertainty_pct": 5.5,
+  "nose_refine_accepted": true
+}

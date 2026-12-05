@@ -31,14 +31,17 @@ Ayrıntı ve sahiplik: `docs/ARCHITECTURE.md` §13.1.
 ## Komutlar
 - Backend çalıştır: `.\.venv\Scripts\Activate.ps1` sonra `uvicorn main:app --reload` (backend klasöründe; port 8000)
 - Frontend çalıştır: `npm run dev` (frontend klasöründe; port 5173)
-- Test: `pytest` (backend), `npm run build` ve `npm run lint` (frontend; henüz test framework'ü yok)
+- Test: `pytest` (backend), `npm test` (Vitest), `npm run build` ve `npm run lint` (frontend)
+- Backend'siz frontend: `frontend/.env` içine `VITE_USE_MOCK=1`. Gerçek AI hattı: `PIPELINE_MODE=real` (varsayılan `mock`).
+- Mock kafa üret: `backend\.venv\Scripts\python.exe shared\mock\make_mock.py`
 - `.env` şablonları `env.example` adındadır (noktasız; `.claude/settings.json` `.env.*` dosyalarını engellediği için).
 
 ## Ekip / sahiplik
-- Efsun: AI / model
-- Üye2: Backend
-- Üye3: Frontend
-- Üye4: Entegrasyon + sunum
+Görev dağılımı, saat saat işler ve "bitti" ölçütleri: `docs/GOREVLER.md`.
+- Efsun: AI / model (`backend/pipeline/`, `shared/mock/` üreticisi)
+- Muharrem (Üye2): Backend + demo makinesi
+- Ramazan (Üye3, öneri): Frontend (`api.js`, `pages/`, `viewer/`)
+- Talha (Üye4, öneri): Araçlar + entegrasyon + sunum (`tools/`, `features/`, README)
 
 ## API sözleşmesi
 Tam sözleşme, JSON örnekleri ve şemalar: `docs/ARCHITECTURE.md` §12. Değişiklik önce oraya ve `shared/mock/` dosyalarına yazılır.
