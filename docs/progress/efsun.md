@@ -16,7 +16,7 @@
   - Geliştirme seti (4 kişi, 8 profil): 8/8 kabul, profil hatası 0,53–0,74 mm, bantta IoU 0,99. Profil kameraları `input_cameras`'a giriyor (örtüşme 90°'de de çalışır). Süre kişi başı ~9–11 sn (profil ~6 sn).
   - **Saklı profil testi** (`python -m pipeline.heldout`): fit'te hiç kullanılmayan profilde siluet hatası profilsiz 1,67 mm → öteki profille 0,95 mm (−%43, 8/8 iyileşme). Profil hizalaması genelliyor; fotoğrafa uydurma değil.
 
-- **Burun inceltme (K4, dal `feat/ai-burun-inceltme`):** `pipeline/nose_refine.py`. FLAME fit'inin üstüne yalnız burun bölgesinde (15 mm jeodezik, ~120 köşe) serbest ofset; kameralar sabit. Kayıplar: profil siluet + burun noktaları + Laplacian + simetri + ters üçgen. Kabul testi işte her seferinde; reddedilirse inceltmesiz kafa (level `flame`) birebir geri gelir (doğrulandı). Süre ~2,5 sn; toplam 13-16 sn.
+- **Burun inceltme (K4, dal `feat/ai-burun-inceltme`):** `pipeline/nose_refine.py`. FLAME fit'inin üstüne yalnız burun bölgesinde (7,5 mm jeodezik, ~120 köşe) serbest ofset; kameralar sabit. Kayıplar: profil siluet + burun noktaları + Laplacian + simetri + ters üçgen. Kabul testi işte her seferinde; reddedilirse inceltmesiz kafa (level `flame`) birebir geri gelir (doğrulandı). Süre ~2,5 sn; toplam 13-16 sn.
   - **Saklı profil (K4 kararı):** burun penceresi (nasion-subnasale) hatası profil hizalamalı fit'te 0,60 mm → inceltmeyle 0,52 mm (−%13); 4/4 kişi, 8/8 yön iyileşti. Bayrak açık (`NOSE_REFINE_DEFAULT = True`).
   - **Sunum ablasyonu** (saklı profil, burun penceresi / tüm zincir, mm): profilsiz 0,71 / 1,67 → + profil 0,60 / 0,95 → + burun inceltme 0,52 / 0,93.
   - Denenip bırakılanlar: bölge 22 mm (0,53 mm, 3/4); Laplacian 0,5 (2 kişide araç uçlarında 1-2 ters üçgen) → 5,0'da 0.
