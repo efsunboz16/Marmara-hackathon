@@ -1,16 +1,18 @@
-"""Doku pişirme v1: fit edilmiş FLAME ağı + giriş fotoğrafları → UV atlası + doku görüntüsü.
+"""Doku pişirme v2: fit edilmiş FLAME ağı + giriş fotoğrafları → UV atlası + doku görüntüsü.
 
 Sözleşme (pipeline/real.py çağırır):
-    bake_texture(V_mm, faces, images, res) -> {"uv", "glb_to_topo", "glb_faces", "image"}
-    V_mm   (V, 3) kafa çerçevesinde mm (yalnız köşe sayısı/topoloji için)
+    bake_texture(V_mm, faces, images, res, paths=None) -> {"uv", "glb_to_topo", "glb_faces", "image"}
+    V_mm   (V, 3) kafa çerçevesinde mm (+X kişinin solu, +Y yukarı, +Z ileri)
     faces  (F, 3) topo üçgenleri
     images {slot: (RGB uint8, f35)}: fit'te kullanılan (küçültülmüş) görüntüler
     res    pipeline.fit.FitResult: vertices (V, 3) model birimi; rvecs/tvecs/focal_px görünüm başına,
            görünüm sırası = FIT_SLOTS içinden images'ta olanlar (pipeline/real.py ile aynı kural)
+    paths  {slot: dosya yolu} (main.py verir): renk tam çözünürlükten örneklenir
 
-Adımlar: xatlas UV (topoloji başına bir kez) → her texel için 3B nokta + normal → her görünüme izdüşüm,
-ressam algoritmasıyla görünürlük, açı ağırlığı → pozlama eşitleme → ağırlıklı ortalama → görünmeyen
-yerler itme-çekme (pull-push) dolgusu → JPEG (GLB içinde JPEG kalır, boyut küçük).
+UV: yüz bölgesi tek parça (Tutte gömmesi, elips sınır; dikiş saç çizgisi/çene altında), kalan kafa
+xatlas. Pişirme: texel → 3B nokta + normal → her görünüme izdüşüm, ressam algoritmasıyla görünürlük,
+kişi maskesi (arka plan rengi alınmaz), açı ağırlığı → pozlama eşitleme → ağırlıklı ortalama →
+görünmeyen yerler itme-çekme dolgusu → JPEG (GLB içinde JPEG kalır).
 """
 
 from __future__ import annotations
@@ -21,36 +23,183 @@ import threading
 import numpy as np
 
 FIT_SLOTS = ("front", "right45", "left45")
-TEX_SIZE = 2048
+TEX_SIZE = 3072
 PADDING = 4
+FACE_U = 0.62           # atlasın sol FACE_U genişliği yüz parçası, sağı kalan kafa
 COS_MIN = 0.15          # bundan dik açıyla görülen yüzey o görünümden boyanmaz
-COS_POW = 4.0           # ağırlık = cos^p: karşıdan görülen görünüm baskın
+COS_POW = 3.0           # ağırlık = cos^p
+FRONT_BOOST = 1.5       # ön fotoğraf yüzde baskın (göz altı/yanak geçişleri yumuşar)
 DEPTH_TOL = 0.004       # görünürlük toleransı, model biriminde (FLAME: m → 4 mm)
-VIS_SCALE = 0.5         # görünürlük haritası çözünürlüğü (görüntüye göre)
+VIS_SCALE = 0.5         # görünürlük haritası çözünürlüğü (küçük görüntüye göre)
 
 _lock = threading.Lock()
-_atlas_cache: dict = {}
+_cache: dict = {}
 
 
 # ---------------------------------------------------------------- UV atlası
+def _components(F: np.ndarray, n: int) -> np.ndarray:
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    A = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n))
+    return connected_components(A, directed=False)[1]
+
+
+def _boundary_loops(F: np.ndarray) -> list[list[int]]:
+    from collections import Counter
+
+    cnt = Counter()
+    for a, b, c in F:
+        for u, v in ((a, b), (b, c), (c, a)):
+            cnt[(min(u, v), max(u, v))] += 1
+    nxt = {}
+    for a, b, c in F:
+        for u, v in ((a, b), (b, c), (c, a)):
+            if cnt[(min(u, v), max(u, v))] == 1:
+                nxt[u] = v
+    loops, seen = [], set()
+    for s in list(nxt):
+        if s in seen:
+            continue
+        loop, v = [], s
+        while v not in seen and v in nxt:
+            seen.add(v)
+            loop.append(v)
+            v = nxt[v]
+        loops.append(loop)
+    return loops
+
+
+def _face_region(V: np.ndarray, F: np.ndarray) -> np.ndarray:
+    """Yüz üçgenleri (bool, F): ana bileşende, burun ucu merkezli elips içinde, kulakların önünde.
+    En büyük bağlı parça alınır (tek disk)."""
+    from scipy.sparse.csgraph import connected_components
+    from scipy.sparse import coo_matrix
+
+    comp = _components(F, len(V))
+    main = np.bincount(comp).argmax()
+    mid = (np.abs(V[:, 0]) < 15) & (comp == main)
+    tip = V[np.flatnonzero(mid)[np.argmax(V[mid, 2])]]
+    ell = np.sqrt((V[:, 0] / 78.0) ** 2 + ((V[:, 1] - tip[1] - 10.0) / 105.0) ** 2)
+    keep_v = (ell < 1.0) & (V[:, 2] > tip[2] - 80.0) & (comp == main)
+    keep = keep_v[F].all(1)
+    # üçgen bağlılığı (kenar paylaşan) → en büyük parça
+    idx = np.flatnonzero(keep)
+    sub = F[idx]
+    edges = {}
+    for i, (a, b, c) in enumerate(sub):
+        for u, v in ((a, b), (b, c), (c, a)):
+            edges.setdefault((min(u, v), max(u, v)), []).append(i)
+    r, c = [], []
+    for lst in edges.values():
+        if len(lst) == 2:
+            r.append(lst[0]); c.append(lst[1])
+    A = coo_matrix((np.ones(len(r)), (r, c)), shape=(len(sub), len(sub)))
+    lab = connected_components(A, directed=False)[1]
+    big = np.bincount(lab).argmax()
+    out = np.zeros(len(F), bool)
+    out[idx[lab == big]] = True
+    return out
+
+
+def _tutte_disk(V: np.ndarray, F: np.ndarray, aspect: float) -> tuple[np.ndarray, np.ndarray]:
+    """Disk ağını elipse açar (Floater/Tutte, düzgün ağırlık; dışbükey sınır → katlanma yok).
+    İç delikler (göz, ağız) geçici yelpaze ile kapatılır. → (köşeler, uv[0..1]²)."""
+    from scipy.sparse import coo_matrix, csr_matrix
+    from scipy.sparse.linalg import spsolve
+
+    verts = np.unique(F)
+    loc = -np.ones(V.shape[0], np.int64)
+    loc[verts] = np.arange(len(verts))
+    f = loc[F]
+    loops = _boundary_loops(f)
+    loops.sort(key=len, reverse=True)
+    outer = np.array(loops[0])
+    n = len(verts)
+    extra = []
+    for hole in loops[1:]:                                  # delik: merkez köşe + yelpaze
+        cidx = n + len(extra)
+        extra.append(cidx)
+        h = np.array(hole)
+        f = np.vstack([f, np.stack([h, np.roll(h, -1), np.full(len(h), cidx)], 1)])
+    N = n + len(extra)
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    e = np.unique(np.sort(e, 1), axis=0)
+    A = coo_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(N, N)).tocsr()
+    # sınır: yay uzunluğuyla elips üzerine
+    P = V[verts]
+    seg = np.linalg.norm(P[outer] - P[np.roll(outer, -1)], axis=1)
+    t = np.r_[0.0, np.cumsum(seg)[:-1]] / seg.sum() * 2 * np.pi
+    bnd_uv = np.stack([0.5 + 0.5 * np.sin(t), 0.5 + 0.5 * np.cos(t)], 1)
+    # orta hattın üstü yukarıda kalsın: sınırın en üst köşesi v=1'e (t döndürmesi)
+    top = np.argmax(P[outer, 1])
+    t = t - t[top]
+    bnd_uv = np.stack([0.5 + 0.5 * np.sin(t), 0.5 + 0.5 * np.cos(t)], 1)
+    # yön: kişinin solu (+X) sağda olsun
+    right = np.argmax(P[outer, 0])
+    if bnd_uv[right, 0] < 0.5:
+        bnd_uv[:, 0] = 1.0 - bnd_uv[:, 0]
+    is_b = np.zeros(N, bool)
+    is_b[outer] = True
+    inner = np.flatnonzero(~is_b)
+    deg = np.asarray(A.sum(1)).ravel()
+    L = csr_matrix((deg, (np.arange(N), np.arange(N))), shape=(N, N)) - A
+    Lii = L[inner][:, inner].tocsc()
+    Lib = L[inner][:, outer]
+    uv = np.zeros((N, 2))
+    uv[outer] = bnd_uv
+    for k in range(2):
+        uv[inner, k] = spsolve(Lii, -Lib @ bnd_uv[:, k])
+    uv = uv[:n]
+    uv[:, 1] = 0.5 + (uv[:, 1] - 0.5)                       # oran atlas yerleşiminde verilir
+    return verts, uv
+
+
 def uv_atlas(V: np.ndarray, F: np.ndarray, size: int = TEX_SIZE):
-    """→ (glb_to_topo, glb_faces, uv). Topoloji aynı kaldıkça önbellekten (ilk çağrı ~1-3 sn)."""
+    """→ (glb_to_topo, glb_faces, uv). glb üçgen sırası = topo üçgen sırası."""
     import xatlas
 
-    key = (len(V), len(F), int(np.asarray(F, np.int64).sum()), size)
+    V = np.asarray(V, np.float64)
+    F = np.asarray(F, np.int64)
+    face_f = _face_region(V, F)
+    key = (len(V), len(F), size, hash(np.packbits(face_f).tobytes()))
     with _lock:
-        if key not in _atlas_cache:
-            atlas = xatlas.Atlas()
-            atlas.add_mesh(np.ascontiguousarray(V, np.float32), np.ascontiguousarray(F, np.uint32))
-            pack = xatlas.PackOptions()
-            pack.resolution = size
-            pack.padding = PADDING
-            pack.bilinear = True
-            atlas.generate(pack_options=pack)
-            vmap, idx, uv = atlas[0] if hasattr(atlas, "__getitem__") else atlas.get_mesh(0)
-            _atlas_cache[key] = (np.asarray(vmap, np.int64), np.asarray(idx, np.int64).reshape(-1, 3),
-                                 np.asarray(uv, np.float64))
-        return _atlas_cache[key]
+        if key in _cache:
+            return _cache[key]
+    # 1) yüz: Tutte disk → sol şerit [m, FACE_U − m] × [m, 1 − m]
+    fv, fuv = _tutte_disk(V, F[face_f], aspect=1.0)
+    m = PADDING / size * 2
+    fuv = np.stack([m + fuv[:, 0] * (FACE_U - 2 * m), m + fuv[:, 1] * (1 - 2 * m)], 1)
+    floc = -np.ones(len(V), np.int64)
+    floc[fv] = np.arange(len(fv))
+    # 2) kalan kafa: xatlas → sağ şerit
+    rest_f = np.flatnonzero(~face_f)
+    rv = np.unique(F[rest_f])
+    rloc = -np.ones(len(V), np.int64)
+    rloc[rv] = np.arange(len(rv))
+    atlas = xatlas.Atlas()
+    atlas.add_mesh(V[rv].astype(np.float32), rloc[F[rest_f]].astype(np.uint32))
+    pack = xatlas.PackOptions()
+    pack.resolution = size
+    pack.padding = PADDING
+    pack.bilinear = True
+    atlas.generate(pack_options=pack)
+    vmap, ridx, ruv = atlas[0]
+    vmap = np.asarray(vmap, np.int64)
+    ridx = np.asarray(ridx, np.int64).reshape(-1, 3)
+    ruv = np.asarray(ruv, np.float64)
+    ruv = np.stack([FACE_U + ruv[:, 0] * (1 - FACE_U), ruv[:, 1]], 1)
+    # birleştir: önce yüz köşeleri, sonra kalan
+    g2t = np.r_[fv, rv[vmap]]
+    uv = np.vstack([fuv, ruv])
+    gf = np.zeros_like(F)
+    gf[face_f] = floc[F[face_f]]
+    gf[rest_f] = len(fv) + ridx
+    out = (g2t, gf, uv)
+    with _lock:
+        _cache[key] = out
+    return out
 
 
 def _vertex_normals(V: np.ndarray, F: np.ndarray) -> np.ndarray:
@@ -120,14 +269,15 @@ def _visible(Xc: np.ndarray, F: np.ndarray, uvp: np.ndarray, W: int, H: int,
 
 
 def _bilinear(img: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """uint8 görüntüden çift doğrusal örnek (bütün görüntüyü float'a çevirmeden)."""
     H, W = img.shape[:2]
     x = np.clip(x, 0, W - 1.001)
     y = np.clip(y, 0, H - 1.001)
     x0, y0 = x.astype(np.int64), y.astype(np.int64)
-    fx, fy = (x - x0)[:, None], (y - y0)[:, None]
-    im = img.astype(np.float32)
-    return ((im[y0, x0] * (1 - fx) + im[y0, x0 + 1] * fx) * (1 - fy)
-            + (im[y0 + 1, x0] * (1 - fx) + im[y0 + 1, x0 + 1] * fx) * fy)
+    fx, fy = (x - x0)[:, None].astype(np.float32), (y - y0)[:, None].astype(np.float32)
+    g = lambda yy, xx: img[yy, xx].astype(np.float32)  # noqa: E731
+    return ((g(y0, x0) * (1 - fx) + g(y0, x0 + 1) * fx) * (1 - fy)
+            + (g(y0 + 1, x0) * (1 - fx) + g(y0 + 1, x0 + 1) * fx) * fy)
 
 
 def _pull_push(img: np.ndarray, mask: np.ndarray) -> np.ndarray:
@@ -149,45 +299,87 @@ def _pull_push(img: np.ndarray, mask: np.ndarray) -> np.ndarray:
     return filled
 
 
+def _person_mask(img: np.ndarray) -> np.ndarray | None:
+    """Kişi maskesi (pipeline.profile.Segmenter, MediaPipe selfie segmenter); model yoksa None."""
+    import cv2
+
+    try:
+        with _lock:
+            if "segmenter" not in _cache:
+                from pipeline.profile import Segmenter
+
+                _cache["segmenter"] = Segmenter()
+            seg = _cache["segmenter"]
+        m = (seg.person_mask(img) > 0.5).astype(np.uint8)
+    except Exception:  # noqa: BLE001 — maske isteğe bağlı
+        return None
+    return cv2.erode(m, np.ones((5, 5), np.uint8)).astype(bool)     # kenardaki duvar pikselleri
+
+
+def _full_res(path, small: np.ndarray):
+    """Tam çözünürlüklü görüntü + ölçek (küçük → büyük). Oran tutmazsa None."""
+    try:
+        from pipeline.landmarks import load_image
+
+        big, _ = load_image(path, max_side=100000)
+    except Exception:  # noqa: BLE001
+        return None, 1.0
+    kx, ky = big.shape[1] / small.shape[1], big.shape[0] / small.shape[0]
+    if abs(kx - ky) > 0.01 * kx or kx < 1.0:
+        return None, 1.0
+    return big, kx
+
+
 # ---------------------------------------------------------------- ana fonksiyon
-def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, size: int = TEX_SIZE,
-                 stats: dict | None = None) -> dict:
+def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: dict | None = None,
+                 size: int = TEX_SIZE, stats: dict | None = None) -> dict:
     from PIL import Image
 
     F = np.asarray(faces, np.int64)
     g2t, gf, uv = uv_atlas(V_mm, F, size)
-    gfaces_topo = g2t[gf]                                   # glb üçgenleri topo indisleriyle
     rr, cc, t, bary = _texel_samples(uv, gf, size)
 
     P = np.asarray(res.vertices, np.float64)
     N = _vertex_normals(P, F)
-    tri = gfaces_topo[t]                                    # (n, 3) topo indisleri
-    X = (P[tri] * bary[:, :, None]).sum(1)
-    Nx = (N[tri] * bary[:, :, None]).sum(1)
+    tri = F[t]                                              # glb üçgen sırası = topo üçgen sırası
+    b32 = bary.astype(np.float32)[:, :, None]
+    X = (P.astype(np.float32)[tri] * b32).sum(1)            # float32: 6-7 milyon texel, hız için
+    Nx = (N.astype(np.float32)[tri] * b32).sum(1)
     Nx /= np.linalg.norm(Nx, axis=1, keepdims=True) + 1e-12
-    # texelin topo üçgeni (görünürlük için): glb üçgeni t → topo F'deki aynı üçgen
-    topo_tri = t                                            # xatlas üçgen sırasını korur
 
     names = [s for s in FIT_SLOTS if s in images]
     n_cam = min(len(names), len(res.rvecs))
-    cols, ws = [], []
+    cols, ws, full = [], [], []
     for i in range(n_cam):
         img = images[names[i]][0]
         H, W = img.shape[:2]
         R = _rodrigues(res.rvecs[i])
-        Pc = P @ R.T + np.asarray(res.tvecs[i], np.float64)
+        tv = np.asarray(res.tvecs[i], np.float64)
         f = float(res.focal_px[i])
+        Pc = P @ R.T + tv
         uvp = np.stack([f * Pc[:, 0] / Pc[:, 2] + W / 2, f * Pc[:, 1] / Pc[:, 2] + H / 2], 1)
-        Xc = X @ R.T + np.asarray(res.tvecs[i], np.float64)
+        R32, t32 = R.astype(np.float32), tv.astype(np.float32)
+        Xc = X @ R32.T + t32
         q = np.stack([f * Xc[:, 0] / Xc[:, 2] + W / 2, f * Xc[:, 1] / Xc[:, 2] + H / 2], 1)
-        cos = -np.einsum("ij,ij->i", Nx @ R.T, Xc / np.linalg.norm(Xc, axis=1, keepdims=True))
+        cos = -np.einsum("ij,ij->i", Nx @ R32.T, Xc) / np.linalg.norm(Xc, axis=1)
         inside = (q[:, 0] >= 1) & (q[:, 0] < W - 2) & (q[:, 1] >= 1) & (q[:, 1] < H - 2)
         cand = inside & (cos > COS_MIN)
+        pm = _person_mask(img)
+        if pm is not None:
+            on = pm[q[:, 1].astype(np.int64).clip(0, H - 1), q[:, 0].astype(np.int64).clip(0, W - 1)]
+            if (on & cand).sum() > 0.5 * cand.sum():        # segmenter yanılırsa (kafanın çoğu dışarıda) maske yok
+                cand &= on
         vis = np.zeros(len(X), bool)
-        vis[cand] = _visible(Pc, F, uvp, W, H, q[cand], Xc[cand, 2], topo_tri[cand])
-        w = np.where(vis, np.clip(cos, 0, 1) ** COS_POW, 0.0)
+        vis[cand] = _visible(Pc, F, uvp, W, H, q[cand], Xc[cand, 2], t[cand])
+        w = np.where(vis, np.clip(cos, 0, 1) ** COS_POW, 0.0) * (FRONT_BOOST if names[i] == "front" else 1.0)
+        src, k = (None, 1.0)
+        if paths and names[i] in paths:
+            src, k = _full_res(paths[names[i]], img)
+        if src is None:
+            src, k = img, 1.0
+        full.append(k > 1.0)
         c = np.zeros((len(X), 3), np.float32)
-        c[vis] = _bilinear(img, q[vis, 0], q[vis, 1])
+        c[vis] = _bilinear(src, (q[vis, 0] + 0.5) * k - 0.5, (q[vis, 1] + 0.5) * k - 0.5)
         cols.append(c)
         ws.append(w)
 
@@ -219,7 +411,8 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, size: i
     image = Image.open(buf)                                 # biçim JPEG kalır → GLB içinde JPEG
 
     if stats is not None:
-        stats.update(views=names[:n_cam], texels=int(len(X)), seen_pct=round(100 * float(seen.mean()), 1),
+        stats.update(views=names[:n_cam], full_res=full, texels=int(len(X)),
+                     seen_pct=round(100 * float(seen.mean()), 1),
                      per_view_pct={names[i]: round(100 * float((ws[i] > 0).mean()), 1) for i in range(n_cam)},
                      _cols=cols, _ws=ws, _X=X)
     return {"uv": uv, "glb_to_topo": g2t, "glb_faces": gf, "image": image}

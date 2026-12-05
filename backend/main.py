@@ -49,8 +49,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-manager = JobManager(partial(run_pipeline, bake_texture=bake_texture), DATA_DIR,
-                     fallback=run_level0, no_face_types=(NoFace,))
+def _runner(inputs, out_dir, options, on_stage):
+    """Doku, iş başına yüklenen dosyaların tam çözünürlüğünden örneklenir (paths)."""
+    return run_pipeline(inputs=inputs, out_dir=out_dir, options=options, on_stage=on_stage,
+                        bake_texture=partial(bake_texture, paths=inputs))
+
+
+manager = JobManager(_runner, DATA_DIR, fallback=run_level0, no_face_types=(NoFace,))
 
 
 @app.exception_handler(ApiError)
