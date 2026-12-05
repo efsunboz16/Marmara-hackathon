@@ -829,7 +829,7 @@ Başkasının klasöründe değişiklik gerekiyorsa AGENTS.md kuralı geçerli: 
 
 | Rol | Kişi (onaylı) | Sorumluluk | Bağımsız başlamak için gereken | Teslim ettiği arayüz |
 |---|---|---|---|---|
-| AI / model | **Efsun** | FLAME yükleme, MediaPipe→FLAME eşlemesi, çok görünümlü fit, profil hizalama, burun inceltme, ölçek, Frankfort çerçevesi, `tool_regions.json` üretici, kişi başına araç yönleri ve pivotlar, `meta.json` + `report.json`, geliştirme seti ölçümleri ve ablasyon | FLAME dosyaları + geliştirme seti (repo dışı). API'ye ihtiyaç yok: `python -m pipeline.run --front a.jpg --right45 b.jpg --left45 c.jpg --out out/` CLI'ı. DAViD hazır değilse `david.infer` yerine sıfır döndüren taslak | `run_pipeline(inputs, out_dir, options, on_stage) -> dict` (§13.3); `shared/mock/mock_head.glb` + `mock_meta.json` (14:30'a kadar) |
+| AI / model | **Efsun** | FLAME yükleme, MediaPipe→FLAME eşlemesi, çok görünümlü fit, profil hizalama, burun inceltme, ölçek, Frankfort çerçevesi, `tool_regions.json` üretici, kişi başına araç yönleri ve pivotlar, `meta.json` + `report.json`, geliştirme seti ölçümleri ve ablasyon | FLAME dosyaları + geliştirme seti (repo dışı). API'ye ihtiyaç yok: `python -m pipeline.run --front a.jpg --right45 b.jpg --left45 c.jpg --out out/` CLI'ı; `--right90` ve `--left90` profilleri isteğe bağlıdır. DAViD hazır değilse `david.infer` yerine sıfır döndüren taslak | `run_pipeline(inputs, out_dir, options, on_stage) -> dict` (§13.3); `shared/mock/mock_head.glb` + `mock_meta.json` (14:30'a kadar) |
 | Backend | **Muharrem** (Üye2; demo makinesi onda) | API, iş kuyruğu, `check-photo`, video kare seçimi, DAViD ONNX, doku pişirme, GLB/OBJ/zip, aşama zaman sınırları ve level düşüşü, ısınma, veri silme, ortam ve model indirme betiği | `run_pipeline` taslağı: 3 sn bekleyip `shared/mock` dosyalarını döndürür ve `on_stage` çağırır. Level 0 hattını kendisi yazar (FLAME'e bağımlı değil) | §12 uç noktaları; `david.infer`; `bake_texture(mesh, uv, views, cams) -> png` |
 | Frontend | **Ramazan** (Üye3) | Yükleme ekranı + tarayıcıda poz rehberi + otomatik yuva atama, ilerleme ve kronometre + canlı saat, three.js görüntüleyici, 6 kamera ve araç seçiminde geçiş, yan yana + perde, örtüşme modu, düzen, mobil | `VITE_USE_MOCK=1`: `api.js` sahte iş durumlarını 500 ms aralıkla ilerletir ve `shared/mock` dosyalarını döndürür. Backend beklenmez | Görüntüleyici API'si: `setPositions(topoPositions)`, `setView(id)`, `renderView(id, which) -> canvas` (pafta için) |
 | Entegrasyon + araçlar + sunum | **Talha** (Üye4) | `noseTools.js` (12 araç) + Vitest, `measure.js` + ölçüm çizgileri, fark haritası, geri al/sıfırla geçmişi, `changes.json`, pafta, teslim paketi, oran tabanlı gölgeleme, benzerlik karnesi paneli; README (lisans tablosu), slaytlar, test üretimi provası, demo kaydı | `mock_meta.json` (FLAME ortalaması üzerinde 12 araç bölgesi). Arayüz olmadan saf fonksiyon + test | §12.9 fonksiyonları |
@@ -841,7 +841,7 @@ Not: Efsun ve Üye2 en yoğun iki rol. 02:00'den sonra Üye3, Üye2'ye doku/hata
 ```python
 # backend/pipeline/run.py  (Efsun)
 def run_pipeline(
-    inputs: dict[str, "Path | list[np.ndarray]"],   # "front", "right45", "left45", isteğe bağlı "right90", "left90", "video_frames"
+    inputs: dict[str, "Path | list[np.ndarray]"],   # front/right45/left45; right90/left90 ve video_frames isteğe bağlı
     out_dir: Path,
     options: dict,            # {"known_ipd_mm": float|None, "nose_refine": bool, "time_budget_s": float}
     on_stage: Callable[[str, float], None],         # (stage_adı, progress 0-1)

@@ -6,9 +6,9 @@ Bu doküman, 3 dakikalık mock demo akışını, sunum iskeletini ve jüri soru-
 
 | Süre | Ekran / işlem | Konuşma |
 |---|---|---|
-| 0:00–0:20 | Başlangıç yükleme ekranı, `mock mod` etiketini göster | “Pro Sicht, birden çok açıdan burun simülasyonu ve kontrollü düzenleme için geliştirdiğimiz prototip. Şu an uçtan uca arayüz akışını mock veriyle gösteriyoruz.” |
-| 0:20–0:35 | Fotoğraf yuvaları ve çekim ipuçları | “Ön ve iki 45° açı zorunlu; profil ve kısa video isteğe bağlı. Gerçek kullanımda fotoğraf kalite kontrolü devreye giriyor.” |
-| 0:35–0:50 | Mock modda `3B modeli oluştur` | “Bu demoda örnek model kullanıyoruz; ekrandaki süre gerçek üretim performans ölçümü değil.” İlerleme aşamalarını göster. |
+| 0:00–0:20 | Yeni karşılama ekranı; `Örnek önizleme` durumunu göster | “Pro Sicht, çok açılı fotoğraflardan burun simülasyonunu keşfetmek için geliştirdiğimiz prototip. Bu tarayıcı turunda arayüz ve düzenleyiciyi mock veriyle gösteriyoruz.” |
+| 0:20–0:35 | CTA ile fotoğraf alanına git; zorunlu/isteğe bağlı yuvaları ve çekim ipuçlarını göster | “Ön ve iki 45° açı zorunlu; iki profil ve kısa video isteğe bağlı. Seçilen dosyalar, gerçek modda kalite kontrolünden geçer.” |
+| 0:35–0:50 | Mock modda `3B önizlememi oluştur` | “Bu tur örnek model kullanıyor; ekrandaki süre gerçek üretim performansı değil.” İlerleme aşamalarını göster. |
 | 0:50–1:20 | 3B görünümde Ön, Sağ 45°, Sağ profil, Sol 45°, Sol profil ve Alttan düğmelerini göster | Kamerayı birkaç açıya geçir; örnek mesh’in kaba olduğunu açıkça söyle. |
 | 1:20–1:45 | `Yan yana`, sonra `Perde`; perde tutamacını iki konuma al | “Düzenleme öncesi/sonrası karşılaştırması için iki görünüm sağlıyoruz.” |
 | 1:45–2:10 | `Ölçüm çizgileri`; sağ profil; bir temel aracı sürükle; geri al/yinele/sıfırla | “Araç değişikliği geri alınabilir. Ölçümler bilgilendirme amaçlı; klinik öneri değildir.” |
@@ -17,13 +17,13 @@ Bu doküman, 3 dakikalık mock demo akışını, sunum iskeletini ve jüri soru-
 
 ## Slayt iskeleti
 
-1. **Problem:** Çok açılı fotoğraftan kişiye özgü burun simülasyonu; bugün hangi çıktıyı gösteriyoruz?
-2. **Kullanıcı akışı:** Fotoğraf yuvaları → kalite kontrolü → model üretimi → editör → teslim. Mock ve gerçek hat ayrımını görsel olarak etiketle.
-3. **Mimari:** React/Three.js istemcisi, FastAPI işleri, mock akış ve gerçek FLAME hattının sınırı.
+1. **Problem ve ürün:** Çok açılı fotoğraflardan kişiye özel 3B burun simülasyonunu kontrollü biçimde keşfetme.
+2. **Kullanıcı akışı:** Karşılama → ön + sağ/sol 45° fotoğrafları → isteğe bağlı profiller → kalite kontrolü → model üretimi → editör → teslim. Bu sunumdaki yerel tarayıcı turunun mock olduğunu açıkça göster.
+3. **Mimari ve modlar:** React/Three.js istemcisi, FastAPI işleri, mock akış ve MediaPipe + FLAME gerçek hattı. Beş ön fotoğrafta bu klonda Level 0 fallback doğrulandı; FLAME testi Efsun'un ayrı takım ortamında yapıldı.
 4. **Düzenleme:** Altı görünüm, tek/yan yana/perde, 12 araç, undo/redo, ölçüm overlay'i.
-5. **Kanıt:** Mock akışın ~4,1 sn yerel örnek turu ve tarayıcı kabul kontrolü; bunu gerçek hat latency'si olarak sunma. Mock editör ekran görüntüsü: `ramazan-mock-editor.png`.
-6. **Sınırlamalar ve güven:** FLAME ağırlıkları ve gönüllü test fotoğrafları bu çalışma alanında yok; gerçek uyum, doku ve hat hızı ölçülmedi. Fotoğraflar biyometrik kişisel veridir; rıza ve yerel saklama ilkesi.
-7. **Sonraki kilometre taşları:** İzinli geliştirme seti → gerçek pipeline → hata/latency raporu → kör demo provası → jüri teslimi.
+5. **Takım test kanıtı:** Efsun'un 4 kişilik geliştirme setinde 8/8 profil kabulü, 4/4 burun inceltme kabulü ve gizli profilde 0,83 mm tüm profil / 0,47 mm burun penceresi sonucu. Kendi tarayıcı turumuzdaki mock süreyi gerçek pipeline süresiyle karıştırma.
+6. **Süre ve sınırlar:** Demo makinesi için önceki API ölçümü 21,7–22,2 sn; sonraki değişikliklerden sonra beklenen 24–25 sn yeniden ölçülmeli. Efsun'un dizüstünde 29–34 sn. Fotoğraf uyumu klinik doğruluk değildir; rıza, yerel saklama ve lisans koşulları önemli.
+7. **Demo ve sonraki adımlar:** Mock arayüz demosu → ekipçe süreli prova → son hız ölçümü → güvenli kayıt ve jüri sunumu.
 
 ## Jüri için soru-cevap
 
@@ -31,7 +31,7 @@ Bu doküman, 3 dakikalık mock demo akışını, sunum iskeletini ve jüri soru-
 Hayır. Bu gösterim `VITE_USE_MOCK=1` ile sabit örnek GLB kullanıyor. Gerçek fotoğraf hattı ayrıca doğrulanmalı.
 
 **Gerçek hat hangi yöntemi kullanıyor?**  
-Backend’deki gerçek yol MediaPipe yüz noktaları ve FLAME çoklu görünüm uyumlamasını kullanıyor. Kodda video kare seçimi, DAViD segmentasyonu, burun inceltme kabulü ve gerçek fotoğraftan doku aşamaları henüz tamamlanmış olarak görünmüyor.
+Takım notlarına göre gerçek hat MediaPipe yüz noktaları, FLAME çoklu görünüm uyumlaması, profil siluet hizalama, burun inceltme ve doku pişirmeyi kullanıyor. Efsun'un güncel raporunda dört kişi/beş görünümle takım testleri yer alıyor. Bu klonda beş ön fotoğraf Level 0 fallback ile işlendi; FLAME ağırlığı olmadığı için aynı testi burada bağımsız tekrarlamadık. Bu tarayıcı demosu mock modunda.
 
 **Milimetrik/klinik doğruluk iddianız var mı?**  
 Hayır. Ölçek tahmini belirsizlik taşıyor; mevcut ölçümler ve referans aralıkları klinik karar desteği değildir. Bağımsız 3B taramalarla doğrulama yapılmadan doğruluk iddiası kurmuyoruz.
@@ -40,13 +40,13 @@ Hayır. Ölçek tahmini belirsizlik taşıyor; mevcut ölçümler ve referans ar
 Test için açık rıza gerekir. Yüz fotoğrafı ve türetilen model yerel, erişimi sınırlı ve amaçla sınırlı tutulmalı; repoya veya herkese açık depoya konmamalıdır. Tutma/silme süresi ürünleştirme öncesi tanımlanmalıdır.
 
 **Üretim süreniz 4,1 saniye mi?**  
-Hayır. Bu, yerel mock UI akışının ölçümüdür. Isınmış gerçek hat ve gerçek fotoğrafla ölçülmüş sonuç değildir.
+Hayır. 4,1 saniye bu klondaki mock UI turunun süresidir. Takım ölçümlerinde demo makinesinde önceki gerçek API turu 21,7–22,2 sn; son model/doku değişikliklerinden sonra beklenen 24–25 sn henüz yeniden ölçülmeli. Efsun'un geliştirme dizüstündeki ölçüm 29–34 sn. Cihaz ve hat sürümünü mutlaka birlikte belirtin.
 
 **Kullanıcı yüzü yanlış açıyla yüklerse ne olur?**  
 Yükleme ekranında açı yönergeleri ve kontrol uçları var. Otomatik poz uyarıları gerçek tarayıcı/API uçtan uca senaryosunda ayrıca doğrulanmalı.
 
 **Kullanıcı değişikliklerini nasıl teslim ediyorsunuz?**  
-Mock modunda `kisi1_changes.json` indiriliyor. Backend API ZIP’inde orijinal GLB ve changes JSON şeması var; tam gerçek akışın kabul testi ayrıca yapılmalı.
+Mock modunda `kisi1_changes.json` indiriliyor. Gerçek backend'in teslim ZIP'i ve GLB/JSON akışı ayrı kabul testinde doğrulanmalı; mock indirmeyi gerçek teslim gibi göstermeyin.
 
 **Neden örnek kafa bu kadar kaba görünüyor?**  
 Mock GLB yalnızca editör etkileşimlerini göstermek için. Gerçek FLAME çıktısı değildir; mock geometri/ışık/doku sunum kalitesini düşürüyor ve iyileştirme gerektiriyor.
@@ -54,8 +54,8 @@ Mock GLB yalnızca editör etkileşimlerini göstermek için. Gerçek FLAME çı
 ## Tekrar öncesi kontrol
 
 - [ ] Chrome’u yalnız yerel demo sekmesiyle aç; bildirimleri ve kişisel sekmeleri gizle.
-- [ ] Mock etiketini görünür bırak; gerçek sonuç gibi anlatma.
-- [ ] Başlangıç ekranından 3 dakikada yükleme, üretim, 3B, karşılaştırma, araç ve JSON indirmeyi göster.
+- [ ] `Örnek önizleme` etiketini görünür bırak; backend'de `ÖRNEK KAFA MODU` uyarısı varsa gizleme.
+- [ ] Yeni karşılama ekranından 3 dakikada fotoğraf alanı, mock üretim, 3B, karşılaştırma, araç ve JSON indirmeyi göster.
 - [ ] Tam ekran ve ekran paylaşım çözünürlüğünde yazıların okunaklı olduğunu kontrol et.
 - [ ] İzinli gerçek veri ve FLAME dosyaları yoksa gerçek hat bölümünü “beklemede” diye sun.
 - [ ] Kayıt alındıysa paylaşmadan önce görüntüde kişi fotoğrafı, hesap/sekme/yerel yol veya kimlik olmadığını incele.
