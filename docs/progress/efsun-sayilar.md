@@ -1,11 +1,11 @@
 # Sunum sayıları (AI hattı) — Efsun
 
-Son ölçüm: 2026-12-05 21:50, main + `feat/ai-fit300-foto` (FLAME 300 şekil bileşeni). Geliştirme seti: 4 kişi
-(ekip), 5 fotoğraf (ön, sağ/sol 45°, sağ/sol 90°), telefonla. Hepsi CPU'da (demo makinesi, RTX 5050 dizüstü).
+Son ölçüm: 2026-12-05 22:40, main `2c85139` (FLAME 300 şekil bileşeni, araç yumuşatma, doku #55). Geliştirme seti: 4 kişi
+(ekip), 5 fotoğraf (ön, sağ/sol 45°, sağ/sol 90°), telefonla. Hat CPU'da çalışır; doğruluk ölçümleri Efsun'un dizüstünde, süre iki makinede (aşağıda).
 Ölçüm komutları en altta; slayta girecekse bu tablodan al, yuvarlama serbest.
 
 ## Tek cümlelik özet
-5 telefon fotoğrafından ~30 sn'de kişiye benzeyen 3B kafa; burun profili fotoğrafa **yarım milimetre** içinde
+5 telefon fotoğrafından yarım dakikanın altında (demo makinesinde ~22-25 sn) kişiye benzeyen 3B kafa; burun profili fotoğrafa **yarım milimetre** içinde
 oturuyor ve bu, modelin hiç görmediği profil fotoğrafında ölçülüyor (ezber değil).
 
 ## 1. Doğruluk: saklı profil ablasyonu (asıl kanıt)
@@ -21,17 +21,20 @@ Modeli bir profille kur, **öteki profil fotoğrafında** (fit'e hiç girmedi) s
 - Önceki ayar (100 şekil bileşeni) 0,93 / 0,53 mm idi; 300 bileşen bu akşam devreye girdi.
 - Dürüst not: tek kişiden 2 yön, 4 kişi; küçük set. "Klinik doğruluk" değil, "fotoğrafa uyum".
 
-## 2. Hız (CPU, ısınmış)
-| Aşama | Süre |
-|---|---|
-| Kalite + yüz noktaları | ~1 sn |
-| FLAME çok görünümlü fit | 2-4 sn |
-| Profil silüet hizalama | 4-7 sn |
-| Burun inceltme | 2-4 sn |
-| Doku pişirme (Muharrem) | 15-18 sn |
-| **Toplam (API, 5 fotoğraf)** | **32-34 sn** (dokusuz hat 10-12 sn) |
+## 2. Hız (CPU, ısınmış sunucu, API üzerinden 5 fotoğraf)
+| Aşama | Demo makinesi (Muharrem, Ryzen 9 8940HX) | Geliştirme dizüstü (Efsun) |
+|---|---|---|
+| Kalite + yüz noktaları | — | ~1 sn |
+| FLAME çok görünümlü fit | 2 sn | 2-4 sn |
+| Profil silüet hizalama | 4,2 sn | 4-7 sn |
+| Burun inceltme | 1,8 sn | 2-4 sn |
+| Doku pişirme | 12,5-13 sn | 15-19 sn |
+| **Toplam** | **21,7-22,2 sn** | 29-34 sn |
 
-Not: hedef ~30 sn. Doku aşaması hızlanırsa (Muharrem'e not) 20 sn civarı. Sunumda "yaklaşık yarım dakika" de.
+- Demo makinesi ölçümü README'den (Muharrem, 5 Aralık). Sonradan iki ekleme geldi: 300 şekil bileşeni (+~1 sn) ve
+  doku çift görüntü düzeltmesi (#55, bende doku +~2 sn). Beklenen **~24-25 sn**; test üretiminden önce demo makinesinde
+  yeniden ölç (Muharrem).
+- Sunumda: **"yarım dakikanın altında"** de. Kronometre demoda ekranda; sayı değil, canlı süre konuşur.
 
 ## 3. Sağlamlık (her işte otomatik kabul testleri)
 - Profil hizalama kabul: **8/8** profil; silüet örtüşmesi (IoU, burun bandı) **0,99**; profil hatası 0,36-0,57 mm.
