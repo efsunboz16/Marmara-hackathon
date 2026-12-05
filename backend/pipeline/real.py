@@ -124,6 +124,7 @@ STEEP_PITCH = 30.0                  # |eğim| bundan büyük yüz fotoğrafı (�
                                     # ve şekli bozuyordu (saç 15 → 6 mm, saklı arka IoU 0,955 → 0,93). Kamerası fit
                                     # sonrası PnP ile bulunur; siluet fit'ine ve dokuya girer.
 HELDOUT_DEFAULT = __import__("os").getenv("PIPELINE_HELDOUT", "0") == "1"   # görev 9: report.heldout (pahalı)
+HEADREFINE_DEFAULT = __import__("os").getenv("PIPELINE_HEADREFINE", "0") == "1"   # görev 5 (saklı testle karar)
 SILFIT_DEFAULT = True               # görev 4: bütün görünümlerin silueti şekil fit'inde (options["silfit"])
 SIL_MIN_IOU = 0.80                  # siluet pozu bundan kötüyse görünüm kullanılmaz
 CONTOUR_DEFAULT = True              # ön foto çene/yanak konturu fit + profil aşamasında (options["contour"])
@@ -460,6 +461,25 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
             warnings.append(_warn("HAIR_FAILED", f"Saç kabuğu eklenemedi ({type(exc).__name__}).", "info"))
     if hair_info is not None:
         hair_info["time_s"] = round(time.perf_counter() - t_h, 2)   # scale_s içinde; ayrıca sayılmaz
+
+    # Görev 5: bütün kafa inceltme (dış çizgi bütün maskelere; burun/göz/dudak sabit)
+    head_info = None
+    if options.get("headrefine", HEADREFINE_DEFAULT):
+        t_hr = time.perf_counter()
+        try:
+            from dataclasses import replace as _replace
+
+            from .headrefine import refine_head
+
+            hc = [c for c in _head_cams(views, res, prof, Rf, o, s, sh, sil_cams) if c["slot"] not in steep]
+            Dh, head_info = refine_head(V_mm, faces, hc, masks, device=flame.device)
+            if Dh is not None:
+                V_mm = V_mm + Dh
+                res = _replace(res, vertices=res.vertices + (Dh @ Rf) / (1000.0 * s))
+        except Exception as exc:  # noqa: BLE001 — isteğe bağlı; hat düşmez
+            head_info = {"applied": False, "reason": f"{type(exc).__name__}: {exc}"}
+            warnings.append(_warn("HEADREFINE_FAILED", f"Kafa inceltmesi çalışmadı ({type(exc).__name__}).", "info"))
+        head_info["time_s"] = round(time.perf_counter() - t_hr, 2)
     done("scale")
 
     # ---------------------------------------------------------------- 7 doku
@@ -510,6 +530,7 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
         "views_used": [p.summary() for p in photos],
         "extra_views": sil_info or None,
         "silhouette_fit": silfit_info,
+        "head_refine": head_info,
     }
     # Görev 9: saklı görünüm testi (her fotoğraf için kafa onsuz kurulur, o fotoğrafta ölçülür). Pahalı:
     # fotoğraf başına bir dokusuz hat daha → seçenekle (options["heldout"] ya da PIPELINE_HELDOUT=1)
