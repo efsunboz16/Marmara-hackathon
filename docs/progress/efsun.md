@@ -1,7 +1,7 @@
 # Efsun ilerleme notu
 
 ## Son güncelleme
-2026-12-05 21:16, main `4c773c5` (PR #43 birleşti)
+2026-12-05 21:55, dal `feat/ai-fit300-foto` (main 051d792 üstü)
 
 ## Biten işler
 - Demo makinesi (RTX 5050 Laptop, 8 GB) kuruldu: torch 2.14.1+cu130 CUDA ✓, onnxruntime-gpu 1.32 (CUDA + TensorRT) ✓, mediapipe 1.3.0 ✓. MediaPipe `face_landmarker.task` indirildi.
@@ -45,6 +45,8 @@
 - `mediapipe_landmark_embedding.npz` ve `FLAME_masks.pkl` readme'lerinde lisans yazmıyor; geliştirmede kullanılıyor (§19 kararı), README'de işaretlenmeli.
 
 ## Başkalarından beklenenler / başkalarına söylenecekler
+- **Herkes (sunum):** AI hattının sunum sayıları tek sayfada: `docs/progress/efsun-sayilar.md` (saklı profil ablasyonu, süre, kabul oranları, ölçümler, "bilerek yok" listesi). Ramazan: demo metnindeki "gerçek hat yok" kısmını buradan güncelle.
+- **Muharrem (süre, öncelikli):** API'de gerçek hat uçtan uca çalıştı (21:46, 5 fotoğraf, `refined`, uyarı yok) ama **toplam 32-34 sn; doku aşaması tek başına 15-18 sn** (ısınmış). Profil: `bake_texture` gövdesi ~4,4 sn, `_bilinear` 2,7, `_texel_samples` 1,7, `_vertex_fill` 1,0, `_pull_push` 0,8. `TEX_SIZE` 3072 → 2048 süreyi değiştirmiyor (darboğaz atlas çözünürlüğü değil). Ayrıca fit/profil API altında CLI'dan ~1,5× yavaş (fit 3,9 vs 2,2 sn): işin çalıştığı iş parçacığında `torch.get_num_threads()` kaç, bakar mısın? `/api/jobs/{id}/model_obj.zip` 404 dönüyor (sözleşmede var).
 - **Muharrem + Talha (fotoğraf aktarımı, kullanıcı onayıyla, zaman darlığı):** Talha'nın örtüşme isteği için `Upload.jsx` artık `onDone(job, elapsedS, files)` çağırıyor, `App.jsx` bunu `<Editor photos={…}>` olarak geçiriyor (yalnız 3 satır). Fotoğraflar tarayıcı belleğinde kalır; Editor'de elle seçme yine çalışır.
 - **Herkes (fit 300 şekil bileşeni):** `real.py` varsayılan `n_shape` 100 → 300. Saklı profil 0,93/0,53 → 0,83/0,47 mm (tüm zincir / burun penceresi), 45° nokta hatası %10-20 düşük (Talha'nın çift görüntü notuna bizim taraftan katkı). Süre +~1 sn (10-12 sn). Eski davranış: `options["n_shape"] = 100`. Talha: teslim kafası bu ayarla yeniden üretildi (`C:\Users\efsun\Desktop\data\out\talha_teslim\`).
 - **Talha (istek):** `viewer/overlay.js` hazır ve testli ama `Editor.jsx`'te kullanılmıyor; örtüşme modu ekranda yok. Bir "Fotoğrafla karşılaştır" düğmesi + `new Overlay(...)` bağlaması gerekiyor (birlikte yapabiliriz).
