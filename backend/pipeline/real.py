@@ -200,7 +200,9 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     profiles = {p.name: (p.img, p.f35) for p in photos if p.kind == "profile"}
     sil_photos = [p for p in photos if p.kind == "silhouette"]
     masks = {p.name: p.mask for p in photos if p.mask is not None}
-    paths = {p.name: p.path for p in photos if p.path is not None}
+    # döndürülmüş fotoğraf dokuya bellekteki (döndürülmüş) görüntüyle girer: tam çözünürlük dosyadan okunursa
+    # 180°'de oran tutar ve doku ters fotoğraftan örneklenirdi
+    paths = {p.name: p.path for p in photos if p.path is not None and not p.info.get("rotated_deg")}
     slots_used = {p.name: (p.hint or (p.path.name if p.path else p.name)) for p in photos}
     steep = {p.name for p in photos if p.kind == "face" and abs(p.pitch or 0.0) > STEEP_PITCH and p.name != "front"}
     done("quality")

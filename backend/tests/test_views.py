@@ -71,3 +71,23 @@ def test_no_front_uses_straightest_face():
 def test_no_face_at_all_raises():
     with pytest.raises(ValueError):
         run({"photos": [Path("arka"), Path("sag90")]})
+
+
+def test_upside_down_photo_rotated_back(monkeypatch):
+    """Yüz yalnız dik görüntüde bulunur (işaret pikseli sol üstte); 180° çevrilmiş ön fotoğraf düzeltilir."""
+    up = np.zeros((8, 6, 3), np.uint8)
+    up[0, 0] = 255
+    imgs = {"on_ters": np.ascontiguousarray(np.rot90(up, 2)), "sag45": up.copy()}
+    monkeypatch.setattr(LM, "load_image", lambda p: (imgs[Path(p).stem], 26.0))
+
+    class Lmk:
+        def detect(self, img):
+            if img[0, 0, 0] != 255:
+                return None
+            return SimpleNamespace(yaw_deg=0.0 if img is not imgs["sag45"] else 42.0, pitch_deg=0.0, roll_deg=0.0)
+
+    photos, warnings = classify({"photos": [Path("on_ters"), Path("sag45")]}, Lmk(), FakeSeg(), None)
+    p = next(q for q in photos if Path(q.path).stem == "on_ters")
+    assert p.kind == "face" and p.name == "front" and p.info["rotated_deg"] == 180
+    assert p.img[0, 0, 0] == 255
+    assert "PHOTO_ROTATED" in [w["code"] for w in warnings]
