@@ -31,7 +31,7 @@
 ## Yarım kalan iş
 - Yarım kod yok; main temiz. Gerçek hat 4 kişide uçtan uca çalışıyor (~10-12 sn, profil 8/8, inceltme 4/4, doku var).
 - Talha'nın dokulu + inceltmeli teslim kafası hazır: `C:\Users\efsun\Desktop\data\out\talha_teslim\` (model.glb, meta.json, report.json). **USB ile Talha'ya verilmedi henüz.**
-- Araç keskinliği: `npm run keskinlik` 89/144 hedefte (≤ 12°, ≤ 5 kenar). Hâlâ sert: nasal_length +5 (16-18°), supratip_break +2 (16-19°), tip_projection ±4 (14-18°), dorsal_hump −4 (Muharrem'in şeridi, ~14°). Ayarlar `pipeline/tools.py` `RADII_MM`, `SHAPES_MM` (plato), `DEV_CORE_MM/DEV_FALL_MM`. Ölçüm: `backend/scripts/tool_sharpness.py` ve `npm run keskinlik` (`TEST_FITS_DIR` ile gerçek kafalar).
+- Araç keskinliği: `npm run keskinlik` 95/144 hedefte (≤ 12°, ≤ 5 kenar). Kalanlar 12-16° bandında: tip_projection ±4, nasal_length +5, supratip_break +2, dorsal_hump −4 (Muharrem'in şeridi). Sırt rampası (kökte 0 → uçta 1) denendi, burun deliği içindeki küçük üçgenlerde kırıldı ya da dudağı 1,3 mm oynattı; bırakıldı. Ayarlar `pipeline/tools.py` `RADII_MM`, `SHAPES_MM`.
 
 ## Sıradaki 3 iş
 1. Örtüşme modunu ekrana bağlatmak: `viewer/overlay.js` (`Overlay` sınıfı, testli) Editor'de kullanılmıyor. `Editor.jsx` Talha'nın; fotoğrafların tarayıcı belleğinde tutulması Muharrem'in `Upload.jsx`'i. İkisine istek yaz ya da onlarla birlikte bağla.
