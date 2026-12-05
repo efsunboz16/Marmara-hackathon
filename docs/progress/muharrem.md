@@ -1,7 +1,7 @@
 # Muharrem ilerleme notu
 
 ## Son güncelleme
-2026-12-05 22:45 (görev listesi: Talha'nın işleri Muharrem'e, saç Efsun'a)
+2026-12-05 22:45 (görev listesi: 12 araç Muharrem'e geri döndü, saç Efsun'a)
 
 ## Biten işler
 - K0: demo makinesinde (RTX 5060 Laptop) `pip install -r requirements.txt` + GPU testleri: torch cu130, onnxruntime-gpu `CUDAExecutionProvider`, MediaPipe Face Landmarker, trimesh GLB geri okuma (PR #9).
@@ -33,21 +33,21 @@
 - Level 0 modellerinin görüntüleyicide gözle kontrolü (takım bakacak; Claude görüntü açmıyor).
 
 ## Görev listesi (5 Ara 22:45 güncel; 6 Ara 07:30'dan sonra yeni özellik yok)
-Değişiklik: Talha'nın AI kotası bitiyor, **Talha'nın açık işleri Muharrem'e geçti** (#52'deki son yorumu: 12 araç + pafta). **Saç Efsun'da.** `bake.py` kilidi kalktı (#52 kapandı).
+Değişiklik: Talha'nın AI kotası bitiyor. **Muharrem'in listesinden Talha'ya geçen iş (12 araç) Muharrem'e geri döndü**; Talha'nın kendi işleri Talha'da kalıyor. **Saç Efsun'da.** `bake.py` kilidi kalktı (#52 kapandı).
 
 ### Muharrem
 1. **Tarayıcı testi** (demo makinesi, `demo/yerel`, #54 dahil): kulak, kafa arkası, ense, çene altı, çift görüntü, burun araçları, "Fotoğrafla karşılaştır", süre.
-2. **12 burun aracı tek tek** (Talha'dan): gerçek dokulu kafada her aracı uç değerlerde incele: bölge, yön, keskinlik (`npm run keskinlik`, hedef ≤ 12°, > 10° kenar ≤ 5), ölçülen = istenen. Uygulama/ölçüm `tools/noseTools.js`; bölge ve ağırlık değişikliği gerekirse Efsun'a (`pipeline/tools.py` `RADII_MM`, `SHAPES_MM`). Açık karar: `deviation_correction@100` pürüzsüzlük testi 3 kişide 13,7-20,1° (eşik 22° ya da yalnız %50'de denetim).
-3. **Pafta yeni dokulu kafayla** (Talha'dan): çift görüntü gitti mi, 6 görünüm doğru mu.
-4. **Görüntüleyici yeniden gölgeleme** (Talha'nın notu): dokulu modelde `ambient` gücü, clamp 0,7-1,3.
-5. **`model_obj.zip` 404** (sözleşmede var).
-6. **Süre:** API'de doku 15-18 sn; API iş parçacığında `torch.get_num_threads()`; fit API altında CLI'dan ~1,5× yavaş.
-7. **Video:** API `video` alanını saklıyor ama hat kullanmıyor (`real.py` "video ✗", `backend/video.py` yok). En az uçtan uca yükleme denemesi; sonra eksik açıları videodan kare seçerek doldurma.
-8. **Gözler kötü görünüyor:** göz küresi dokusu / göz kapağı geçişi (`bake.py`).
-9. **Ense / çene altı:** teste göre (ense ortası yanlardan biraz koyu).
-10. **Level 0 (yedek yol):** `fallback.measurements` alın-burun açısı rhinion ile; `tip_rotation` 4 kişide burun-dudak açısını artırmıyor (yön/pivot ters olabilir).
-11. **PR #58 (Ramazan, karşılama + yükleme ekranı) incelemesi:** `App.jsx` ve `Upload.jsx` (Muharrem'in dosyaları) ile `App.css` değişiyor; main ile çakışma yok. Gerçek hatla bir kez denenmeli.
-12. **Talha'dan, sunuma kadar:** kaynak doğrulama (BJORL 2014 ölçüm yöntemi, ikinci bir 3D norm); cetvel ölçümleri (kanat tabanı genişliği, kök-uç uzunluğu; kişi başı) `talha.md`'ye metin olarak.
+2. **12 burun aracı tek tek** (Talha'dan geri alındı): gerçek dokulu kafada her aracı uç değerlerde incele: bölge, yön, keskinlik (`npm run keskinlik`, hedef ≤ 12°, > 10° kenar ≤ 5), ölçülen = istenen. Uygulama/ölçüm `tools/noseTools.js`; bölge ve ağırlık değişikliği gerekirse Efsun'a (`pipeline/tools.py` `RADII_MM`, `SHAPES_MM`).
+3. **`model_obj.zip` 404** (sözleşmede var).
+4. **Süre:** API'de doku 15-18 sn; API iş parçacığında `torch.get_num_threads()`; fit API altında CLI'dan ~1,5× yavaş.
+5. **Video:** API `video` alanını saklıyor ama hat kullanmıyor (`real.py` "video ✗", `backend/video.py` yok). En az uçtan uca yükleme denemesi; sonra eksik açıları videodan kare seçerek doldurma.
+6. **Gözler kötü görünüyor:** göz küresi dokusu / göz kapağı geçişi (`bake.py`).
+7. **Ense / çene altı:** teste göre (ense ortası yanlardan biraz koyu).
+8. **Level 0 (yedek yol):** `fallback.measurements` alın-burun açısı rhinion ile; `tip_rotation` 4 kişide burun-dudak açısını artırmıyor (yön/pivot ters olabilir).
+9. **PR #58 (Ramazan, karşılama + yükleme ekranı) incelemesi:** `App.jsx` ve `Upload.jsx` (Muharrem'in dosyaları) ile `App.css` değişiyor; main ile çakışma yok. Gerçek hatla bir kez denenmeli.
+
+### Talha (kendi işleri)
+- Pafta yeni dokulu kafayla; görüntüleyici yeniden gölgeleme (`ambient`, clamp 0,7-1,3); kaynak doğrulama ve cetvel ölçümleri (`talha.md` "Sıradaki işler"); sunum ve demo senaryosu.
 
 ### Efsun
 - **Saç:** kişiler kel ya da çok kısa saçlı görünüyor. Hedef: fotoğraftaki saça benzer hacim ve dış çizgi (gerçekçi olması şart değil). FLAME kafatası saç hacmi taşımıyor; profil/ön siluetten saç kabuğu (köşeleri dışa itme ya da ayrı saç ağı). Dokuda (`bake.py`) değişiklik gerekirse Muharrem'le sıralanır.
@@ -55,9 +55,6 @@ Değişiklik: Talha'nın AI kotası bitiyor, **Talha'nın açık işleri Muharre
 
 ### Ramazan
 - Video ve gerçek hat tarayıcı testi, demo provası, sunum desteği.
-
-### Herkes (07:30 sonrası)
-- Sunum ve demo senaryosu (Talha'nın işiydi; kim yürütecek, netleşmeli), `/demo-kontrol`, test üretimi provası.
 
 ## Sıradaki 3 iş
 1. Gerçek fotoğrafla level 0 + Ramazan'ın görüntüleyicisinde kontrol (K1).
