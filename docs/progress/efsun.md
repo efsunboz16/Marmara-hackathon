@@ -27,5 +27,10 @@
 ## Başkalarından beklenenler / başkalarına söylenecekler
 - **Muharrem:** `run_pipeline` gerçek modda `PipelineError(code="NO_FACE", field="front")` fırlatabilir (`pipeline/real.py`); `jobs.py` bunu 422 NO_FACE'e çevirmeli, diğer istisnalarda level 0'a düşmeli. `bake_texture(V_mm, faces, images, fit_result) -> {"uv", "glb_to_topo", "glb_faces", "image"}` taslak imza; netleştirelim. `requirements.txt`'e `matplotlib` gerekmez (mediapipe zaten getiriyor, yalnız make_assets --plot kullanıyor).
 - **Talha:** `measure.js` alın-burun açısı tanımını gözden geçir (yukarıda). Araç bölgeleri artık jeodezik; FLAME'de her araç 13-36 köşe oynatıyor. README lisans tablosuna FLAME masks/embedding "lisans belirtilmemiş" satırı.
+- **Talha (isteklerin):**
+  1. FLAME örnek kafa hazır: `shared/mock/flame_mean_head.glb` + `flame_mean_meta.json` (gerçek hat biçimi, §12.5; kişisel veri yok, CC-BY-4.0 atfı `shared/mock/FLAME_ATTRIBUTION.md`'de, README lisans tablosuna da ekle). Tam simetrik referans kafa; gerçek kişiler asimetrik. Yeniden üretme: `backend\.venv\Scripts\python.exe shared\mock\make_flame_mean.py`.
+     - 107 Vitest testinin hepsi bu kafada da geçiyor (dosya adlarını değiştirerek denedim). Kalıcı yapmak için `noseTools.test.js`'i iki meta üzerinde `describe.each` ile koşturabilirsin.
+     - Testlerin FLAME'de bulduğu iki hata düzeldi: `dorsal_width` (ve `tip_width`, `alar_flare`) ölçüm çifti artık ayna eşi, yani genişlik değişimi = değer; ayna eşlemesi artık birebir (`assets/mirror_flame.json`, eşin eşi kendisi), eğrilik düzeltme ağırlıkları simetrik.
+  2. Gerçek fit çıktısı: `C:\Users\efsun\Desktop\data\out\talha\` (`meta.json` + `model.glb`, dokusuz) elden/USB ile verilecek; repoya girmez.
 - **Herkes:** mock kafa yeniden üretildi (aynı şema, landmark'lar biraz değişti).
 - **Talha:** `tip_rotation:15` katlanması düzeldi (`RADII_MM`: tip_rotation 12→36, columella_show 6→12, nasal_length 14→20 mm; bölgeler burun maskesinde kalıyor). `noseTools.test.js` içindeki `KNOWN_FOLDS` satırını testin kendi notuna uyarak sildim. Python'da aynı ölçüt: `pipeline.tools.extreme_flips` (mock, FLAME şablonu ve 4 kişide 0 ters üçgen).

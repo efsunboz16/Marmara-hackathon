@@ -157,9 +157,10 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
         V_mm = apply_frame(V_mm, Rf, o)
     else:
         warnings.append(_warn("FRAME_APPROX", "Frankfort noktaları tanımlı değil; FLAME çerçevesi kullanıldı."))
-    from .tools import mirror_map
+    from .tools import flame_mirror, mirror_map
 
-    sh = np.array([symmetrize_midplane(V_mm, mirror_map(V_mm)), 0.0, 0.0])
+    mirror = flame_mirror(len(V_mm)) or mirror_map(V_mm)
+    sh = np.array([symmetrize_midplane(V_mm, mirror), 0.0, 0.0])
     V_mm = V_mm - sh
     faces = flame.a.faces
     L = {k: v for k, v in (tl or {}).items() if k in (
@@ -200,7 +201,8 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     scale_info = {"method": "iris" if model_iris else "flame", "iris_mm": 11.7, "uncertainty_pct": 5.5,
                   "factor": round(s, 4), "model_iris_mm": round(model_iris, 2) if model_iris else None}
     job_id = out_dir.name.removesuffix(".tmp")
-    meta = build_meta(job_id, level, V_mm, faces, L, g2t, scale_info, cams, {"total_s": round(sum(timings.values()), 2)})
+    meta = build_meta(job_id, level, V_mm, faces, L, g2t, scale_info, cams, {"total_s": round(sum(timings.values()), 2)},
+                      mirror=mirror)
     write_json(out_dir / "meta.json", meta, compact=True)
     report = {
         "level": level,

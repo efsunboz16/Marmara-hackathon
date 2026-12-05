@@ -51,12 +51,33 @@ def wendland(q):
 
 
 def mirror_map(P: np.ndarray) -> list[int]:
-    """Her köşenin X'e göre ayna eşi (en yakın komşu)."""
-    from scipy.spatial import cKDTree
-
+    """Her köşenin X'e göre ayna eşi. Optimal birebir eşleme (en yakın komşu değil): eşin eşi kendisi olur,
+    böylece eğrilik düzeltme %100'de tam simetri verir. FLAME şablonunda 0,4 sn; büyük ağda en yakın komşu."""
     Q = P * np.array([-1, 1, 1])
-    _, idx = cKDTree(P).query(Q)
-    return [int(i) for i in idx]
+    if len(P) > 12000:
+        from scipy.spatial import cKDTree
+
+        return [int(i) for i in cKDTree(P).query(Q)[1]]
+    from scipy.optimize import linear_sum_assignment
+    from scipy.spatial.distance import cdist
+
+    r, c = linear_sum_assignment(cdist(P, Q, "sqeuclidean").astype(np.float32))
+    m = np.empty(len(P), np.int64)
+    m[r] = c
+    return [int(i) for i in m]
+
+
+def flame_mirror(n_vertices: int) -> list[int] | None:
+    """FLAME topolojisinin ayna eşlemesi (şablondan bir kez, make_assets). Topoloji sabit olduğundan her kişide
+    geçerli; asimetrik bir yüzde en yakın komşu yanlış eş bulurdu (eğri burun tam da budur)."""
+    import json
+    from pathlib import Path
+
+    f = Path(__file__).resolve().parent / "assets" / "mirror_flame.json"
+    if not f.exists():
+        return None
+    m = json.loads(f.read_text(encoding="utf-8"))
+    return m if len(m) == n_vertices else None
 
 
 # ---------------------------------------------------------------- landmark bulucu
@@ -138,9 +159,11 @@ RADII_MM = {
 }
 
 
-def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict | None = None):
-    """→ (tools, dorsum, sagittal_normal). P mm, kafa çerçevesi."""
+def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict | None = None, mirror=None):
+    """→ (tools, dorsum, sagittal_normal). P mm, kafa çerçevesi. mirror: ayna eşlemesi (yoksa mirror_map(P));
+    sağ/sol ölçüm çiftleri ayna eşi seçilir (aynı yükseklik ve derinlik: genişlik değişimi = değer)."""
     R = RADII_MM | (radii or {})
+    mirror = np.asarray(mirror if mirror is not None else mirror_map(P))
     g = edge_graph(P, faces)
     pos = lambda n: P[L[n]]  # noqa: E731
     nas, prn, sn = pos("nasion"), pos("pronasale"), pos("subnasale")
@@ -195,7 +218,7 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
     tw = 0.3 * abs(pos("alar_crease_l")[0] - pos("alar_crease_r")[0])
     tip_y = prn[1] - 0.15 * (prn[1] - sn[1])
     dl = nearest(P, [tw, tip_y, prn[2] - 4], face_side)
-    dr = nearest(P, [-tw, tip_y, prn[2] - 4], face_side)
+    dr = int(mirror[dl])
     idx, w = region([dl, dr], R["tip_width"])
     add("tip_width", "Burun ucu genişliği", "temel", "mm", -3, 1, 0.1, "front", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [dl, dr]})
@@ -207,7 +230,7 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
 
     rh = pos("rhinion")
     wl = nearest(P, [5, rh[1], rh[2] - 3], face_side)
-    wr = nearest(P, [-5, rh[1], rh[2] - 3], face_side)
+    wr = int(mirror[wl])
     idx, w = region([wl, wr], R["dorsal_width"])
     add("dorsal_width", "Burun sırtı genişliği", "temel", "mm", -2, 2, 0.1, "front", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [wl, wr]})
@@ -230,13 +253,19 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
 
     a = pos("alar_crease_l")
     fl = nearest(P, [a[0] + 1, a[1] + 5, a[2] + 3], face_side)
-    fr = nearest(P, [-a[0] - 1, a[1] + 5, a[2] + 3], face_side)
+    fr = int(mirror[fl])
     idx, w = region([fl, fr], R["alar_flare"])
     add("alar_flare", "Kanat açıklığı", "ek", "mm", -2, 2, 0.1, "bottom", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [fl, fr]})
 
     mid_nose = nearest(P, (nas + prn) / 2 + np.array([0, 0, 3]), face_side)
     idx, w = region([mid_nose], R["deviation_correction"])
+    # Ağırlık ayna eşleriyle simetrik: p ve eşi aynı oranda hareket eder, %100'de tam simetri.
+    full = np.zeros(len(P))
+    full[idx] = w
+    full = (full + full[mirror]) / 2
+    idx = np.where(full > 1e-3)[0]
+    w = full[idx]
     add("deviation_correction", "Eğrilik düzeltme", "ek", "%", 0, 100, 1, "front", "symmetrize",
         idx, w, probe={"kind": "asymmetry"})
 
