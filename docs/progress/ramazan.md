@@ -3,6 +3,17 @@
 ## Son güncelleme
 2026-12-05
 
+## Ramazan görev durumu
+
+| Görev | Durum | Kanıt / eksik koşul |
+|---|---|---|
+| Mock tarayıcı akışını baştan sona elle dene ve bulguları kaydet | Tamamlandı | Kabul tablosu ve iki ekran görüntüsü bu notta bağlantılı. |
+| Gerçek hatı dört kişi ve zor durumlarla test et | Beklemede | Lisanslı FLAME ağırlığı ve açık rızalı, dört kişilik çok açılı test seti gerekli; gerçek hat bu oturumda çalıştırılmadı. |
+| Slayt ve demo senaryosu hazırla | Hazır / prova bekliyor | `ramazan-demo.md` içinde zamanlanmış akış, slayt iskeleti, jüri yanıtları ve prova adımları var. |
+| Ekipçe süre tutulan prova ve ekran kaydı | Yapılmadı | Ekip katılımı ve yalnız demo penceresini kaydedebilecek güvenli kayıt oturumu gerekli. |
+
+**Kapsam notu:** 3B modelleme/rekonstrüksiyon başlatılmadı. Mock kabul kontrolü arayüz testi olup gerçek model testinin yerine geçmez.
+
 ## Mock tarayıcı kabul kontrolü — tamamlandı
 
 `VITE_USE_MOCK=1` ile yerel Vite sayfası Chrome’da açıldı. Fotoğraf seçmeden üretim başlatıldı; aşamalar işlendi ve editör yaklaşık **4,1 sn** sonra açıldı. Bu yalnız mock UI süresidir, gerçek pipeline performansı değildir.
@@ -28,7 +39,7 @@
 ## Demo/sunum hazırlığı
 
 - 3 dakikalık demo akışı, 7 slaytlık içerik iskeleti, jüri soru-cevapları ve prova kontrolü [ramazan-demo.md](ramazan-demo.md) dosyasında hazırlandı.
-- Mock tarayıcı akışı bu oturumda baştan sona denendi; gerçek ekiple prova yapılmadı. Ekran görüntüsü kanıtı var; video kaydı alınmadı (sistemde ffmpeg/ekran kayıt aracı bulunmadı ve ekran genel kaydı kişisel sekmeleri içerebilirdi).
+- Mock tarayıcı akışı baştan sona denendi; gerçek ekiple prova yapılmadı. Ekran görüntüsü kanıtı var; video kaydı alınmadı. Kayıt aracı/oturumu doğrulanmadı; genel ekran kaydının kişisel sekmeleri içermemesi ayrıca güvenceye alınmalı.
 
 ## Devam edenler / gerekenler
 
@@ -36,8 +47,6 @@
 2. Jüri sunumu için demo metnini Talha ile slaytlara dönüştürüp ekipçe süre tutarak prova et.
 3. Yalnız demo penceresi açıkken, hassas içerik olmadığını kontrol edip ekran kaydı al.
 
-## Yerel çalışma alanı ve Git
+## Git kapsamı
 
-- Yerel branch: `feat/frontend-upload-ux`; son görev commit’i önceki turda `f4ff4ac` ile push edilmişti.
-- Bu turda ürün kodu değiştirilmedi. Efsun’un yerel notu ile `docs/council/` ve `model/` altındaki kullanıcı dosyaları korunuyor. Push’a yalnız Ramazan ilerleme notu, demo runbook’u ve kırpılmış mock ekran kanıtları alınacak.
-- Mock Vite sunucusu `http://127.0.0.1:5173/` adresinde çalışıyor; kapatmak için ilgili terminalde Ctrl+C.
+Yalnızca `docs/progress/ramazan.md` ve `docs/progress/ramazan-demo.md` Ramazan görevi kapsamında değiştirilebilir. Diğer yerel değişiklikler, Efsun notları, kullanıcı verileri ve model dosyaları bu görev kapsamı dışındadır.

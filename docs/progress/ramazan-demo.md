@@ -59,3 +59,36 @@ Mock GLB yalnızca editör etkileşimlerini göstermek için. Gerçek FLAME çı
 - [ ] Tam ekran ve ekran paylaşım çözünürlüğünde yazıların okunaklı olduğunu kontrol et.
 - [ ] İzinli gerçek veri ve FLAME dosyaları yoksa gerçek hat bölümünü “beklemede” diye sun.
 - [ ] Kayıt alındıysa paylaşmadan önce görüntüde kişi fotoğrafı, hesap/sekme/yerel yol veya kimlik olmadığını incele.
+
+## Uygulanabilir prova planı
+
+### Roller ve hazırlık
+
+- **Sunucu:** 3 dakikalık anlatımı yapar; iddiaları bu dosyadaki mock/gerçek hat ayrımına göre kurar.
+- **Operatör:** Yerel mock sayfasında ekran adımlarını uygular ve indirme çıktısını kontrol eder.
+- **Süre/gözlem:** Süreyi başlatır, kesintileri ve anlaşılmayan adımları kaydeder. Küçük ekipte operatör bu rolü de üstlenebilir.
+- **Ön koşul:** Yalnız yerel demo sekmesini aç, mock etiketini görünür bırak, bildirimleri kapat ve örnek JSON indirme konumunu önceden belirle. Gerçek kişi fotoğrafı kullanma.
+
+### Tek tur kabul ölçütü
+
+1. Süre, ilk anlatım cümlesinde başlatılır; son kısıt/sonraki adım cümlesinde durdurulur.
+2. Yükleme, mock üretimi, en az üç kamera görünümü, karşılaştırma, araçta değişiklik ve geri alma, JSON teslimi gösterilir.
+3. Sunucu, modelin mock olduğunu ve yaklaşık 4,1 saniyenin yalnız mock UI akışı ölçümü olduğunu açıkça söyler.
+4. Tur 3 dakikayı aşmaz; JSON dosyası gerçekten iner; ekranda kişisel veri veya hesap bilgisi görünmez.
+5. Bir adım aksarsa süreyi durdurmadan not al; yeniden başlatıp aynı hatayı saklama. Gözlem ve düzeltmeyi aşağıdaki kayıt formuna yaz.
+
+### Prova ve kayıt formu
+
+Bu form prova gerçekten yapıldıktan sonra doldurulmalı; önceden sonuç girilmemelidir.
+
+| Alan | Kayıt |
+|---|---|
+| Tarih / katılan roller | — |
+| Tur süresi | — |
+| Zorlanan veya atlanan adım | — |
+| Mock/gerçek hat açıklaması doğru verildi mi? | — |
+| JSON teslimi başarılı mı? | — |
+| Gizlilik kontrolü / kayıt dosyası konumu | — |
+| Takip işi ve sahibi | — |
+
+**Gerçek hat provası ayrı tutulur:** FLAME ağırlığı, rızalı çok açılı fotoğraf seti ve zor durum örnekleri hazır olmadan gerçek pipeline demosu yapılmış sayılmaz. Mock turunun başarılı olması bu ön koşulları karşılamaz.
