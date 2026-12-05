@@ -17,6 +17,7 @@ import {
   applyTools,
   clampToolValue,
   countFlippedTriangles,
+  foldSharpness,
   gatherFromGlb,
   limitToFoldFree,
   measureProbe,
@@ -282,6 +283,36 @@ for (const [fixture, metaFile, glbFile] of FIXTURES) {
           expect(countFlippedTriangles(topoTriangles, base, out)).toBe(0)
         })
       }
+
+      // Keskinlik (Muharrem'in tool_sharpness.py ölçümü). Hedef ≤ 12° / ≤ 5 kenar henüz çoğu araçta
+      // tutmuyor (ağırlıklar Efsun'da; rapor: `npm run keskinlik`). Burada yalnız gerileme/patlama koruması.
+      it('keskinlik: hiçbir araç uç değerde 65°\'den fazla kırılma yapmaz', () => {
+        const tip = Array.from(base.subarray(3 * meta.landmarks.pronasale.v, 3 * meta.landmarks.pronasale.v + 3))
+        for (const t of meta.tools) {
+          for (const v of [t.min, t.max]) {
+            const s = foldSharpness(topoTriangles, base, applyTools(base, meta, { [t.id]: v }), tip)
+            expect(s.maxIncreaseDeg, `${t.id}@${v}`).toBeLessThan(65)
+          }
+        }
+      })
+
+      it('keskinlik: eğrilik düzeltme %100 pürüzsüz (hedefte)', () => {
+        const tip = Array.from(base.subarray(3 * meta.landmarks.pronasale.v, 3 * meta.landmarks.pronasale.v + 3))
+        const s = foldSharpness(topoTriangles, base, applyTools(base, meta, { deviation_correction: 100 }), tip)
+        expect(s.maxIncreaseDeg).toBeLessThanOrEqual(12)
+        expect(s.edgesOver10).toBeLessThanOrEqual(5)
+      })
+
+      it('asimetri ölçümü ağırlıklı: düşük ağırlıklı kenar kuşağı sonucu sulandırmaz', () => {
+        const t = meta.tools.find((x) => x.id === 'deviation_correction')
+        // Yalnız en düşük ağırlıklı köşeyi asimetrik yap: ağırlıklı ortalama bunu küçük göstermeli.
+        const k = t.weights.indexOf(Math.min(...t.weights))
+        const P = new Float32Array(base)
+        P[3 * t.vertices[k]] += 5
+        const raised = measureProbe(P, meta, 'deviation_correction') - measureProbe(base, meta, 'deviation_correction')
+        const wsum = t.weights.reduce((a, b) => a + b, 0)
+        expect(raised).toBeLessThanOrEqual((5 * t.weights[k]) / wsum + 1e-6 + 5 * 1e-3)
+      })
 
       it('hiçbir aracın bölgesinde olmayan köşeler kıpırdamaz', () => {
         const inRegion = new Set(meta.tools.flatMap((t) => t.vertices))

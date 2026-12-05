@@ -25,7 +25,7 @@ from dataclasses import dataclass
 import numpy as np
 
 NOSE_SOURCES = ("nasion", "rhinion", "supratip", "pronasale", "columella", "subnasale",
-                "alar_crease_l", "alar_crease_r")
+                "alar_lateral_l", "alar_lateral_r")
 
 
 @dataclass
@@ -40,8 +40,9 @@ class NoseRefineResult:
     flipped: int
 
 
-def nose_region(P_mm: np.ndarray, faces: np.ndarray, L: dict, radius_mm: float = 15.0):
-    """Burun noktalarından jeodezik uzaklık < radius_mm olan köşeler ve Wendland ağırlıkları (çekirdekte ~1)."""
+def nose_region(P_mm: np.ndarray, faces: np.ndarray, L: dict, radius_mm: float = 7.5):
+    """Burun noktalarından jeodezik uzaklık < radius_mm olan köşeler ve Wendland ağırlıkları (çekirdekte ~1).
+    7,5 mm: saklı profil testiyle doğrulanan bölge (edge_graph 2× hatası düzelmeden önce "15 mm" yazıyordu)."""
     from .tools import edge_graph, geodesic, wendland
 
     src = [L[k] for k in NOSE_SOURCES if k in L]
@@ -57,7 +58,7 @@ def nose_window(V: np.ndarray, chain: np.ndarray, L: dict) -> np.ndarray:
 
 
 def refine_nose(V0: np.ndarray, faces: np.ndarray, emb, views, nose_mask: np.ndarray, res, prof, pvs,
-                chain: np.ndarray, L: dict, mirror, iters: int = 200, radius_mm: float = 15.0,
+                chain: np.ndarray, L: dict, mirror, iters: int = 200, radius_mm: float = 7.5,
                 w_sil: float = 1.0, nose_weight: float = 3.0, lam_lap: float = 5.0, lam_sym: float = 0.05,
                 lam_mag: float = 0.01, lam_flip: float = 10.0, lr_mm: float = 0.05, device: str = "cpu",
                 max_lmk_worsen: float = 1.10, max_disp_mm: float = 4.0) -> NoseRefineResult:
