@@ -157,6 +157,64 @@ export function countFlippedTriangles(indices, before, after) {
   return flipped
 }
 
+/**
+ * Kaydırıcı koruması (ARCHITECTURE §7.1 "ters üçgen varsa son geçerli değerde kal").
+ * `id` aracını şu anki değerinden `to`'ya götürür; ters üçgen oluşursa katlanmadan gidilebilecek
+ * en uzak değeri (aracın step'ine yuvarlı) döndürür. Öteki araçların değerleri sabit kalır.
+ *
+ * Varsayım: from ile to arasında tek bir geçerli→katlanan sınırı var (ikiye bölme onu bulur).
+ * Hızlı sürüklemede olay katlanan bölgenin ötesine atlarsa ve orası geçerliyse değer kabul edilir.
+ *
+ * @param {Float32Array} base düzenlenmemiş topo konumları (mm)
+ * @param {ArrayLike<number>} faces topo üçgen indisleri (viewer.topoFaces)
+ * @param {Record<string, number>} values şu anki araç değerleri
+ * @param {object} [cache] sürükleme boyunca aynı nesne verilirse bulunan sınır hatırlanır;
+ *   hedef bilinen sınırın ötesindeyse hiç hesaplama yapılmaz
+ * @returns {{value: number, limited: boolean}}
+ */
+export function limitToFoldFree(base, meta, faces, values, id, to, cache) {
+  const tool = toolById(meta, id)
+  const target = clampToolValue(tool, to)
+  const from = clampToolValue(tool, values?.[id] ?? 0)
+  const others = JSON.stringify({ ...values, [id]: undefined })
+  const flips = (v) => countFlippedTriangles(faces, base, applyTools(base, meta, { ...values, [id]: v }))
+  const ok = (v) => flips(v) === 0
+
+  // Bu sürüklemede bulunmuş sınırın ötesine gidiliyorsa: doğrudan bilinen son geçerli değer.
+  if (cache?.id === id && cache.others === others) {
+    const beyond = cache.bad > cache.good ? target >= cache.bad : target <= cache.bad
+    if (beyond) return { value: cache.good, limited: true }
+  }
+
+  const fTarget = flips(target)
+  if (fTarget === 0) return { value: target, limited: false }
+
+  const fFrom = flips(from)
+  if (fFrom > 0) {
+    // Geri al/yinele ile katlanmış bir duruma gelinmiş olabilir: katlanmayı azaltan harekete izin ver.
+    return fTarget <= fFrom ? { value: target, limited: false } : { value: from, limited: true }
+  }
+
+  const step = tool.step || 0.1
+  const iterations = Math.max(1, Math.ceil(Math.log2(Math.abs(target - from) / step)) + 1)
+  let good = from
+  let bad = target
+  for (let i = 0; i < iterations; i++) {
+    const mid = (good + bad) / 2
+    if (ok(mid)) good = mid
+    else bad = mid
+  }
+  // step'e, geçerli tarafa (from yönüne) yuvarla; yuvarlanan değer katlarsa bir step daha geri çekil.
+  const up = target > from
+  const snapTo = (x) => Number(((up ? Math.floor(x / step + 1e-9) : Math.ceil(x / step - 1e-9)) * step).toFixed(6))
+  const towardFrom = (v) => (up ? Math.max(from, v) : Math.min(from, v))
+  let value = towardFrom(snapTo(good))
+  if (value !== from && !ok(value)) value = towardFrom(snapTo(value + (up ? -step : step)))
+  if (value !== from && !ok(value)) value = from
+  if (cache) Object.assign(cache, { id, others, good: value, bad })
+  return { value, limited: true }
+}
+
 /** En büyük köşe yer değiştirmesi (mm): changes.json max_displacement_mm ve uyarılar için. */
 export function maxDisplacement(a, b) {
   let m = 0

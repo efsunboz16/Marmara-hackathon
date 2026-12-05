@@ -6,9 +6,14 @@ import { buildChanges, downloadJson, sha256Hex } from '../features/exportPackage
 import { createMeasureOverlay } from '../features/measureOverlay'
 import { createHistory } from '../tools/history'
 import { MEASUREMENT_LABELS, MEASUREMENT_REFS, measurements, measurementStatus } from '../tools/measure'
-import { applyTools, maxDisplacement } from '../tools/noseTools'
+import { applyTools, limitToFoldFree, maxDisplacement, toolById } from '../tools/noseTools'
 import { VIEW_LABELS } from '../viewer/cameras'
 import { Viewer } from '../viewer/Viewer'
+
+const UNIT = { mm: 'mm', deg: '°', '%': '%' }
+// Kaydırıcıyı klavyeyle değiştiren tuşlar (Tab vb. geçmişe kayıt açmasın).
+const SLIDER_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'])
+const fmt = (t, v) => `${v.toFixed(t.step < 1 ? 1 : 0)}${t.unit === 'deg' ? '' : ' '}${UNIT[t.unit] ?? t.unit}`
 
 export default function Editor({ job, elapsedS, onBack }) {
   const box = useRef(null)
@@ -27,7 +32,13 @@ export default function Editor({ job, elapsedS, onBack }) {
   const [showMeas, setShowMeas] = useState(false)
   const [exportInfo, setExportInfo] = useState(null)
   const [error, setError] = useState(null)
+  const [foldWarn, setFoldWarn] = useState(null)
   const [, bump] = useState(0) // geri al düğmelerinin durumu için
+  // Olay işleyicileri için güncel değerler (hızlı kaydırmada render beklenmez; slide da anında yazar).
+  const valuesRef = useRef(values)
+  useEffect(() => {
+    valuesRef.current = values
+  }, [values])
 
   // Yükle
   useEffect(() => {
@@ -91,24 +102,46 @@ export default function Editor({ job, elapsedS, onBack }) {
     goView(t.view) // araç seçilince ilgili görünüme geç (F6)
   }
   const setValue = (id, v) => setValues((s) => ({ ...s, [id]: v }))
-  const commit = (id, to) => {
-    history.commit(id, dragFrom.current[id] ?? 0, to)
+  // Kaydırıcı: yüzeyi katlayan (ters üçgen) değer uygulanmaz; katlanmadan gidilebilen son değerde
+  // durulur ve uyarı gösterilir (ARCH §7.1). Geri al/yinele doğrudan uygulanır; o durumdan çıkış
+  // limitToFoldFree'de serbesttir (katlanmayı azaltan hareket).
+  const foldCache = useRef({}) // bulunan sınır: aynı araç + aynı öteki değerler için yeniden aranmaz
+  const slide = (id, v) => {
+    const faces = viewer.current?.topoFaces
+    if (!meta || !base || !faces) return setValue(id, v)
+    const r = limitToFoldFree(base, meta, faces, valuesRef.current, id, v, foldCache.current)
+    const t = toolById(meta, id)
+    setFoldWarn(r.limited ? { id, text: `${fmt(t, v)} yüzeyi katlıyor; ${fmt(t, r.value)} değerinde durduruldu.` } : null)
+    valuesRef.current = { ...valuesRef.current, [id]: r.value }
+    setValue(id, r.value)
+  }
+  const startDrag = (id) => {
+    dragFrom.current[id] ??= valuesRef.current[id] ?? 0
+  }
+  const commit = (id) => {
+    if (!(id in dragFrom.current)) return // sürükleme/tuş başlangıcı yok: kaydedilecek değişiklik yok
+    const to = valuesRef.current[id] ?? 0 // uygulanan (sınırlanmış olabilir) değer
+    history.commit(id, dragFrom.current[id], to)
     delete dragFrom.current[id]
     bump((x) => x + 1)
   }
   const undo = () => {
     const r = history.undo()
     if (r) setValue(r.tool, r.value)
+    setFoldWarn(null)
     bump((x) => x + 1)
   }
   const redo = () => {
     const r = history.redo()
     if (r) setValue(r.tool, r.value)
+    setFoldWarn(null)
     bump((x) => x + 1)
   }
   const reset = () => {
     history.reset(values)
     setValues({})
+    setFoldWarn(null)
+    dragFrom.current = {}
     bump((x) => x + 1)
   }
 
@@ -169,13 +202,16 @@ export default function Editor({ job, elapsedS, onBack }) {
               <div key={t.id} className={`tool ${active === t.id ? 'active' : ''}`} onClick={() => selectTool(t)}>
                 <div className="tool-head">
                   <span>{t.label}</span>
-                  <span className="val">{(values[t.id] ?? 0).toFixed(t.step < 1 ? 1 : 0)} {t.unit}</span>
+                  <span className="val">{fmt(t, values[t.id] ?? 0)}</span>
                 </div>
                 <input type="range" min={t.min} max={t.max} step={t.step} value={values[t.id] ?? 0}
-                  onPointerDown={() => { dragFrom.current[t.id] ??= values[t.id] ?? 0 }}
-                  onChange={(e) => setValue(t.id, +e.target.value)}
-                  onPointerUp={(e) => commit(t.id, +e.target.value)}
-                  onKeyUp={(e) => commit(t.id, +e.target.value)} />
+                  onPointerDown={() => startDrag(t.id)}
+                  onKeyDown={(e) => SLIDER_KEYS.has(e.key) && startDrag(t.id)}
+                  onChange={(e) => slide(t.id, +e.target.value)}
+                  onPointerUp={() => commit(t.id)}
+                  onKeyUp={(e) => SLIDER_KEYS.has(e.key) && commit(t.id)}
+                  onBlur={() => commit(t.id)} />
+                {foldWarn?.id === t.id && <p className="warn warn" role="status">{foldWarn.text}</p>}
               </div>
             ))}
           </div>
