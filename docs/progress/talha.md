@@ -148,7 +148,20 @@ Talha'nın fit'inde ölçüldü:
 ### Efsun: Talha'nın fit'inde burun inceltmesi uygulanmamış
 - `report.json` → `level: "flame"`, `nose_refine_accepted: false`, `nose_profile_err_mm: null`. Fit, burun inceltme (#31) birleşmeden önce mi üretildi, yoksa inceltme reddedildi mi? Yeni sürümle yeniden üretilirse karnede "yalnız FLAME → bizim" satırı da görünür (sunum için güçlü kanıt).
 
-### Muharrem'e not
+### Muharrem'e not: dokuda "çift görüntü" (Talha'nın yeni dokulu kafası, 23:10)
+- **Gözlem (Talha, paftada):** kaş, göz ve burun kenarları iki kez, hafif gölge gibi üst üste görünüyor.
+- **Görüntüleyici değil:** Viewer'ın doku shader'ı ile three.js `MeshBasicMaterial` aynı kafada ön, sağ 45° ve sağ 90°'de piksel piksel aynı (en büyük fark 1/255). Model dosyası da tutarlı: dikiş köşeleri birebir aynı yerde, UV 0-1, doku dönüşümü yok. Kayma dokunun içinde.
+- **Kök neden (`backend/texture/bake.py`):** her texel'de görünümlerin ağırlıklı ortalaması, `w = cos^3 × (ön ×1,5)`.
+  - Yüz ortasında ön ~%60, iki 45° görünümün her biri ~%20.
+  - 45° görünümlerin fit hatası 4,4-4,8 px (ön 2,8 px; report.json).
+  - Sonuç: %20'lik iki kaymış kopya gözün ve kaşın üstüne biniyor → çift görüntü.
+- **Öneri:**
+  1. `COS_POW` 3 → 8-10 (her yerde tek görünüm baskın, geçiş yalnız eşit göründükleri dar şeritte).
+  2. Yüz çekirdeğinde (gözler, kaşlar, burun, ağız; landmark maskesi) yalnız ön görünüm (45° ağırlığı 0).
+  3. İstenirse geçiş şeridinde çok bantlı (Laplacian) harmanlama: dikiş gizlenir, hayalet olmaz.
+- **Kök iyileştirme (Efsun):** 45° görünümlerin fit hatası (4,4-4,8 px) düşerse çift görüntü de azalır.
+- **Ayrıca (GLB malzemesi):** `baseColorFactor = [0.4, 0.4, 0.4, 1]`. Viewer bu çarpanı kullanmıyor (unlit doku), ama jüri GLB'yi başka bir görüntüleyicide açarsa yüz %60 koyu görünür. Önceki "ten olduğundan koyu" gözleminin kaynağı da bu. **1,0 olmalı** (brief: dokulu GLB teslim edilecek).
+- Talha bu değişikliği deneyemiyor (doku pişirme fotoğraf istiyor). Yeni dokuyla bir teslim kafası gelince Talha'nın bilgisayarında aynı karşılaştırma yapılır.
 - **Ten koyu (K2 notun):** #32 ile dokulu model unlit (MeshBasic benzeri shader, NoToneMapping, sRGB doku). Işık artık dokuyu koyulaştırmıyor; yeni dokuyla bir göz atılsın.
 - **Zip:** "Teslim paketini indir" zip'i doğrudan indiriyor (`kisiN_teslim.zip`); bağlantı yedek olarak duruyor. Demo makinesinde gerçek backend ile bir kez dene.
 - **Perde "aşırı keskin":** #32 ile sürüklenebilir tutamaç geldi. Perde tanımı gereği keskin bir kesik (öncesi | sonrası); yumuşak geçiş istenirse söyle.
