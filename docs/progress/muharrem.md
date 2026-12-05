@@ -32,6 +32,14 @@
 ## Yarım kalan iş
 - Level 0 modellerinin görüntüleyicide gözle kontrolü (takım bakacak; Claude görüntü açmıyor).
 
+## Görev listesi (5 Ara gece, Muharrem'in tarayıcı testinden)
+1. **12 burun aracı tek tek:** her araç (ör. burun kemeri / dorsal_hump) gerçek dokulu kafada uç değerlerde incelenip düzeltilecek: bölge, yön, keskinlik, ölçülen değer = istenen. Bölge ve ağırlık üretimi Efsun'da (`pipeline/tools.py`), uygulama ve ölçüm Talha'da (`tools/noseTools.js`, `npm run keskinlik`). **Talha'ya önerilen.**
+2. **Saç:** kişiler kel ya da çok kısa saçlı görünüyor. Hedef: fotoğraftaki saça benzer hacim ve dış çizgi (gerçekçi olması şart değil). FLAME kafatası saç hacmi taşımıyor; doku tek başına yetmez, profil/ön siluetten saç kabuğu (köşeleri dışa itme ya da ayrı saç ağı) gerekiyor. Muharrem (doku) + Efsun (geometri).
+3. **Video:** API `video` alanını kabul edip saklıyor ama hat kullanmıyor (`real.py` "video ✗", `backend/video.py` yok). En az: video yüklemesi hata vermeden uçtan uca denenmeli; sonra eksik açıları videodan kare seçerek doldurma. Muharrem. Tarayıcı testi Ramazan/Talha yapabilir.
+4. **Gözler kötü görünüyor:** göz küresi dokusu / göz kapağı geçişi. Muharrem (doku).
+5. **Kafa arkası / ense / çene altı:** `feat/doku-sac` sonrası Muharrem'in testine göre (ense ortası yanlardan biraz koyu kalıyor).
+6. **Süre (Efsun'un notu):** API'de doku 15-18 sn, toplam 32-34 sn; API iş parçacığında `torch.get_num_threads()`; `/api/jobs/{id}/model_obj.zip` 404. Muharrem.
+
 ## Sıradaki 3 iş
 1. Gerçek fotoğrafla level 0 + Ramazan'ın görüntüleyicisinde kontrol (K1).
 2. `check-photo`: MediaPipe yaw/pitch/roll, yuva tespiti, blur, yüz oranı (§8.4). Ek: EXIF yoksa uyarı (mesajlaşma uygulaması siler), yaw işareti yuvayla çelişirse "sağ/sol karışmış olabilir", mesafe < 60 cm uyarısı, gülümseme.
@@ -42,6 +50,8 @@
 - Level 0 yalnız yüz maskesi: kulak, saç, kafa arkası yok; yanlar ön fotoğraftan gerildiği için 45°'de doku uzar.
 
 ## Başkalarından beklenenler / başkalarına söylenecekler
+- **Talha (çift görüntü + koyu GLB, 5 Ara gece):** notun doğruydu, ikisi de düzeltildi (`feat/doku-sac`). (1) Yüz çekirdeğinde (FLAME `eye_region` + `nose` + `lips`; kaşlar dahil) yalnız ön fotoğraf, kenarda ~1 cm yumuşak geçiş; çekirdek keskinliği (Laplace std) %18-34 arttı, kenarda yeni dikiş yok (gradyan aynı). `COS_POW` yüz dışında 3 kaldı, pozlama eşitlemesi var. (2) GLB malzemesi PBR `baseColorFactor = 1`, metalik 0 (`pipeline/output.py` `textured_material`, `fallback.py`). Yeni kafayla paftada tekrar bakar mısın?
+- **Efsun:** `pipeline/output.py`'ye `textured_material()` ekledim (trimesh varsayılanı 0,4 çarpanlıydı); `write_glb` imzası aynı.
 - **Efsun (doku v3 + CPU, ~20:45):** (1) `real.py`'de tek satır: prof kabul edilmişse `bake_texture(..., profile_cams=prof.cams)` (PR #26). Profil kameraları bütün kafada da oturuyor (kafa IoU 0.90-0.93, saç taşması hariç; 45 ile ortak texellerde renk farkı medyan 9-12). (2) Senin notun doğru: #33 sonrası bu makinede CPU 8.8 sn, CUDA 14.5 sn (ısınmış). #35'i geri alan PR: `fix/ai-cpu-varsayilan` (varsayılan cpu, `FLAME_DEVICE=cuda` ile GPU). (3) `main.py` lifespan'da `warmup()` çağrılıyor (yalnız `PIPELINE_MODE=real`). API toplam 21-22 sn, yarısı doku (11-12 sn); sıradaki hız işi bende.
 - **Herkes:** doku (`texture/bake.py`) PR #26'da, henüz main'de değil; demo makinesi `demo/yerel` dalından çalışıyor. Merge edilmezse main'den çalışan herkes dokusuz kafa görür.
 - **Herkes:** `git pull` sonrası `backend` klasöründe `powershell -ExecutionPolicy Bypass -File scripts\download_models.ps1` (yeni dosya: `models/mediapipe/canonical_face_model.obj`).
