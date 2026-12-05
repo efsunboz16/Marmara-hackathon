@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from errors import ApiError
+from fallback import CANONICAL_PATH, LANDMARKER_PATH, NoFace, run_level0
 from jobs import JobManager
 from pipeline import run_pipeline
 from quality import PHOTO_SLOTS, REQUIRED_SLOTS, check_photo, validate_photo, validate_video
@@ -47,7 +48,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-manager = JobManager(run_pipeline, DATA_DIR)
+manager = JobManager(run_pipeline, DATA_DIR, fallback=run_level0, no_face_types=(NoFace,))
 
 
 @app.exception_handler(ApiError)
@@ -75,7 +76,8 @@ def _gpu() -> bool:
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "gpu": _gpu(), "models_loaded": True, "version": VERSION,
+    models_loaded = LANDMARKER_PATH.exists() and CANONICAL_PATH.exists()   # level 0 için gerekenler
+    return {"status": "ok", "gpu": _gpu(), "models_loaded": models_loaded, "version": VERSION,
             "pipeline_mode": os.getenv("PIPELINE_MODE", "mock")}
 
 
