@@ -30,7 +30,7 @@ describe('scorecardRows', () => {
     expect(row(r, 'landmarks').status).toBe('ok') // en kötüsü 4,8 px
     expect(row(r, 'landmarks_nose').value).toBe('1,6 · 3,0 px (ön · sağ 45°)') // null görünüm atlanır
     expect(row(r, 'iou')).toMatchObject({ value: '%99 · %99 (sağ · sol)', status: 'good' })
-    expect(row(r, 'profile')).toMatchObject({ value: '0,6 · 0,7 mm (sağ · sol)', status: 'good' })
+    expect(row(r, 'profile')).toMatchObject({ value: '0,60 · 0,69 mm (sağ · sol)', status: 'good' })
     expect(row(r, 'level').status).toBe('ok')
     expect(row(r, 'scale')).toMatchObject({ value: '±%5,5', status: null })
   })
@@ -40,6 +40,11 @@ describe('scorecardRows', () => {
     expect(row(r, 'nose')).toMatchObject({ value: 'yalnız FLAME 2,4 → bizim 1,1 mm (−%54)', status: 'good' })
     expect(row(r, 'nose').help).toMatch(/saklı/)
     expect(row(r, 'level').status).toBe('good')
+  })
+
+  it('1 mm altındaki burun hatası iki ondalıkla: iyileşme görünür kalır', () => {
+    const r = scorecardRows({ ...REAL, nose_profile_err_mm: { flame_only: 0.34, refined: 0.25, held_out: false } })
+    expect(row(r, 'nose').value).toBe('yalnız FLAME 0,34 → bizim 0,25 mm (−%26)')
   })
 
   it('profil kabul edilmediyse zayıf ve açıklamalı', () => {
