@@ -120,3 +120,17 @@ def test_verify_output_rejects_mismatch(tmp_path):
     (tmp_path / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     with pytest.raises(RuntimeError):
         verify_output(tmp_path)
+
+
+def test_pipeline_no_face_skips_fallback(tmp_path):
+    from pipeline.real import PipelineError
+
+    def no_face_runner(**_):
+        raise PipelineError("NO_FACE", "Ön fotoğrafta yüz bulamadık.", "front")
+
+    called = []
+    m = JobManager(no_face_runner, tmp_path, fallback=lambda **kw: called.append(1), no_face_types=(fb.NoFace,))
+    job = wait(m, m.submit({"front": b"x"}, {}).id)
+    assert job.status == "error" and job.error["code"] == "NO_FACE" and job.error["field"] == "front"
+    assert job.error["message"] == "Ön fotoğrafta yüz bulamadık."
+    assert not called                                           # yedek hat çalışmadı

@@ -16,6 +16,8 @@ function Get-Model($rel, $url) {
 # 1) MediaPipe (Apache-2.0, Google'in resmi depolari). Level 0 icin zorunlu.
 Get-Model "mediapipe/face_landmarker.task" "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task"
 Get-Model "mediapipe/canonical_face_model.obj" "https://raw.githubusercontent.com/google-ai-edge/mediapipe/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj"
+# Profil siluet hizalama (pipeline/profile.py) kisi maskesi; yoksa profil asamasi PROFILE_FAILED ile atlanir.
+Get-Model "mediapipe/selfie_segmenter.tflite" "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite"
 
 # 2) FLAME 2023 Open (CC-BY-4.0): kayit gerektirir, otomatik indirilmez.
 #    https://flame.is.tue.mpg.de -> Downloads -> FLAME 2023 Open, FLAME Vertex Masks, Mediapipe landmark embedding

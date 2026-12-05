@@ -16,12 +16,25 @@
 - `download_models.ps1`: `canonical_face_model.obj` indiriyor; FLAME masks/embedding artık isteğe bağlı (uyarı, çıkış 0).
 - pytest: 15 test (8 yeni, gerçek yüz yok).
 
+## Geliştirme seti ölçümleri (4 kişi × 5 açı, 3024×4032, `backend/data/devset/`, git dışı)
+- **MediaPipe tespit: 13/20.** Ön 4/4, 45° 8/8, **90° 1/8** (yalnız bir sol profil, yaw −72°). MediaPipe profili bulamıyor → 90° yuvası için `check-photo` ve fit MediaPipe'a güvenemez; siluet (DAViD maskesi) yolu gerekli.
+- **Yaw (dönüşüm matrisinden):** ön −1..+1°; `45_sag` +39..+49°; `45_sol` −35..−53°. Burun görüntüde `sag`'da sağa, `sol`'da sola kayıyor (±0.40..0.49) → dosya etiketindeki `sag` = **kişinin sağı görünür** = sözleşmedeki `right45`. Etiketler tutarlı.
+- **Level 0 (4 ön foto):** kişi başı 0.13-0.15 sn (model yüklendikten sonra), GLB 155-214 KB, ölçek 4/4 iris. İç kantus 30.9-33.9 mm, dış kantus 84.5-87.5 mm, burun uzunluğu 47.6-49.4 mm (yetişkin normlarında). Nasofrontal ~140° (norm üstü: tek önden fotoğrafta derinlik zayıf, MediaPipe kökü sığ veriyor). Burun ölçümleri kişiler arasında çok benzer → level 0 burun şekli büyük ölçüde MediaPipe önselinden geliyor; kişiye özgü burun FLAME + profil hattıyla gelecek.
+
+## Perspektif deneyi (Efsun, aynı kişi, 3 ön foto)
+- iPhone 13 1x ~43 cm / iPhone 13 "2x" (dijital kırpma) ~96 cm / Honor 600 Pro 3.5x telefoto (80 mm eşd.) ~89 cm. Mesafe EXIF f35 + iris ile.
+- 2B alar genişliği / yüz genişliği (234-454): **0.346 / 0.319 / 0.319** → 43 cm'de burun **%8 geniş**; iki uzak çekim birbirini tutuyor.
+- Level 0 alar genişliği: **43.7 / 41.3 / 40.3 mm** (~3 mm fark). Uç çıkıntısı üçünde de ~17 mm: derinlik MediaPipe önselinden, perspektifi görmüyor.
+- Diğer ölçüler (burun uzunluğu, nasofrontal, nasolabial, kantuslar) ±1 mm / ±2° içinde.
+- Sonuç: yakın çekimde perspektif düzeltmesi şart; düzeltmesiz hat burnu ~3 mm geniş verir. Demo çekimi telefoto ile ~1 m'den.
+- `devset/efsun_honor_*` (5 açı, telefoto, EXIF'li). Etiketler kişinin sağına göre düzeltildi (çeken kendi sağına göre adlandırmıştı). `45_sag` yalnız +31°, `90_sag` +62° (tam profil değil).
+
 ## Yarım kalan iş
-- Level 0'ın gerçek fotoğrafla denenmesi: takım üyesinin kendi fotoğrafları `backend/data/` altına (git dışı) konunca `python fallback.py --front ... --out ...`.
+- Level 0 modellerinin görüntüleyicide gözle kontrolü (takım bakacak; Claude görüntü açmıyor).
 
 ## Sıradaki 3 iş
 1. Gerçek fotoğrafla level 0 + Ramazan'ın görüntüleyicisinde kontrol (K1).
-2. `check-photo`: MediaPipe yaw/pitch/roll, yuva tespiti, blur, yüz oranı (§8.4).
+2. `check-photo`: MediaPipe yaw/pitch/roll, yuva tespiti, blur, yüz oranı (§8.4). Ek: EXIF yoksa uyarı (mesajlaşma uygulaması siler), yaw işareti yuvayla çelişirse "sağ/sol karışmış olabilir", mesafe < 60 cm uyarısı, gülümseme.
 3. DAViD ONNX gerçek çıkarım testi; MediaPipe ±45/±90 tespit oranı.
 
 ## Bilinen hatalar / garip davranışlar
@@ -31,5 +44,9 @@
 ## Başkalarından beklenenler / başkalarına söylenecekler
 - **Herkes:** `git pull` sonrası `backend` klasöründe `powershell -ExecutionPolicy Bypass -File scripts\download_models.ps1` (yeni dosya: `models/mediapipe/canonical_face_model.obj`).
 - **Ramazan:** level 0'da `level: "fallback"`, uyarı kodları `PIPELINE_FALLBACK`, `FALLBACK_LEVEL0`, `SCALE_UNCERTAIN` (warning). Yeni aşama adı `fallback` (timings'te `fallback_s`, `fallback_detect_s`, `fallback_build_s`). İş `NO_FACE` hatasıyla bitebilir (`error.field = "front"`). `meta.camera.target/distance_mm` mesh'e göre hesaplanıyor; `input_cameras` boş.
+- **Talha (K1 tarayıcı testi, gerçek hat + Honor seti, 18:45):** kafa çiziliyor ve dönüyor, ön/sağ profil görünümleri doğru, burun ucu aracı ve ölçüm tablosu çalışıyor, yan yana doğru. (1) Perde geçişi "aşırı keskin" bulundu (tutamaç/yumuşak kenar ya da akıcılık; K2 perde tutamacı maddesiyle birlikte). (2) Dışa aktarmada zip altta bağlantı olarak çıkıyor, ayrıca tıklamak gerekiyor; demoda doğrudan inmesi daha akıcı.
 - **Talha:** README lisans tablosuna: MediaPipe `face_landmarker.task` ve `canonical_face_model.obj` (Apache-2.0, google-ai-edge/mediapipe).
+- **Efsun (benzerlik, 19:05):** tarayıcıda "Efsun'a benzemiyor, sabit kafa gibi" gözlemi. Ölçüm (yüz = burun ucundan 90 mm, ölçek dahil hizalı): efsun↔FLAME ortalaması yüzde ort 1.48 mm, efsun↔muharrem 1.46 mm; burun 1.7-2.7 mm. Profil aşaması (segmenter indirildikten sonra) kabul ediliyor, IoU 0.99, profil hatası 0.4-0.65 mm, ama şekli yalnız ~0.5 mm (burunda ~1 mm) değiştiriyor. Görsel benzerliğin asıl eksiği doku (bende, `bake_texture`). **Süre:** profil aşaması bu makinede ~25 sn (notunda ~6 sn); fit 3.7-16.7 sn arası oynuyor. Toplam ~35-45 sn.
+- **Efsun:** K1 gerçek hat API'den çalıştı (efsun_honor, level flame, 2.6 sn ısınmış). 12 araç gerçek meta'da uç değerlerde NaN yok, ters üçgen yok, bölge dışı kayma yok, ölçülen fark = aralık. **Tek sorun `deviation_correction`:** ağırlık ortalaması 0.19 (28 köşe, yalnız merkez 1.0) → %100'de asimetri yalnız 3.3 → 2.7 mm (%18 düzeliyor, maks kayma 1.7 mm). Simetrikleştirmede ağırlık sırt boyunca ~1 olmalı, düşüş yalnız sınırda.
+- **Efsun:** perspektif deneyi (yukarıda): 43 cm'de alar genişliği %8 / ~3 mm fazla. `devset/efsun_honor_*` telefoto seti EXIF'li (f35=80), yakın/uzak karşılaştırması için `efsun_0_on` (43 cm) ile eşleşiyor.
 - **Efsun:** level 0 meta'sı `topology.name = "mediapipe_face_468"`, `frame.aligned_to = "mediapipe_canonical"` (Frankfort değil). `fallback.make_tools` MediaPipe indeksleriyle aynı 12 aracı üretiyor; senin `tools.py` şemanla ayrışırsa söyle.

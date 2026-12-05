@@ -194,6 +194,15 @@ class JobManager:
         verify_output(tmp)
         return res
 
+    def _no_face(self, exc: Exception) -> dict | None:
+        """Yüz bulunamadı hatası mı? Level 0'ın NoFace'i ya da code="NO_FACE" taşıyan hat hatası (pipeline.real)."""
+        if isinstance(exc, self.no_face_types):
+            return {"code": "NO_FACE", "message": "Ön fotoğrafta yüz bulunamadı.", "field": "front"}
+        if getattr(exc, "code", None) == "NO_FACE":
+            return {"code": "NO_FACE", "message": getattr(exc, "message", None) or str(exc),
+                    "field": getattr(exc, "field", None) or "front"}
+        return None
+
     def _run(self, job: Job) -> None:
         jid = job.id
         tmp = self.outputs / f"{jid}.tmp"
@@ -208,7 +217,7 @@ class JobManager:
             except Cancelled:
                 raise
             except Exception as exc:  # noqa: BLE001 — ana hat düştü: level 0 (§13.3 kuralı)
-                if self.fallback is None:
+                if self.fallback is None or self._no_face(exc):   # yüz yoksa level 0 da bulamaz
                     raise
                 shutil.rmtree(tmp, ignore_errors=True)
                 tmp.mkdir(parents=True)
@@ -235,9 +244,8 @@ class JobManager:
             shutil.rmtree(tmp, ignore_errors=True)
             job.status = "error"
             job.timings["total_s"] = round(time.perf_counter() - job.t0, 2)
-            if isinstance(exc, self.no_face_types):
-                job.error = {"code": "NO_FACE", "message": "Ön fotoğrafta yüz bulunamadı.", "field": "front"}
-            else:
+            job.error = self._no_face(exc)
+            if job.error is None:
                 job.error = {"code": "PIPELINE_FAILED", "message": "Model üretilemedi.", "field": None,
                              "detail": type(exc).__name__}
         finally:
