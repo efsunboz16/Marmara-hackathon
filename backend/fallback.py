@@ -427,6 +427,61 @@ def build_level0(rgb: np.ndarray, lm_px: np.ndarray, out_dir: Path, job_id: str 
     return {"scale": scale, "n_tools": len(tools)}
 
 
+SKIP_KEYS = ("video", "video_frames")
+
+
+def _candidates(inputs: dict) -> list[tuple[str, Path]]:
+    """Ön dışındaki aday fotoğraflar: etiketsizler, 45'ler, kalan yuvalar; profiller en sonda."""
+    out: list[tuple[str, Path]] = []
+    for k, v in inputs.items():
+        if k in SKIP_KEYS or k == "front" or v is None:
+            continue
+        if k == "photos":
+            out += [(Path(p).name, Path(p)) for p in v]
+        elif isinstance(v, (str, Path)):
+            out.append((k, Path(v)))
+    order = {"right45": 1, "left45": 1, "right90": 3, "left90": 3}
+    return sorted(out, key=lambda kv: order.get(kv[0], 2))
+
+
+def _asymmetry(lm: np.ndarray) -> float:
+    """Yandan bakışın kaba ölçüsü: burun ucu (1) iki yanak kenarının (234, 454) ortasından ne kadar kayık."""
+    xl, xr, xn = lm[234, 0], lm[454, 0], lm[1, 0]
+    return abs((xn - xl) - (xr - xn)) / max(abs(xr - xl), 1e-6)
+
+
+def _pick_face(inputs: dict) -> tuple[str, np.ndarray, np.ndarray, list[dict]]:
+    """Level 0'ın kullanacağı yüz: önce `front`; o yoksa ya da orada yüz bulunamazsa öteki fotoğraflardan (180°
+    çevrilmişler dahil) en önden olanı. Hiçbirinde yüz yoksa NoFace (#67: etiketsiz yüklemede ön fotoğrafta yüz
+    bulunamayınca yedek hat da düşüyordu)."""
+    if inputs.get("front") is not None:
+        rgb = load_rgb(inputs["front"])
+        try:
+            return "front", rgb, detect_landmarks(rgb), []
+        except NoFace:
+            pass
+    best = None
+    for name, path in _candidates(inputs):
+        try:
+            rgb0 = load_rgb(path)
+        except Exception:  # noqa: BLE001 — açılamayan dosya aday değil
+            continue
+        for rgb in (rgb0, np.ascontiguousarray(rgb0[::-1, ::-1])):
+            try:
+                lm = detect_landmarks(rgb)
+            except NoFace:
+                continue
+            a = _asymmetry(lm)
+            if best is None or a < best[0]:
+                best = (a, name, rgb, lm)
+            break
+    if best is None:
+        raise NoFace("Fotoğrafların hiçbirinde yüz bulunamadı.")
+    msg = ("Ön fotoğraf yok." if inputs.get("front") is None else "Ön fotoğrafta yüz bulunamadı.")
+    return best[1], best[2], best[3], [{"code": "FALLBACK_FRONT_SWITCHED", "severity": "info",
+                                        "message": f"{msg} Basit model en önden görünen başka bir fotoğraftan kuruldu."}]
+
+
 def run_level0(
     inputs: dict[str, Path],
     out_dir: Path,
@@ -437,14 +492,13 @@ def run_level0(
     out_dir = Path(out_dir)
     t0 = time.perf_counter()
     on_stage("fallback", 0.5)
-    rgb = load_rgb(inputs["front"])
-    lm = detect_landmarks(rgb)
+    used, rgb, lm, pick_warn = _pick_face(inputs)
     t_det = time.perf_counter()
     info = build_level0(rgb, lm, out_dir, job_id=out_dir.name.removesuffix(".tmp"))
     t_end = time.perf_counter()
     on_stage("fallback", 0.95)
     warnings = [{"code": "FALLBACK_LEVEL0", "severity": "warning",
-                 "message": "Tam model üretilemedi; yalnız ön fotoğraftan basit yüz modeli gösteriliyor."}]
+                 "message": "Tam model üretilemedi; yalnız ön fotoğraftan basit yüz modeli gösteriliyor."}] + pick_warn
     if info["scale"]["method"] != "iris":
         warnings.append({"code": "SCALE_UNCERTAIN", "severity": "warning",
                          "message": "İris ölçeği güvenilir değil; mm değerleri yaklaşık."})
@@ -455,7 +509,7 @@ def run_level0(
         "report": out_dir / "report.json",
         "timings": {"fallback_detect_s": round(t_det - t0, 3), "fallback_build_s": round(t_end - t_det, 3)},
         "warnings": warnings,
-        "slots_used": {"front": "front"},
+        "slots_used": {"front": used},
     }
 
 
