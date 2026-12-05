@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from .flame import FlameArrays, load_flame_dict
-from .tools import find_landmarks
+from .tools import find_landmarks, mirror_map
 
 ASSETS = Path(__file__).resolve().parent / "assets"
 
@@ -39,6 +39,9 @@ def frankfort_points(P: np.ndarray) -> dict[str, int]:
 
 
 def main() -> None:
+    import sys
+
+    sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
     ap.add_argument("--plot", type=Path)
     a = ap.parse_args()
@@ -49,6 +52,10 @@ def main() -> None:
     data = {"topology": "flame2023_open", "n_vertices": int(len(P)),
             "note": "make_assets.py ile üretildi; FLAME ortalama kafasında doğrulandı", **L}
     (ASSETS / "landmarks.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
+    mirror = mirror_map(P)                       # optimal birebir eşleme; topoloji sabit → her kişide geçerli
+    (ASSETS / "mirror_flame.json").write_text(json.dumps(mirror, separators=(",", ":")), encoding="utf-8")
+    m = np.asarray(mirror)
+    print(f"ayna: eşin eşi kendisi {np.mean(m[m] == np.arange(len(m))):.3f}, orta hat {int(np.sum(m == np.arange(len(m))))} köşe")
     for k, v in L.items():
         print(f"{k:18s} v={v:5d} {P[v].round(1)}")
     if a.plot:

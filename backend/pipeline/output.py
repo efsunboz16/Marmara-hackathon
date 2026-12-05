@@ -49,8 +49,10 @@ def write_glb(path: Path, topo_mm: np.ndarray, faces: np.ndarray, uv=None, glb_t
 
 def build_meta(job_id: str, level: str, topo_mm: np.ndarray, faces: np.ndarray, L: dict[str, int],
                glb_to_topo: np.ndarray, scale_info: dict, input_cameras: list, timings: dict,
-               topology_name: str = "flame2023_open") -> dict:
-    tools, dorsum, sag_n = make_tools(topo_mm, faces, L)
+               topology_name: str = "flame2023_open", mirror=None) -> dict:
+    if mirror is None:
+        mirror = mirror_map(topo_mm)
+    tools, dorsum, sag_n = make_tools(topo_mm, faces, L, mirror=mirror)
     lm = {k: {"v": int(v), "pos": r3(topo_mm[v])} for k, v in L.items()}
     tgt = topo_mm[L["pronasale"]] * np.array([0, 1, 0.5])   # kamera hedefi: burun yüksekliği, kafa ortası-önü
     return {
@@ -62,7 +64,7 @@ def build_meta(job_id: str, level: str, topo_mm: np.ndarray, faces: np.ndarray, 
         "scale": scale_info,
         "topology": {"name": topology_name, "n_vertices": int(len(topo_mm)),
                      "glb_to_topo": [int(t) for t in glb_to_topo]},
-        "mirror": mirror_map(topo_mm),
+        "mirror": [int(i) for i in mirror],
         "landmarks": lm,
         "nose_frame": {"x": [1, 0, 0], "dorsum": r3(dorsum), "sagittal_normal": r3(sag_n)},
         "midline_chain": [L[k] for k in ("glabella", "nasion", "rhinion", "pronasale", "subnasale", "labrale_superius")],
