@@ -1,7 +1,7 @@
 # Talha ilerleme notu
 
 ## Son güncelleme
-2026-12-05 19:25
+2026-12-05 19:45
 
 ## Biten işler
 - K0: Geliştirme seti fotoğrafları çekildi (repo dışı), Efsun'da.
@@ -21,15 +21,33 @@
 - Yok.
 
 ## Sıradaki işler
-1. **Referans bantları ve ölçüm yöntemleri** (§8.7 "literatürle doğrula"). Talha'nın gerçek kafasında 4 ölçümün dördü de bant dışında:
-   - alın-burun 146° (bant 115-130)
-   - burun-dudak 122,5° (bant 90-105)
-   - Goode 0,44 (bant 0,55-0,60)
-
-   Efsun aynı açıyı fotoğraf siluetinde de ~149° ölçtü. Bantlar ya da ölçüm yöntemleri yanlış eşleşmiş olabilir. Böyle kalırsa demoda herkes turuncu görünür.
-2. `changes.json` §12.7'ye tam uyum (→22:00, K2).
-3. Görüntüleyici cilası (→22:00, K2, §6.2): ışık, ten rengi, sürüklenebilir perde tutamacı.
+1. `changes.json` §12.7'ye tam uyum (→22:00, K2).
+2. Görüntüleyici cilası (→22:00, K2, §6.2): ışık, ten rengi, sürüklenebilir perde tutamacı.
+3. Kaynak doğrulama (sunumdan önce): BJORL 2014 (Türk) çalışmasının ölçüm yöntemi; ikinci bir nokta yöntemi normu (tercihen 3D, Türk ya da Avrupa).
 4. Cetvel ölçümlerini (kanat tabanı genişliği, kök-uç uzunluğu; kişi başı) bu nota metin olarak yaz.
+
+## Araştırma: ölçüm referans bantları (5 Aralık 19:30, dal `feat/tools-olcum-bantlari`)
+**Sorun:** Gerçek kafalarda 4 ölçümün dördü de bant dışındaydı. Örnek Talha: alın-burun 146°, burun-dudak 122,5°, Goode 0,44.
+
+**Bulgular:**
+- **Alın-burun açısı: yöntem farkı değil.** Klinik teğet yöntemiyle hesapladım (nasion'dan alına teğet + sırta teğet). Sonuç 144,8° (Talha), 147,9° (FLAME ortalaması); nokta yönteminden yalnız 1-3° az. Efsun fotoğraf siluetinde de ~149° ölçtü. Yani kişilerde burun kökü gerçekten sığ.
+- **Asıl hata: "estetik ideal" bandı "normal aralık" gibi kullanılıyordu.** 115-130° ve 90-105° cerrahi hedeflerdir (Zojaji 2019); çoğu insan bunun dışındadır.
+- **Aynı nokta yöntemiyle nüfus normu** (Moshkelgosha ve ark. 2015, Open Dent J, PMC4598381; 2D profil fotoğrafı, n=240, 16-18 yaş, İran):
+  - alın-burun (G-N-Prn): E 138,2 ± 7,9°, K 140,7 ± 5,1°; aralık 128-159°
+  - burun-dudak (Cm-Sn-Ls): E 107,3 ± 12,0°, K 111,2 ± 7,9°; aralık 77-132°
+  - Goode: yok
+- **Goode tanımı:** "nasion-kanat oluğu doğrusuna dik uzaklık" tanımı mevcut Z farkından yalnız +0,01 farklı (0,44 → 0,45). Tanım sorun değil; kanat oluğu noktası şüpheli (Efsun'a not aşağıda).
+
+**Karar (kodda):** `MEASUREMENT_REFS` iki seviyeli oldu.
+- `typical` = nüfus ortalaması ± 1 SS, iki cinsiyetin birleşimi: alın-burun 130-146°, burun-dudak 95-119°. Renk buna göre.
+- `aesthetic` = cerrahi hedef; ayrı sütunda gösteriliyor, "sonrası" hedefteyse ✓.
+- Goode ve burun boyu için tipik bant yok (renksiz). Her bandın kaynağı tabloda aralığın üstüne gelince görünüyor.
+- Sonuç (Talha): alın-burun 146° tipik içinde (yeşil), burun-dudak 122,5° tipiğin biraz üstünde (turuncu).
+
+**Sınırlar (jüriye açıkça söylenecek):**
+- Normlar tek çalışmadan (İran, 16-18 yaş, 2D fotoğraf).
+- Bizim ölçümümüz 3D modelde. BJORL 2014 (Türk) çalışmasının yöntemi doğrulanamadı.
+- BMC Oral Health 2019 3D çalışması (PMC6714104) bot korumasına takıldı.
 
 ## Bilinen hatalar / garip davranışlar
 - "Kendi içine geçme" tam kontrol edilmiyor; ters üçgen sayısı yaklaşık gösterge.
@@ -46,6 +64,13 @@ Talha'nın fit'inde ölçüldü:
 - **İstek:** `deviation_correction` için ağırlık burnun orta kısmında (kök → uç, kanatların iç kenarına kadar) **düz 1** olsun, yalnız maske kenarında 0'a insin (plato + kenarda yumuşak düşüş).
 - **Kontrol:** jüri "eğrilik düzeltme %100" deneyince burun gözle görülür biçimde orta hatta gelmeli. Hedef: ortalama asimetri %100'de 0,2 mm'nin altında.
 - **Orta hat:** Talha'nın fit'inde orta hat noktalarının X değeri −0,36…−0,57 mm. Burun bütünüyle hafifçe X=0 düzleminin dışında. Simetri düzleminin yüz noktalarından seçilmesi (ARCH §7.2 #11) bununla ilgili olabilir.
+
+### Efsun: kanat oluğu (alar_crease) noktası çok önde olabilir
+- Goode oranı gerçek kafada 0,44, FLAME ortalamasında 0,47-0,48. Estetik hedef 0,55-0,60.
+- Uç çıkıklığı (kanat oluğundan uca, nasion-kanat oluğu doğrusuna dik) Talha'da 17,0 mm, FLAME'de 20,5 mm. Normal bir yetişkinde ~25-30 mm beklenir.
+- Kanat oluğu noktası Talha'da subnasale'nin yalnız ~4-5 mm gerisinde.
+- **İstek:** `alar_crease_l/r` kanadın yüze birleştiği oluğun **en geri** (en derin) noktası olmalı (alar-facial groove). Şu anki köşe kanadın üstünde olabilir.
+- Bu nokta `alar_base_width` aracının anchor'ı da. Değişirse aracın bölgesi de kayar; testler yakalar.
 
 ### Efsun: glabella (kapandı)
 - PR #25 ile düzeldi: glabella nasion'ın 12-25 mm üstünde; Talha'nın fit'inde 14,2 mm.
