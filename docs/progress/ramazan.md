@@ -1,23 +1,26 @@
 # Ramazan ilerleme notu
 
 ## Son güncelleme
-2026-12-05
+2026-12-06
 
 ## Ramazan görev durumu
 
 | Görev | Durum | Kanıt / eksik koşul |
 |---|---|---|
-| Mock tarayıcı akışını ve yeni karşılama arayüzünü doğrula | Tamamlandı | Yeni karşılama/yükleme sayfası, CTA, altı fotoğraf yuvası, mock üretim, editöre geçiş ve “Yeni kişi” dönüşü tarayıcıda kontrol edildi. Önceki kabul tablosu ve ekran görüntüleri de mevcut. |
-| Slayt ve demo senaryosu hazırla | Senaryo hazır; prova bekliyor | `ramazan-demo.md` güncel 7 slayt içeriğini, 3 dakikalık konuşma akışını ve jüri yanıtlarını içeriyor. Gerçek sunum provası ve kayıt ekip katılımı gerektiriyor. |
-| Gerçek fotoğraf hattını test et | Takım ölçümleri mevcut; bağımsız kabul testi bekliyor | Efsun'un güncel notunda dört kişilik/5 görünümlü FLAME hattı sonuçları var. Bu klonda FLAME ağırlığı olmadığı için kendi başıma yeniden çalıştırılamadı; bu klondaki beş fotoğraf yalnız Level 0 fallback ile işlendi. |
+| Mock tarayıcı akışını ve yeni karşılama arayüzünü doğrula | Tamamlandı; son şema görsel kontrol bekliyor | Önceki kontrol CTA, 1–24 fotoğraflı yükleme, mock üretim, editöre geçiş ve “Yeni kişi” dönüşünü kapsıyor. Altı açılı yeni inline SVG yönergesi bu son kontrolden sonra eklendi. |
+| GOREVLER §9 #11 — çok açılı veri seti | Ölçüt doğrulanmadı | Görev 4 kişi × 15+ fotoğraf istiyor ve veri repo dışında kalmalı. Efsun'un raporu 4 kişi/5 görünüm testini belgeliyor; kişi başına 15+ fotoğraf şartını karşıladığı belgelenmiyor. |
+| GOREVLER §9 #10 — sağlamlık testi | Bekliyor | 20 rastgele açı alt kümesinde sıfır çökme ve uygun level düşüşünü gösteren sonuç tablosu `ramazan.md`'de henüz yok. |
+| Gerçek hat kabul testi | Takım sonucu mevcut; bu klonda bağımsız tekrar bekliyor | Efsun'un raporunda 4 kişide 8/8 profil kabulü ve yeni çok açılı sonuçlar var. Bu klonda FLAME ağırlıkları/maskeleri bulunmadığı için aynı test yeniden çalıştırılmadı. |
+| GOREVLER §9 #13 — sunum ve demo | Taslak hazır; grafik ve prova bekliyor | `ramazan-demo.md` güncel çok açılı sınırlamaları ve takım ölçümlerini içermeli. Fotoğraf sayısı → hata eğrisi henüz belgelenmedi; Talha ile süreli prova yapılmadı. |
 | Ekipçe süre tutulan prova ve ekran kaydı | Ekip planlaması bekliyor | Ekip katılımı ve yalnız demo penceresini kaydedebilecek güvenli kayıt oturumu gerekli. |
 
 ## Devam planı — öncelik sırasıyla
 
-1. **Mock demo:** Yeni karşılama arayüzü ve editöre kadar akış bu klonda tekrar doğrulandı. Demo sunucusu `http://127.0.0.1:5173/` adresinde çalışıyor; “Örnek önizleme” etiketi görünür tutulmalı.
-2. **Sunum:** Güncel metin ve ölçümler `ramazan-demo.md` dosyasına işlendi. Efsun'un takım sonuçlarını kendi klonumuzda yeniden üretilmiş gibi anlatma.
-3. **Gerçek hat kabul testi:** Efsun'un güncel notu dört kişilik geliştirme setinde 8/8 profil kabulü, 4/4 burun inceltme kabulü ve gizli profilde 0,83 mm tüm profil / 0,47 mm burun penceresi hatası bildiriyor. Bu klonda lisanslı FLAME ağırlığı bulunmadığı için bağımsız yeniden test ve zor koşul testi hâlâ bekliyor.
-4. **Ekip provası ve kayıt:** Üç kişilik süreli prova, kayıt ve gizlilik kontrolü ekip katılımı olmadan tamamlanmış sayılamaz.
+1. **§9 #11 veri seti:** Rızalı 4 kişi × 15+ farklı açılı fotoğrafı Efsun'un test makinesinde hazırla; fotoğraf ve türevlerini repoya koyma. Gözlük izi, sakal, karanlık ve rastgele açı koşullarını dahil et.
+2. **§9 #10 sağlamlık:** Veri seti hazır olunca önsüz, yalnız arka+yan, iki fotoğraf, ters çevrilmiş ve bulanık gibi 20 rastgele alt kümeyi çalıştır; çökme/level sonuçlarını tabloya yaz.
+3. **Gerçek hat kabulü:** Gerekli FLAME ağırlıkları, maskeler ve izinli veriyle Efsun'un ortamında ya da bunlar sağlandıktan sonra bu klonda yeniden çalıştır. Takımın mevcut sonuçlarını yerel tekrar gibi sunma.
+4. **§9 #13 sunum:** `ramazan-demo.md`'deki 10-açı denemesi ile 4 kişilik gizli profil ölçümlerinin kapsamını ayır; fotoğraf sayısı başına hata eğrisi çıkmadan böyle bir eğri varmış gibi anlatma.
+5. **Ekip provası ve kayıt:** Talha ile 3 dakikalık provayı süre tutarak tamamla; yalnız demo penceresini kaydet ve paylaşmadan önce gizlilik kontrolü yap.
 
 **Kapsam notu:** 5 ön fotoğrafta gerçek görüntüden Level 0 yüz modeli üretildi; bu, FLAME çoklu-görünüm rekonstrüksiyonu veya klinik doğrulama değildir.
 
@@ -57,4 +60,37 @@
 
 ## Git kapsamı
 
-İstenen karşılama deneyimi için PR'da `frontend/src/App.jsx`, `frontend/src/pages/Upload.jsx`, `frontend/src/App.css` ve `frontend/src/index.css` değişti. Ramazan görev notları bu iki dokümanda tutuluyor. Fotoğraflar, yüz modelleri ve diğer yerel kullanıcı verileri PR kapsamına alınmadı.
+İstenen karşılama deneyimi için PR'da `frontend/src/App.jsx`, `frontend/src/pages/Upload.jsx`, `frontend/src/App.css` ve `frontend/src/index.css` değişti. Ramazan görev notları bu iki dokümanda tutuluyor. Kullanıcı fotoğrafları ve yüz modelleri PR kapsamına alınmadı; açı yönergesi inline SVG çizimleriyle gösteriliyor.
+
+## 2026-12-06 — Rapor kapsamındaki frontend düzenlemeleri
+
+- Yükleme yönergesine ön, sağ çapraz (~45°) ve sol çapraz (~45°) için çizimli poz örnekleri eklendi; fotoğraf kontrolü sürerken gönderim engellenip durum metni gösteriliyor. Bu son değişiklikler için tarayıcı kabul kontrolü henüz yapılmadı.
+- Alttan görünümde ölçüm etiketleri iki sütun ve iki sıraya ayrılacak şekilde konumlandırıldı. Görsel sonuç bu klonda henüz doğrulanmadı.
+- Mock teslim akışı örnek GLB’yi, değişiklik JSON dosyasını ve pafta üretildiyse PDF’yi ayrı indirmeye hazırlandı. Gerçek API'nin ZIP teslimi bu değişiklikle doğrulanmış sayılmaz.
+- Statik git diff --check kontrolünde whitespace hatası raporlanmadı; test, build veya tarayıcı kontrolü bu oturumda çalıştırılmadı.
+
+### Başkalarına söylenecekler
+
+Önceki notta N-açılı fotoğraf API entegrasyonunun beklediği yazılmıştı; bu durum güncel değil. Çalışma dalı 6 Aralık'ta origin/main'deki çoklu fotoğraf desteğine fast-forward edildi. Yükleme ekranı tekrarlı `photos` alanını kullanıyor; sözleşme AGENTS.md ve ARCHITECTURE §9.1/§12'de.
+
+## 2026-12-06 — Tek alandan çoklu fotoğraf ve hareketli yükleme ekranı
+
+- Ekranın ana yükleme alanı artık tek seçimle veya sürükle-bırakla 1–24 fotoğraf alıyor. Açılar dosya seçmeden otomatik belirleniyor; küçük resimler, açı etiketleri, eksik açı kapsamı ve dosya kaldırma ekranda gösteriliyor. Eski elle açı seçimi, ikincil ayrıntı bölümünde duruyor.
+- Kullanıcı arayüzü bu branch'te N-fotoğraf `photos` API'sine ve açı denetimine bağlandı. Sunucu en fazla 24 fotoğraf / toplam 300 MB kabul ediyor.
+- Yükleme alanına yumuşak ışık hareketi, yükleme simgesi animasyonu, küçük resim giriş animasyonu ve açı kontrolü döngüsü eklendi; reduced-motion tercihi genel animasyon kuralıyla korunuyor.
+- Mobil kırılma noktalarında başlık/durum çubuğu, yükleme kartı ve küçük resim ızgarası dar alana göre ayarlandı. Editör tek sütuna geçiyor; araç düğmeleri dokunma boyutuna büyüyor, kontroller sarılıyor, ölçüm tablosu kendi içinde yatay kayıyor ve panel sayfa akışını kullanıyor.
+- Çizgi karakter turnaround örnekleri ([Behance](https://www.behance.net/gallery/105542499/Head-turnaround-1/modules/605825187), [Animation World Network](https://www.awn.com/animationworld/b-h-ng-little-persimmon-unique-fellowship-asian-animators)) incelendi. Aynı karakterin ön ve iki 45° görünümü özgün, daha büyük ve doğal oranlı portre SVG'leriyle çizildi; dar ekranda fotoğraf yönergesi tam genişlikte gösteriliyor. Hero başlığı “Yüzünüzü yeniden keşfedin.” olarak kısaltıldı.
+- Çizimler dar önizleme genişliğinde görsel olarak incelendi. Gerçek mobil cihaz emülasyonu, build veya test çalıştırılmadı. Dal origin/main'e yerel olarak hızlı ileri alındı; uzak sunucuya push yapılmadı.
+
+## 2026-12-06 — Altı açı için şematik poz yönergesi
+
+- Kullanıcının gönderdiği örnek şemaya göre ön, sağ çapraz, sağ profil, sol çapraz, sol profil ve alttan görünümler eklendi. Çizimler inline SVG; kişiye ait fotoğraflar proje varlıklarında tutulmuyor.
+- Örnek açı metinleri `0°`, `+45°`, `+90°`, `−45°`, `−90°` ve `alttan` olarak gösteriliyor. Gizlilik metni gerçek örnek fotoğraf bulunduğunu söylemek yerine pozların şematik çizim olduğunu belirtiyor.
+- Dar ekranda üç sütunlu, iki satırlı yerleşim kullanılıyor; build veya test çalıştırılmadı.
+
+## 2026-12-06 — Yeni main eşitlemesi ve görev durumu
+
+- Dal, `origin/main` içindeki `8bc69db` (PR #81) noktasına hızlı ileri alındı. Yeni tabanda arka/üst ek kamera görünümleri, tüm görünüm siluet fit'i, N-görünüm doku ve örtüşme görünüm adı düzeltmeleri var; altı standart pafta görünümü korunuyor.
+- Güncel görev sahipliğinde Ramazan'ın önceliği artık frontend kodu değil: GOREVLER §9 #11 veri seti, ardından #10 sağlamlık testi; Talha ile §9 #13 sunumu. #11 için 4×15+ veri şartı, #10 için 20 alt küme şartı mevcut notlarda henüz karşılanmış görünmüyor.
+- `efsun-sayilar.md`'nin 6 Aralık çok açılı bölümünde Talha'nın 10 fotoğrafının 10/10 açı etiketlendiği, tek kişilik saklı görünüm ölçümlerinin 5 fotoğraflı tabanla aynı kaldığı ve üst/alt görünümün yalnız PnP kamera pozu kullandığı bildiriliyor. Bu, çok açılı hattın çalıştığını gösterir; 4×15+ veri seti veya fotoğraf sayısı-hata eğrisi değildir.
+- 5 fotoğraflı hız tablosu eski API ölçümüdür; 10 görünüm ve yeni doku hattının süresi bu notlarda ölçülmüş değil. Yeni ölçüm yapılmadan demo süresi olarak kullanılmamalı.

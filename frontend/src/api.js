@@ -47,7 +47,7 @@ export async function getHealth() {
  *  detected_slot front|right45|left45|right90|left90|top|bottom|back|null, face_found, kind face|silhouette. */
 export async function checkPhoto(file, slot = null) {
   if (USE_MOCK) {
-    return { slot, ok: true, face_found: true, kind: 'face', detected_slot: slot ?? 'front', yaw_deg: null,
+    return { slot, ok: true, mock: true, face_found: true, kind: 'face', detected_slot: slot ?? null, yaw_deg: null,
       pitch_deg: null, roll_deg: null, blur: null, brightness: null, face_ratio: null, neutral: true, warnings: [] }
   }
   const fd = new FormData()
@@ -100,7 +100,12 @@ export async function fetchArrayBuffer(url) {
 
 /** §12.1 — teslim paketi. changes: §12.7; paftaPdfBase64: isteğe bağlı. */
 export async function exportPackage(jobId, changes, paftaPdfBase64 = null) {
-  if (USE_MOCK) return { zip_url: null, files: ['kisi1_original.glb', 'kisi1_changes.json'], mock: true }
+  if (USE_MOCK) {
+    const subject = changes.subject ?? 'kisi1'
+    const files = [`${subject}_original.glb`, `${subject}_changes.json`]
+    if (paftaPdfBase64) files.push(`${subject}_pafta.pdf`)
+    return { zip_url: null, files, mock: true }
+  }
   const res = await request(`/api/jobs/${jobId}/export`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
