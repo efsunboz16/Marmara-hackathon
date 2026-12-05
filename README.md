@@ -36,6 +36,7 @@ Model dosyaları `backend/models/` altına gider ve git'e girmez:
 - **`models/flame/`:** `flame2023_Open.pkl` ve `mediapipe_landmark_embedding.npz` (gerekli); `FLAME_masks.pkl` (isteğe bağlı).
   - Kayıt gerektirir, betik indirmez: [flame.is.tue.mpg.de](https://flame.is.tue.mpg.de) → Downloads'tan indirip zip içeriklerini bu klasöre koyun ya da takımdan elden alın.
   - Hugging Face vb. resmi olmayan kopyaları kullanmayın.
+- **`models/whenet/whenet.tflite`** (isteğe bağlı, 5 MB): yüzü görünmeyen fotoğraflarda baş pozu önseli. Kaynak: [nxp/whenet-imx](https://huggingface.co/nxp/whenet-imx/resolve/main/assets/quantized_tflite_model/whenet.tflite). Yoksa hat çalışır, arka/üst fotoğrafların açısı daha zor bulunur.
 - **Doku için `xatlas` paketi şart** (`requirements.txt` içinde). Eksikse doku sessizce düz renge düşer (`TEXTURE_FAILED` uyarısı). Kontrol: `python -c "import xatlas"`.
 
 > PowerShell "running scripts is disabled" hatası verirse bir kez şunu çalıştırın:
@@ -115,12 +116,16 @@ Tarayıcı (React + three.js)                         Backend (FastAPI, tek iş�
 | MediaPipe Face Landmarker (`face_landmarker.task`) | 478 yüz noktası, poz, iris | Apache-2.0 | ✅ Evet |
 | MediaPipe kanonik yüz modeli (`canonical_face_model.obj`) | Level 0 yedek ağı | Apache-2.0 | ✅ Evet |
 | MediaPipe Selfie Segmenter (`selfie_segmenter.tflite`) | Profil fotoğrafında kişi maskesi; doku maskesi | Apache-2.0 | ✅ Evet |
+| WHENet baş pozu (`whenet.tflite`, NXP int8 dönüşümü) | Yüzü görünmeyen fotoğrafların (arka, üst) kaba açısı: siluet pozu aramasına başlangıç | Model BSD-3-Clause (Zhou & Gregson 2020, Huawei); NXP dönüşümü MIT | ⚠️ Kod/ağırlık lisansı evet; eğitim verisi araştırma amaçlı (aşağıda) |
 | ⚠️ **MediaPipe→FLAME nokta eşlemesi** (`mediapipe_landmark_embedding.npz`, FLAME sitesi) | MediaPipe noktalarının FLAME yüzeyine eşlenmesi (fit) | **Dosyada lisans belirtilmemiş** | ⚠️ **Belirsiz** |
 | **Karşılama yüz görseli** (`frontend/public/images/digital-face-preview.png`) | 3B yüz önizlemesi | Kullanıcı tarafından sağlanan ek; özgün kaynağı/lisansı belirtilmemiş | ⚠️ Kullanım izni doğrulanmalı |
 
 - **⚠️ Belirsiz lisans:** `mediapipe_landmark_embedding.npz` FLAME sitesinden indiriliyor ama sayfasında ya da dosyada lisans metni yok (ARCHITECTURE §10, §19).
   - Geliştirmede kullanılıyor ve burada işaretleniyor.
   - Ticari kullanım için yazılı izin alınmalı ya da kendi eşlememizle değiştirilmeli (B planı, ARCHITECTURE §9).
+- **WHENet eğitim verisi:** model 300W-LP ve CMU Panoptic ile eğitilmiş; NXP model sayfası 300W-LP'yi "yalnız ticari olmayan araştırma" verisi diye belirtiyor ([nxp/whenet-imx](https://huggingface.co/nxp/whenet-imx), [WHENet](https://github.com/Ascend-Research/HeadPoseEstimation-WHENet)).
+  - Ağırlıkların lisansı (BSD-3-Clause / MIT) ticari kullanıma izin veriyor; eğitim verisinin koşulunun ağırlıklara geçip geçmediği ticari kullanımdan önce hukuken netleştirilmeli.
+  - Model yoksa hat düşmez: yüzü görünmeyen fotoğraflar önselsiz aranır (daha yavaş, daha az isabetli).
 - **FLAME atfı:** T. Li, T. Bolkart, M. J. Black, H. Li, J. Romero. "Learning a model of facial shape and expression from 4D scans." ACM Transactions on Graphics (SIGGRAPH Asia), 2017. Model: https://flame.is.tue.mpg.de. Repodaki örnek kafa (`shared/mock/flame_mean_*`) FLAME ortalamasından türetilmiştir; ayrıntı [shared/mock/FLAME_ATTRIBUTION.md](shared/mock/FLAME_ATTRIBUTION.md).
 - **Doku fotoğraflardan gelir;** FLAME doku uzayı (BFM tabanlı, NC) kullanılmaz.
 
@@ -148,6 +153,7 @@ Sürüm ve lisanslar kurulu paketlerin kendi kayıtlarından (`pip` metadata, `n
 | trimesh | 5.2.2 | MIT |
 | xatlas | 0.0.11 | MIT |
 | onnxruntime-gpu | 1.32.0 | MIT |
+| ai-edge-litert (LiteRT; WHENet çalıştırıcısı) | 2.4.1 (`requirements.txt`) | Apache-2.0 |
 | FastAPI | 0.165.1 | MIT |
 | Uvicorn | 0.55.0 | BSD-3-Clause |
 | python-multipart | 0.0.34 | Apache-2.0 |
