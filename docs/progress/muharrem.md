@@ -1,7 +1,7 @@
 # Muharrem ilerleme notu
 
 ## Son güncelleme
-2026-12-05 22:45 (görev listesi: 12 araç Muharrem'e geri döndü, saç Efsun'a)
+2026-12-06 05:45 (araçlar brief + sponsor sunumu, level 0 uç kalkıklığı; görev listesi durumu güncel)
 
 ## Biten işler
 - K0: demo makinesinde (RTX 5060 Laptop) `pip install -r requirements.txt` + GPU testleri: torch cu130, onnxruntime-gpu `CUDAExecutionProvider`, MediaPipe Face Landmarker, trimesh GLB geri okuma (PR #9).
@@ -35,16 +35,17 @@
 ## Görev listesi (5 Ara 22:45 güncel; 6 Ara 07:30'dan sonra yeni özellik yok)
 Değişiklik: Talha'nın AI kotası bitiyor. **Muharrem'in listesinden Talha'ya geçen iş (12 araç) Muharrem'e geri döndü**; Talha'nın kendi işleri Talha'da kalıyor. **Saç Efsun'da.** `bake.py` kilidi kalktı (#52 kapandı).
 
-### Muharrem
-1. **Tarayıcı testi** (demo makinesi, `demo/yerel`, #54 dahil): kulak, kafa arkası, ense, çene altı, çift görüntü, burun araçları, "Fotoğrafla karşılaştır", süre.
-2. **12 burun aracı tek tek** (Talha'dan geri alındı): gerçek dokulu kafada her aracı uç değerlerde incele: bölge, yön, keskinlik (`npm run keskinlik`, hedef ≤ 12°, > 10° kenar ≤ 5), ölçülen = istenen. Uygulama/ölçüm `tools/noseTools.js`; bölge ve ağırlık değişikliği gerekirse Efsun'a (`pipeline/tools.py` `RADII_MM`, `SHAPES_MM`).
-3. ~~**`model_obj.zip` 404**~~ → düzeldi (`fix/model-obj-zip`): ilk istekte GLB'den OBJ + MTL + PNG + BENIOKU üretilir (`export/obj.py`, gerçek kafada ~0,8 sn, 5,4 MB), iş klasöründe saklanır, iş silinince gider.
-4. **Süre:** API'de doku 15-18 sn; API iş parçacığında `torch.get_num_threads()`; fit API altında CLI'dan ~1,5× yavaş.
-5. **Video:** API `video` alanını saklıyor ama hat kullanmıyor (`real.py` "video ✗", `backend/video.py` yok). En az uçtan uca yükleme denemesi; sonra eksik açıları videodan kare seçerek doldurma.
-6. **Gözler kötü görünüyor:** göz küresi dokusu / göz kapağı geçişi (`bake.py`).
-7. **Ense / çene altı:** teste göre (ense ortası yanlardan biraz koyu).
-8. **Level 0 (yedek yol):** `fallback.measurements` alın-burun açısı rhinion ile; `tip_rotation` 4 kişide burun-dudak açısını artırmıyor (yön/pivot ters olabilir).
-9. **PR #58 (Ramazan, karşılama + yükleme ekranı) incelemesi:** `App.jsx` ve `Upload.jsx` (Muharrem'in dosyaları) ile `App.css` değişiyor; main ile çakışma yok. Gerçek hatla bir kez denenmeli.
+### Muharrem (6 Ara 05:45 durumu)
+1. **Tarayıcı testi** (demo makinesi, `demo/yerel`): kulak, göz, kafa tepesi, ense, çene altı, burun araçları, "Fotoğrafla karşılaştır". **Açık: göz kontrolü kullanıcıda / Ramazan'da** (Claude görüntü açmıyor).
+2. ~~**12 burun aracı**~~ → ölçüldü (`scripts/tool_sharpness.py`, 5 kafa): hepsinde ölçülen = değer. Brief aralıkları korunuyor; uç genişliği ve kanat tabanı sponsor sunumundaki gibi alttan; sırt genişliği orta hattı oynatmıyor (`fix/araclar-sponsor`). Uç değerde 12°'yi aşanlar (13-15°): dorsal_hump −4, nasal_length +5, tip_projection ±4, tip_rotation ±15 (bölge Efsun'un `tools.py`'si).
+3. ~~`model_obj.zip` 404~~ → düzeldi.
+4. ~~**Süre**~~ → 9 fotoğraf API'de ~55 sn (PyTorch 4 iş parçacığı + tek çağrıda siluet çizimi, #96/#97).
+5. **Video:** API saklıyor, hat kullanmıyor (`real.py` "video ✗"). Kare seçimi P2, dondurmadan sonra yeni özellik sayılır.
+6. ~~**Gözler**~~ → göz küresi yalnız ön fotoğraftan (#94).
+7. **Ense / çene altı:** ölçüldü (çene altı yanaktan ~%30 koyu; ense ortası koyu), gözle bakılacak.
+8. ~~**Level 0**~~ → alın-burun açısı rhinion ile; uç kalkıklığı burun-dudak açısını değiştiriyor (`fix/araclar-sponsor`).
+9. ~~PR #58~~ → birleşti.
+10. ~~Sahte kulak (#94), kafa tepesi saç (#95)~~ → düzeldi.
 
 ### Talha (kendi işleri)
 - Pafta yeni dokulu kafayla; görüntüleyici yeniden gölgeleme (`ambient`, clamp 0,7-1,3); kaynak doğrulama ve cetvel ölçümleri (`talha.md` "Sıradaki işler"); sunum ve demo senaryosu.
@@ -97,3 +98,4 @@ Değişiklik: Talha'nın AI kotası bitiyor. **Muharrem'in listesinden Talha'ya 
 - **Efsun:** perspektif deneyi (yukarıda): 43 cm'de alar genişliği %8 / ~3 mm fazla. `devset/efsun_honor_*` telefoto seti EXIF'li (f35=80), yakın/uzak karşılaştırması için `efsun_0_on` (43 cm) ile eşleşiyor.
 - **Efsun:** level 0 meta'sı `topology.name = "mediapipe_face_468"`, `frame.aligned_to = "mediapipe_canonical"` (Frankfort değil). `fallback.make_tools` MediaPipe indeksleriyle aynı 12 aracı üretiyor; senin `tools.py` şemanla ayrışırsa söyle.
 - **Efsun (saç kabuğu düzgünlüğü, `fix/sac-kabugu-tepe`; Muharrem'in isteğiyle `pipeline/hair.py`'de ben değiştirdim):** Kullanıcı gözlemi: "kafa arkası çok geride, alın da geride". Yan fotoğraflara izdüşümle ölçüldü. Saçsız kafatası maskenin içinde kalıyor; fark saç kabuğundan. Fotoğraflar tepenin önünde 35-45 mm saç görüyor, ama iki dolgu üst üste (`SMOOTH = 2`) bunu 18-24 mm'ye eziyordu, kafa tepede arkaya yatmış görünüyordu. Değişiklik: `SMOOTH` 2 → 0,5; kabuk kesiminden sonraki ikinci dolgu `SMOOTH_REFILL = 0,25`. Gözlem birleştirme (medyan), görsel kabuk oylaması ve `HAIR_MAX_MM` aynı. Yan görünümlerde tepenin üst 60 mm'sinde ön/arka kenar hatası: Muharrem 9 foto 13,2 → 7,4 mm, Efsun 9 foto 9,3 → 5,8 mm. Saklı görünüm testi (Muharrem; sağ 90, sol 90, arka, sağ 50 sırayla dışarıda): siluet IoU ort. 0,945 → 0,949, en kötü 0,940 → 0,941, kenar hatası 8,7 → 7,8 px; arka 0,950 → 0,941 düştü, öteki üçü arttı. Kalan: sol 90'da tepenin arkası iki kişide de ~12-17 mm taşıyor. Bu görünüm ötekilerle çelişiyor ve tek oy kabuğu kesmiyor. Denenip bırakılanlar: "tek kamera kenarı görüyorsa 1 oy" (tepe çoğu görünümde siluette, etkisiz), gözlemde 30. yüzdelik (kötüleştirdi).
+- **Herkes (araçlar: brief + sponsor sunumu, level 0 uç kalkıklığı; `fix/araclar-sponsor`):** Aralıklar brief tablosunda kaldı (`docs/council/00-brief.md`; Vitest `BRIEF_RANGES`). Sponsor sunumundaki kaydırıcı uçları (kemer −8,3, sırt genişliği ±3,7) brief'i aşıyor; kemer −8,3'te 3 kafada 25-30° kırık ve 54-71 kenar çıktı ("aralık sonunda bile anatomik olarak makul burun" kuralı), bu yüzden alınmadı. (1) **Görünüm:** `tip_width` ve `alar_base_width` artık `bottom` (brief "Ön, alt" diyor; sunumun senaryosu alttan). Araç seçilince kamera alta geçer. (2) **Sırt genişliği:** yanal itme burun orta hattından uzaklıkla doğrusal büyüyor (x ölçekleme; ARCH §6 "orta hat w≈0"). Önce orta hat köşeleri de 1 mm kayıyor, iki yan birbirine geçiyordu. Orta hat ölçüm çiftinin ortası (gerçek yüz asimetrik), yarıçap 12 → 20 mm. 3 kafada +2'de en büyük açı artışı 7,5-8,7° → 6,6°, −2'de 12,0-13,1° → 11,2-12,4°; ölçülen = değer. (3) **Level 0 uç kalkıklığı:** 12 mm uç topu kolumellaya ulaşmıyordu, burun-dudak açısı ±15°'de hiç değişmiyordu. Şimdi 14 mm uç topu + kolumella 0,3: 3 kişide −16/+14-15° (FLAME hattı ±16°), ters üçgen 0 (önce +15'te 0-2). (4) **Level 0 alın-burun açısı** glabella-nasion-rhinion (FLAME hattı ve `measure.js` ile aynı; önce pronasale). **Talha:** `shared/mock/*_meta.json` yeniden üretildi (yalnız `view` ve `dorsal_width` yönleri değişti); 341 test geçiyor. **Efsun:** `pipeline/tools.py`'de iki satır (görünüm + sırt genişliği yönleri), kullanıcının onayıyla.
