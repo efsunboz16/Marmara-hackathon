@@ -363,11 +363,14 @@ for (const [fixture, metaFile, glbFile] of FIXTURES) {
         expect(measurements(base, meta).nasofrontal_deg).toBeCloseTo(angle(P('glabella'), P('nasion'), P('rhinion')), 1)
       })
 
-      it('kemer aracı alın-burun açısını değiştirir, burun-dudak açısını değiştirmez', () => {
+      // Kemer ucu değerin ~%40'ı kadar taşır (sponsor referansı, pipeline/tools.py hump_tip): kolumella da
+      // gelir, burun-dudak açısı yalnız biraz değişir; asıl etki alın-burun açısında.
+      it('kemer aracı alın-burun açısını belirgin, burun-dudak açısını az değiştirir', () => {
         const before = measurements(base, meta)
         const after = measurements(applyTools(base, meta, { dorsal_hump: 2 }), meta)
-        expect(Math.abs(after.nasofrontal_deg - before.nasofrontal_deg)).toBeGreaterThan(0.5)
-        expect(after.nasolabial_deg).toBeCloseTo(before.nasolabial_deg, 1)
+        const dFront = Math.abs(after.nasofrontal_deg - before.nasofrontal_deg)
+        expect(dFront).toBeGreaterThan(0.5)
+        expect(Math.abs(after.nasolabial_deg - before.nasolabial_deg)).toBeLessThan(Math.max(1.5, dFront / 2))
       })
 
       it('uç kalkıklığı burun-dudak açısını artırır', () => {

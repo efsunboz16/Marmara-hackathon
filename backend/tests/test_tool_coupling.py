@@ -81,12 +81,16 @@ def test_columella_moves_tip_less(head):
     assert 0.8 < D[L["pronasale"], 1] < 1.6
 
 
-def test_dorsal_hump_keeps_tip_and_radix(head):
-    """Kemer alma uç çıkıklığını ve kökü değiştirmez (klinik: uç kıkırdakları ve nasion ayrı yapılar)."""
+def test_dorsal_hump_brings_tip_back(head):
+    """Kemer alınınca uç değerin ~%40'ı kadar geri gelir (sponsor referans videosu: oran −1,4…−7,35 mm boyunca
+    sabit; septal açı ucun desteği, sırtla iner). Kök ve dudak yerinde; tepe tam değer kadar iner."""
     _, L, _, _ = head
     D = _apply(head, "dorsal_hump", -4)
-    for k in ("pronasale", "nasion", "columella"):
-        assert np.linalg.norm(D[L[k]]) < 0.05, k
+    assert D[L["pronasale"], 2] == pytest.approx(-1.6, abs=0.15)
+    assert np.linalg.norm(D[L["nasion"]]) < 0.05
+    assert np.linalg.norm(D[L["labrale_superius"]]) < 0.05
+    assert D[L["columella"], 2] < -1.0                       # uç lobülü bütün olarak geri gelir
+    assert np.linalg.norm(D[L["subnasale"]]) < 0.6          # kolumella tabanı neredeyse sabit
 
 
 def test_tip_base_rule_covers_rotation_and_length(head):
@@ -98,9 +102,9 @@ def test_tip_base_rule_covers_rotation_and_length(head):
 
 
 def test_upper_third_tools_stay_independent(head):
-    """Kemik/üst üçte bir araçları (kemer, kök, sırt genişliği) ucu ve kanadı oynatmaz: bağlı bölgeleri yok."""
+    """Kök ve sırt genişliği (kemik) ucu ve kanadı oynatmaz: bağlı bölgeleri yok."""
     _, L, tools, _ = head
-    for tid in ("dorsal_hump", "radix", "dorsal_width"):
+    for tid in ("radix", "dorsal_width"):
         t = next(x for x in tools if x["id"] == tid)
         assert not t.get("coupled"), tid
         D = _apply(head, tid, t["min"])

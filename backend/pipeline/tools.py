@@ -212,10 +212,14 @@ COUPLING = {
     "base_lobule": 0.35,
     # Kolumella göstermede uç (pronasale) kolumellayı bu oranda izler (eski ~0,67).
     "columella_tip": 0.4,
+    # Kemer → uç: sırt 1 mm inince uç 0,40 mm geri (sponsor referans videosu: oran −1,4…−7,35 mm boyunca sabit
+    # 0,33 yatay sırt kayması = 0,40 × değer; septal açı ucun desteğidir, sırtla iner).
+    "hump_tip": 0.40,
     # Supratip çukurunda uç ve altının izleme oranı (çukur septum açısında; eskiden uç ~0,7 oranında sürükleniyordu).
     "supratip_tip": 0.2,
 }
 ALAR_OWN = ("alar_base_width", "alar_flare", "deviation_correction")  # uç ↔ kanat kuralı dışı
+HUMP_PEAK = 0.33     # kemer tepesinin kök→uç eksenindeki yeri (sponsor videosu 0,37; 0,33 profil farkı en az, kırık ≤ 10°)
 LOBULE_MM = 22.0      # kanat lobülü bölgesi (alar_lateral çevresi, jeodezik)
 SUPRATIP_RAMP = 2.0   # supratip rampasının boyu (uç→supratip yüksekliğinin katı)
 TIP_LOBULE_MM = 16.0  # uç lobülü bölgesi (pronasale çevresi), kubbe dikişi bağlantısı için
@@ -230,7 +234,8 @@ RADII_MM = {
 
 
 def dorsum_weights(P: np.ndarray, L: dict[str, int], sag_n: np.ndarray, lat_full: float = 4.0,
-                   lat_zero_top: float = 12.0, lat_zero_bottom: float = 20.0, depth: float = 24.0):
+                   lat_zero_top: float = 12.0, lat_zero_bottom: float = 20.0, depth: float = 24.0,
+                   peak: float | None = None):
     """Sırt kemeri bölgesi: top değil, sırt boyunca uzanan yumuşak şerit. → (köşeler, ağırlıklar, probe köşesi).
 
     Klinik hedef: kemer alma kökten uca düz, pürüzsüz sırt çizgisi; kesit oval kalır (ters-V olmaz).
@@ -248,8 +253,15 @@ def dorsum_weights(P: np.ndarray, L: dict[str, int], sag_n: np.ndarray, lat_full
     s = ((P - nas) @ ax) / length
     line = nas + np.outer(np.clip(s, 0, 1) * length, ax)
     behind = (line - P) @ sag_n                                  # + : sırt çizgisinin gerisinde
-    u = np.clip(s, 0, 1)                                         # nasion ve uç sabit: probe doğrusu kaymaz
-    along = np.sin(np.pi * u) ** 2
+    if peak is None:
+        u = np.clip(s, 0, 1)                                     # nasion ve supratip sabit
+        along = np.sin(np.pi * u) ** 2
+    else:
+        # Tepe kök→uç ekseninde `peak` konumunda (sponsor referansı: 0,37); kökte ve uçta 0, eğim de 0.
+        prn = P[L["pronasale"]]
+        sp = np.clip(((P - nas) @ (prn - nas)) / float((prn - nas) @ (prn - nas)), 0, 1)
+        along = np.where(sp < peak, np.sin(0.5 * np.pi * sp / peak) ** 2,
+                         np.cos(0.5 * np.pi * (sp - peak) / (1 - peak)) ** 2)
     x = np.abs(P[:, 0])
     zero = lat_zero_top + (lat_zero_bottom - lat_zero_top) * np.clip(s, 0, 1)
     q = np.clip((x - lat_full) / np.maximum(zero - lat_full, 1e-6), 0, 1)
@@ -370,19 +382,26 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
                   LOBULE_MM)
     C = COUPLING
 
-    idx, w, hump = dorsum_weights(P, L, sag_n)
+    # Supratip yükseklik rampası: uç hizasında 0, supratip hizasında ve üstünde 1 (uç altındaki köşeler 0).
+    st_ramp = smoothstep((P[:, 1] - prn[1]) / max(SUPRATIP_RAMP * (P[L["supratip"], 1] - prn[1]), 1e-6))
+    # Uç lobülü alanı (uç çıkıklığı aracı; kemer de ucu bununla taşır).
+    idx, w = reg([L["pronasale"]], "tip_projection")
+    wt = field(idx, w) * (1 - (1 - C["projection_supratip"]) * st_ramp)
+
+    # Kemer: sırt şeridi (tepe kök→uç ekseninde HUMP_PEAK) + uç lobülü hump_tip oranında (sponsor referansı:
+    # sırt inince septal açı, yani ucun desteği de iner; uç kemerin ~%40'ı kadar geri gelir). Ölçüm: tepe köşesinin
+    # sırta dik mutlak inişi (eski "kök-uç doğrusuna uzaklık" uç oynayınca doğruyla birlikte kayıyordu).
+    idx, w, hump = dorsum_weights(P, L, sag_n, peak=HUMP_PEAK)
+    idx, w, dirs = compose([(field(idx, w), sag_n, 1.0), (wt, [0, 0, 1], C["hump_tip"])])
+    k = int(np.flatnonzero(idx == hump)[0])
+    dirs = dirs / float(w[k] * (dirs[k] @ sag_n))                 # tepe köşesinde sırta dik iniş = değer
     # Aralıklar brief'in "Burun araçları" tablosu (docs/council/00-brief.md; Vitest BRIEF_RANGES). Sponsor
     # sunumundaki kaydırıcı uçları (kemer −8,3, sırt genişliği ±3,7) brief'i aşıyor: kemer −8,3'te 3 kafada
     # 25-30° kırık, 54-71 kenar ("aralık sonunda bile anatomik olarak makul burun" kuralı). Görünümler sunumla aynı.
     add("dorsal_hump", "Burun sırtı kemeri", "temel", "mm", -4, 2, 0.1, "right90", "translate",
-        idx, w, [sag_n] * len(idx),
-        probe={"kind": "point_line_distance", "vertex": hump, "line": ["nasion", "pronasale"]})
+        idx, w, dirs,
+        probe={"kind": "displacement_along", "vertex": hump, "direction": r3(sag_n)})
 
-    # Supratip yükseklik rampası: uç hizasında 0, supratip hizasında ve üstünde 1 (uç altındaki köşeler 0).
-    st_ramp = smoothstep((P[:, 1] - prn[1]) / max(SUPRATIP_RAMP * (P[L["supratip"], 1] - prn[1]), 1e-6))
-
-    idx, w = reg([L["pronasale"]], "tip_projection")
-    wt = field(idx, w) * (1 - (1 - C["projection_supratip"]) * st_ramp)
     idx = np.flatnonzero(wt > 1e-3)
     w = wt[idx]
     add("tip_projection", "Burun ucu çıkıklığı", "temel", "mm", -4, 4, 0.1, "right90", "translate",
