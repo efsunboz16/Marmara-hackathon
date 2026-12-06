@@ -22,16 +22,22 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from errors import ApiError
-from export.obj import write_obj_zip
-from fallback import CANONICAL_PATH, LANDMARKER_PATH, NoFace, run_level0
-from jobs import JobManager
-from pipeline import run_pipeline
-from quality import PHOTO_SLOTS, REQUIRED_SLOTS, check_photo, validate_photo, validate_video
-from texture.bake import bake_texture
-from views import MAX_PHOTOS, MAX_TOTAL_BYTES, headpose_available, resolve as resolve_views
-
 load_dotenv()
+# PyTorch iş parçacığı: 32 çekirdekte varsayılan 16 iş parçacığı küçük problemlerde (5023 köşe, binlerce geri
+# yayılım) birbirini bekliyor. Muharrem 9 foto aynı iş: 16 → 188 sn, 8 → 67, 4 → 62, 2 → 66 sn. OpenMP/MKL
+# torch yüklenmeden ayarlanmalı (iş parçacığı sayısını işçi iş parçacığı da buradan alır); TORCH_THREADS ile değişir.
+TORCH_THREADS = int(os.getenv("TORCH_THREADS", "4"))
+for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_k, str(TORCH_THREADS))
+
+from errors import ApiError  # noqa: E402 — iş parçacığı ayarı önce
+from export.obj import write_obj_zip  # noqa: E402
+from fallback import CANONICAL_PATH, LANDMARKER_PATH, NoFace, run_level0  # noqa: E402
+from jobs import JobManager  # noqa: E402
+from pipeline import run_pipeline  # noqa: E402
+from quality import PHOTO_SLOTS, REQUIRED_SLOTS, check_photo, validate_photo, validate_video  # noqa: E402
+from texture.bake import bake_texture  # noqa: E402
+from views import MAX_PHOTOS, MAX_TOTAL_BYTES, headpose_available, resolve as resolve_views  # noqa: E402
 
 VERSION = "0.1.0"
 BASE = Path(__file__).resolve().parent
@@ -68,8 +74,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+def _torch_threads() -> None:
+    """İşçi iş parçacığında da TORCH_THREADS (torch yüklüyse; mock hatta torch yüklenmez)."""
+    import sys
+
+    if "torch" in sys.modules:
+        sys.modules["torch"].set_num_threads(TORCH_THREADS)
+
+
 def _runner(inputs, out_dir, options, on_stage):
     """Doku, iş başına yüklenen dosyaların tam çözünürlüğünden örneklenir (paths)."""
+    _torch_threads()
     return run_pipeline(inputs=inputs, out_dir=out_dir, options=options, on_stage=on_stage,
                         bake_texture=partial(bake_texture, paths=inputs))
 
