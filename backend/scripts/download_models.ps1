@@ -22,6 +22,10 @@ Get-Model "mediapipe/selfie_segmenter.tflite" "https://storage.googleapis.com/me
 # NXP'nin resmi Hugging Face deposu; model BSD-3-Clause, int8 donusum MIT (README lisans tablosu).
 # Yoksa hat dusmez, yuzsuz fotograflarin acisi onselsiz aranir.
 Get-Model "whenet/whenet.tflite" "https://huggingface.co/nxp/whenet-imx/resolve/main/assets/quantized_tflite_model/whenet.tflite"
+# Dokuda kulak piksellerini ayirmak icin yuz ayristirici (texture/bake.py, onnxruntime; ~340 MB).
+# jonathandinu/face-parsing (SegFormer-B5, CelebAMask-HQ): TICARI OLMAYAN arastirma/egitim lisansi, README'de isaretlenir.
+# Yoksa hat dusmez, kulak cevresi eski bant dolgusuyla doldurulur.
+Get-Model "face_parsing/model.onnx" "https://huggingface.co/jonathandinu/face-parsing/resolve/main/onnx/model.onnx"
 
 # 2) FLAME 2023 Open (CC-BY-4.0): kayit gerektirir, otomatik indirilmez.
 #    https://flame.is.tue.mpg.de -> Downloads -> FLAME 2023 Open, FLAME Vertex Masks, Mediapipe landmark embedding
