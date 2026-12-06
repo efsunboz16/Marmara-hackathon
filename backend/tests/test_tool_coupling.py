@@ -87,3 +87,28 @@ def test_dorsal_hump_keeps_tip_and_radix(head):
     D = _apply(head, "dorsal_hump", -4)
     for k in ("pronasale", "nasion", "columella"):
         assert np.linalg.norm(D[L[k]]) < 0.05, k
+
+
+def test_tip_base_rule_covers_rotation_and_length(head):
+    """Uç ↔ kanat kuralı tüm uç araçlarında: uç yukarı dönünce / burun kısalınca (uç tabana yaklaşır) kanat açılır."""
+    assert _alar_width_change(head, _apply(head, "tip_rotation", 15)) > 0.5
+    assert _alar_width_change(head, _apply(head, "tip_rotation", -15)) < -0.5
+    assert _alar_width_change(head, _apply(head, "nasal_length", -5)) > 0.4
+    assert _alar_width_change(head, _apply(head, "nasal_length", 5)) < -0.4
+
+
+def test_upper_third_tools_stay_independent(head):
+    """Kemik/üst üçte bir araçları (kemer, kök, sırt genişliği) ucu ve kanadı oynatmaz: bağlı bölgeleri yok."""
+    _, L, tools, _ = head
+    for tid in ("dorsal_hump", "radix", "dorsal_width"):
+        t = next(x for x in tools if x["id"] == tid)
+        assert not t.get("coupled"), tid
+        D = _apply(head, tid, t["min"])
+        assert np.linalg.norm(D[L["pronasale"]]) < 0.05 and abs(_alar_width_change(head, D)) < 0.05, tid
+
+
+def test_rotation_keeps_supratip_partly(head):
+    """Uç yukarı dönünce supratip uçtan az döner (septum açısı); sırta gömülme sınırlı."""
+    _, L, _, _ = head
+    D = _apply(head, "tip_rotation", 15)
+    assert np.linalg.norm(D[L["supratip"]]) < 0.8 * np.linalg.norm(D[L["pronasale"]])

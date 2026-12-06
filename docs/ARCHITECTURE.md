@@ -323,6 +323,7 @@ Süre tanımı (organizatöre sorulacak; varsayım): "Oluştur" düğmesine bas�
 - **Uygulama sırası sabittir ve her değişimde temelden hesaplanır:** symmetrize → tüm translate'ler toplanır → rotate'ler. Birikimli kayma yoktur.
 - **Değer = tepe yer değiştirmesi.** Her araçta "probe" (ölçüm) tanımı vardır; w = 1 olan köşede ölçülen nicelik kaydırıcı değerine eşittir. Arayüzde kaydırıcının yanında **geometriden ölçülen** değer gösterilir (kaydırıcının yankısı değil).
 - **Simetri:** yanal araçlarda `d_i = (sign(x_i) · 0,5, 0, 0)`, yani her taraf Δ/2, toplam genişlik değişimi Δ. Ayna çiftleri `meta.mirror` ile.
+- **Araçlar arası bağlantı (6 Ara):** bir araç burnun fiziksel olarak bağlı başka bir kısmını da oynatır. (1) Aracın kendi alanında: uç çıkıklığı ve kalkıklığında supratip %50 izler; supratip çukurunda uç %20, kolumellada uç %40; uç daraltma ucu 0,25 mm/mm öne; kanat tabanı lobülü ~%50 taşır. (2) Tek kural, isteğe bağlı `coupled` alanıyla: ucu kanat tabanına Δd yaklaştıran her araç her kanadı 0,33·Δd dışa açar (kanat boyu sabit; uç çıkıklığı, kalkıklığı, uzunluk, uç genişliği, kolumella, supratip). `coupled = {vertices, vectors}` aracın tipinden bağımsız `v' = v + değer · vektör` ekler. Kemik/üst üçte bir araçları (kemer, kök, sırt genişliği) ve kanadı kendisi tanımlayanlar (kanat tabanı, açıklığı, eğrilik) bağlanmaz. Kaynak: `pipeline/tools.py` `COUPLING`; ölçümler `docs/progress/muharrem.md`.
 - **Sınırlama:** değerler brief aralığına clamp. Her değişimden sonra ters dönmüş üçgen kontrolü (yüz normali işaret değişimi); varsa son geçerli değerde kalınır ve küçük bir uyarı gösterilir (Ramazan'ın D dalı).
 - **Normaller** her değişimde yeniden hesaplanır, ama `computeVertexNormals` **kullanılmaz**: UV dikişinde bölünmüş köşelerde kırık üretir. Normal topo (FLAME) yüzleri üzerinden topo köşelerine biriktirilir, normalize edilir ve `n[g] = topoN[glb_to_topo[g]]` ile GLB köşelerine dağıtılır (§18.4). UV değişmez, doku bozulmaz.
 - **Yerel burun çerçevesi** (backend hesaplar, `meta.nose_frame`): X = kafa çerçevesinin X'i (kişinin solu); sırt ekseni s = normalize(pronasale − nasion); sagital normal n_s = normalize(X × s) yönü öne bakacak şekilde.
@@ -736,6 +737,7 @@ Uzunluklar mm, açılar derece, koordinatlar kafa çerçevesinde (§8.11). Köş
 }
 ```
 Sayılar yer tutucudur. `probe.kind` değerleri: `displacement_along` (`vertex`, `direction`), `point_line_distance`, `pair_distance` (`vertices: [i, j]`), `angle_about_pivot`, `asymmetry` (eğrilik), `axis_length` (`from`, `to`).
+`coupled` (her araçta; `null` ya da `{vertices, vectors, rule, per_unit_tip_base_mm}`): bağlı bölge, değer başına yer değiştirme (mm/birim), aracın tipinden bağımsız eklenir (§6 "Araçlar arası bağlantı"). Ölçüm köşesine dokunmaz.
 `input_cameras`: örtüşme modu için (fotoğraf tarayıcı belleğinden gelir, sunucudan indirilmez).
 
 ### 12.6 Standart görünümler

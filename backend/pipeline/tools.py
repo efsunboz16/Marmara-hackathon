@@ -200,9 +200,9 @@ SMOOTH_ITERS: dict[str, int] = {"radix": 8, "supratip_break": 8}
 # doğrusal olarak eklenir (değer × katsayı); kaydırıcı değeri = ölçülen sözleşmesi bozulmaz (ölçüm köşesi
 # bağlantıdan etkilenmez). Gerekçe ve ölçümler: docs/progress/muharrem.md "araç bağlantıları".
 COUPLING = {
-    # Uç çıkıklığı ↔ kanat açıklığı (tripod: kanat boyu sabit; uç geri gelince kanat yaya döner, dışa açılır;
-    # öne çıkınca gerilir, daralır). mm/mm, her kanat için.
-    "projection_flare": -0.25,
+    # Uç ↔ kanat (tüm araçlar; make_tools sonundaki kural): uç-kanat tabanı mesafesi 1 mm kısalınca her kanat
+    # 0,33 mm dışa açılır (kanat boyu sabit). Uç çıkıklığı −4 mm'de mesafe −3,0 → kanat genişliği +2,0 mm.
+    "tip_base_flare": 0.33,
     # Uç çıkıklığında supratip (septum açısı, uç kıkırdağı değil) ucu kısmen izler: uç öne çıkınca supratip
     # kırılması belirginleşir. 1 = tam izler (eski davranış 0,95).
     "projection_supratip": 0.5,
@@ -215,6 +215,7 @@ COUPLING = {
     # Supratip çukurunda uç ve altının izleme oranı (çukur septum açısında; eskiden uç ~0,7 oranında sürükleniyordu).
     "supratip_tip": 0.2,
 }
+ALAR_OWN = ("alar_base_width", "alar_flare", "deviation_correction")  # uç ↔ kanat kuralı dışı
 LOBULE_MM = 22.0      # kanat lobülü bölgesi (alar_lateral çevresi, jeodezik)
 SUPRATIP_RAMP = 2.0   # supratip rampasının boyu (uç→supratip yüksekliğinin katı)
 TIP_LOBULE_MM = 16.0  # uç lobülü bölgesi (pronasale çevresi), kubbe dikişi bağlantısı için
@@ -330,7 +331,7 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
             "step": step, "view": view, "type": typ,
             "vertices": [int(i) for i in idx], "weights": [round(float(a), 4) for a in w],
             "directions": None if dirs is None else [r3(d) for d in dirs],
-            "pivot": None if pivot is None else r3(pivot), "axis": axis, "probe": probe,
+            "pivot": None if pivot is None else r3(pivot), "axis": axis, "probe": probe, "coupled": None,
         })
 
     lateral = lambda idx: [[0.5 * np.sign(P[i, 0]) if abs(P[i, 0]) > 1e-6 else 0.0, 0, 0] for i in idx]  # noqa: E731
@@ -382,14 +383,20 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
 
     idx, w = reg([L["pronasale"]], "tip_projection")
     wt = field(idx, w) * (1 - (1 - C["projection_supratip"]) * st_ramp)
-    idx, w, dirs = compose([(wt, [0, 0, 1], 1.0), (lobule, side, C["projection_flare"])])
+    idx = np.flatnonzero(wt > 1e-3)
+    w = wt[idx]
     add("tip_projection", "Burun ucu çıkıklığı", "temel", "mm", -4, 4, 0.1, "right90", "translate",
-        idx, w, dirs,
+        idx, w, [[0, 0, 1]] * len(idx),
         probe={"kind": "displacement_along", "vertex": L["pronasale"], "direction": [0, 0, 1]})
 
     pivot = (lat("l") + lat("r")) / 2
     pivot[1] = sn[1]
     idx, w = reg([L["pronasale"]], "tip_rotation")
+    # Supratip (septum açısı) uç lobülüyle tam dönmez: uç çıkıklığındaki gibi kısmen izler (yoksa uç yukarı
+    # dönünce supratip sırta ~4 mm gömülüyordu).
+    wr = field(idx, w) * (1 - (1 - C["projection_supratip"]) * st_ramp)
+    idx = np.flatnonzero(wr > 1e-3)
+    w = wr[idx]
     add("tip_rotation", "Burun ucu kalkıklığı", "temel", "deg", -15, 15, 0.5, "right90", "rotate",
         idx, w, pivot=pivot, axis=[-1, 0, 0],
         probe={"kind": "angle_about_pivot", "vertex": L["pronasale"]})
@@ -484,6 +491,30 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
     add("supratip_break", "Uç üstü çukurluğu", "ek", "mm", -2, 2, 0.1, "right45", "translate",
         idx, w, [n_st] * len(idx),
         probe={"kind": "displacement_along", "vertex": st, "direction": r3(n_st)})
+
+    # Uç ↔ kanat kuralı (tüm araçlar için tek fizik): kanat, uç lobülünü kanat tabanına bağlayan sabit boylu
+    # kıkırdak/deri yayıdır. Bir araç uç ile kanat tabanı (oluk) arasındaki mesafeyi Δd kadar kısaltırsa kanat
+    # yaya döner, dışa açılır; uzatırsa gerilir, daralır. Kanat lobülüne her yanda −k·Δd yanal kayma eklenir.
+    # Kanadı kendisi tanımlayan araçlar (taban, açıklık, eğrilik) hariç. Doğrusal: dönme aracında da Δd'nin
+    # aralık boyunca ortalama eğimi kullanılır (±15°'de iki yön farkı ~%15).
+    crease_l, crease_r = L["alar_crease_l"], L["alar_crease_r"]
+
+    def tip_base(Q):
+        return 0.5 * (np.linalg.norm(Q[L["pronasale"]] - Q[crease_l]) + np.linalg.norm(Q[L["pronasale"]] - Q[crease_r]))
+
+    d0 = tip_base(P)
+    for t in tools:
+        if t["id"] in ALAR_OWN:
+            continue
+        lo = tip_base(apply_tools_np(P, [t], {t["id"]: t["min"]}, mirror)) - d0
+        hi = tip_base(apply_tools_np(P, [t], {t["id"]: t["max"]}, mirror)) - d0
+        slope = (hi - lo) / (t["max"] - t["min"])                       # Δd / birim değer
+        if max(abs(lo), abs(hi)) < 0.2:                                  # aralık boyunca 0,2 mm altı: etkisiz
+            continue
+        vec = -C["tip_base_flare"] * slope * lobule[:, None] * side
+        keep = np.flatnonzero(np.abs(vec[:, 0]) > 1e-4)
+        t["coupled"] = {"vertices": [int(i) for i in keep], "vectors": [r3(v) for v in vec[keep]],
+                        "rule": "tip_base_flare", "per_unit_tip_base_mm": round(float(slope), 4)}
     return tools, dorsum, sag_n
 
 
@@ -531,6 +562,9 @@ def apply_tools_np(P: np.ndarray, tools: list[dict], values: dict, mirror=None) 
         elif t["type"] == "symmetrize" and mirror is not None:
             m = P[np.asarray(mirror)[idx]] * np.array([-1, 1, 1])
             out[idx] += (v / 100) * w[:, None] * (m - P[idx]) / 2
+        cp = t.get("coupled")
+        if cp:                                                           # bağlı bölge: değer × vektör (doğrusal)
+            out[np.array(cp["vertices"])] += v * np.array(cp["vectors"])
     return out
 
 
