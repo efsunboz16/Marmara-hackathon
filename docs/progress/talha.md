@@ -109,6 +109,8 @@
   - README lisans: yüz ayrıştırma (`jonathandinu/face-parsing`, #100) tabloya ⚠️ "ticari değil" ve model listesine eklendi (model kartından doğrulandı). **Sunum lisans slaydına da girmeli.**
   - Cerrahi eşlik önerileri (#91, Efsun) incelendi: mantık ve testler doğru. 5 kaynağın 5'i iddiayı destekliyor (özet/metinden doğrulandı: Unger 2012, Petroff 1991, Jeong 2024, Qaradaxi 2023, Foda 2001). Eksik künyeli 3 etiket tam künyeye çevrildi; kod değişmedi.
 
+- 6 Ara 09:30 (dal `fix/olcum-cizgileri-cokme`, hata düzeltme): "Ölçüm çizgileri"ne basınca uygulama çöküyordu (`ReferenceError: it is not defined`, `measureOverlay.js` `update`; #85'teki alttan etiket değişikliği). Tek satır düzeltme + `measureOverlay.test.js` (düzeltmesiz 3/3 kırmızı). Tarayıcıda FLAME ortalama kafada profil, alttan, yan yana ve kemer −2 mm denendi, hata yok.
+
 ## Yarım kalan iş
 - Yok.
 
