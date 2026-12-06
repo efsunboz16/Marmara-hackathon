@@ -21,7 +21,10 @@ MIN_HAIR_MM = 3.0       # gözlenen kalınlık medyanı bundan azsa kabuk yok (k
 SIL_COS = 0.35          # |normal · bakış| bundan küçükse köşe o kamerada siluette sayılır
 NAPE_MM = 10.0          # saç kulak memesinin bu kadar altına iner
 DOWN_NY = -0.35         # normali bundan aşağı bakan köşe ölçülmez (boyun/omuz maskesine yürür)
-SMOOTH = 2.0            # gözlem uyumu ↔ düzgünlük (Laplacian ağırlığı)
+SMOOTH = 0.5            # gözlem uyumu ↔ düzgünlük (Laplacian ağırlığı). 2,0 iken iki dolgu üst üste tepedeki
+                        # kalınlığı ~%40 eziyordu: önde kabarık saç 35-45 mm görülüp 18-24 mm kalıyor, yandan kafa
+                        # tepede arkaya yatmış görünüyordu (Muharrem 9 foto, yan görünüm tepe hatası 13,2 → 7,4 mm)
+SMOOTH_REFILL = 0.25    # görsel kabuk kesiminden sonraki ikinci dolgu (yalnız kesik kenarları yumuşatır)
 MASK_T = 0.5            # kişi olasılığı eşiği
 HULL_VOTES = 2          # bir nokta ancak bu kadar kamerada maske dışındaysa kesilir (≥ 3 kamera varken)
 HULL_TOL_MM = 2.0       # görsel kabuk toleransı (fit hatası, maske kenarı)
@@ -98,8 +101,9 @@ def _observe(V: np.ndarray, N: np.ndarray, sel: np.ndarray, v: HairView) -> tupl
     return cand[ok], mm[ok]
 
 
-def _fill(F: np.ndarray, n: int, sel: np.ndarray, idx: np.ndarray, obs: np.ndarray) -> np.ndarray:
-    """min Σ (x_i − o_i)² + SMOOTH Σ_kenar (x_a − x_b)²; saç dışı köşeler 0'da sabit."""
+def _fill(F: np.ndarray, n: int, sel: np.ndarray, idx: np.ndarray, obs: np.ndarray,
+          smooth: float = SMOOTH) -> np.ndarray:
+    """min Σ (x_i − o_i)² + smooth Σ_kenar (x_a − x_b)²; saç dışı köşeler 0'da sabit."""
     import scipy.sparse as sp
     from scipy.sparse.linalg import spsolve
 
@@ -111,7 +115,7 @@ def _fill(F: np.ndarray, n: int, sel: np.ndarray, idx: np.ndarray, obs: np.ndarr
     b = np.zeros(n)
     c[idx] = 1.0
     b[idx] = obs
-    M = (SMOOTH * Lap[h][:, h] + sp.diags(c[h])).tocsc()         # saç dışı x = 0 → sağ tarafa katkı yok
+    M = (smooth * Lap[h][:, h] + sp.diags(c[h])).tocsc()         # saç dışı x = 0 → sağ tarafa katkı yok
     x = np.zeros(n)
     x[h] = spsolve(M, b[h])
     return np.clip(x, 0.0, HAIR_MAX_MM)
@@ -171,6 +175,6 @@ def hair_shell(V_mm: np.ndarray, faces: np.ndarray, views: list[HairView]):
     x = _fill(F, len(V_mm), sel, idx, np.minimum(obs, HAIR_MAX_MM))
     lim = _hull_limit(V_mm, N, sel, x, views)                   # her kamerada maskenin içinde kal
     h = np.flatnonzero(sel)
-    x = np.minimum(_fill(F, len(V_mm), sel, h, lim[h]), lim)    # kesilen alanı yeniden düzgünleştir, sınırı aşma
+    x = np.minimum(_fill(F, len(V_mm), sel, h, lim[h], SMOOTH_REFILL), lim)   # kesik kenarı yumuşat, sınırı aşma
     info.update(applied=True, max_mm=round(float(x.max()), 1), mean_mm=round(float(x[sel].mean()), 1))
     return x[:, None] * N, info
