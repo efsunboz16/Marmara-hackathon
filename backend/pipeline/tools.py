@@ -200,7 +200,7 @@ RADII_MM = {
     # Araç keskinliği taraması (5 kafa: FLAME ortalama + 4 kişi; scripts/tool_sharpness.py ölçütü): yarıçap en büyük
     # yer değiştirmenin ~5-8 katı. Önceki değerler edge_graph 2× hatası yüzünden gerçekte yarı boydaydı.
     "dorsal_hump": 14, "tip_projection": 10, "tip_rotation": 36, "tip_width": 14, "alar_base_width": 20,
-    "dorsal_width": 12, "radix": 12, "nasal_length": 40, "columella_show": 22, "alar_flare": 12,
+    "dorsal_width": 20, "radix": 12, "nasal_length": 40, "columella_show": 22, "alar_flare": 12,
     "deviation_correction": 30, "supratip_break": 26,
 }
 
@@ -313,6 +313,9 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
     lateral = lambda idx: [[0.5 * np.sign(P[i, 0]) if abs(P[i, 0]) > 1e-6 else 0.0, 0, 0] for i in idx]  # noqa: E731
 
     idx, w, hump = dorsum_weights(P, L, sag_n)
+    # Aralıklar brief'in "Burun araçları" tablosu (docs/council/00-brief.md; Vitest BRIEF_RANGES). Sponsor
+    # sunumundaki kaydırıcı uçları (kemer −8,3, sırt genişliği ±3,7) brief'i aşıyor: kemer −8,3'te 3 kafada
+    # 25-30° kırık, 54-71 kenar ("aralık sonunda bile anatomik olarak makul burun" kuralı). Görünümler sunumla aynı.
     add("dorsal_hump", "Burun sırtı kemeri", "temel", "mm", -4, 2, 0.1, "right90", "translate",
         idx, w, [sag_n] * len(idx),
         probe={"kind": "point_line_distance", "vertex": hump, "line": ["nasion", "pronasale"]})
@@ -334,20 +337,26 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
     dl = nearest(P, [tw, tip_y, prn[2] - 4], face_side)
     dr = int(mirror[dl])
     idx, w = reg([dl, dr], "tip_width")
-    add("tip_width", "Burun ucu genişliği", "temel", "mm", -3, 1, 0.1, "front", "translate",
+    add("tip_width", "Burun ucu genişliği", "temel", "mm", -3, 1, 0.1, "bottom", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [dl, dr]})
 
     al, ar = L["alar_crease_l"], L["alar_crease_r"]
     idx, w = reg([al, ar], "alar_base_width")
-    add("alar_base_width", "Kanat tabanı genişliği", "temel", "mm", -4, 2, 0.1, "front", "translate",
+    add("alar_base_width", "Kanat tabanı genişliği", "temel", "mm", -4, 2, 0.1, "bottom", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [al, ar]})
 
     rh = pos("rhinion")
     wl = nearest(P, [5, rh[1], rh[2] - 3], face_side)
     wr = int(mirror[wl])
     idx, w = reg([wl, wr], "dorsal_width")
+    # Yanal itme burun orta hattından uzaklıkla doğrusal büyür (x ölçekleme; ARCHITECTURE §6: orta hat w≈0):
+    # sabit ±0,5 iken orta hat köşeleri de 1,85 mm kayıyor, iki yan birbirine geçiyordu. Orta hat çiftin ortası
+    # (gerçek yüz asimetrik, x=0 değil); ölçüm köşelerinde yön 0,5 kalır: ölçülen = değer. 3 kafada en büyük
+    # açı artışı +2'de 7,5-8,7° → 6,6°, −2'de 12,0-13,1° → 11,2-12,4°; ±3,7'de kırık kenar 5-8 → 2.
+    xm, xc = (P[wl, 0] + P[wr, 0]) / 2, max(abs(P[wl, 0] - P[wr, 0]) / 2, 1e-6)
+    dw_dirs = [[0.5 * float(np.sign(P[i, 0] - xm)) * min(1.0, abs(P[i, 0] - xm) / xc), 0, 0] for i in idx]
     add("dorsal_width", "Burun sırtı genişliği", "temel", "mm", -2, 2, 0.1, "front", "translate",
-        idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [wl, wr]})
+        idx, w, dw_dirs, probe={"kind": "pair_distance", "vertices": [wl, wr]})
 
     idx, w = reg([L["nasion"]], "radix")
     add("radix", "Burun kökü", "ek", "mm", -3, 3, 0.1, "right90", "translate",
