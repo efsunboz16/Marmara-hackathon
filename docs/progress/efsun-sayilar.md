@@ -133,6 +133,47 @@ değerlendirme için; hat açıyı kendisi buluyor.
 - Hedef 4 kişi × 15+ fotoğraftı; Talha'nın 10 fotoğrafıyla birlikte 4 kişi × 8-10 fotoğrafa ulaşıldı.
 - `etiketler.csv`'deki açılar hattın kendi tahmini, gerçek ölçüm değil. Bu yüzden poz doğruluğu için ayrıca kullanılmadı.
 
+## 1e. Dikey açı, yatık baş, arka plan, EXIF (6 Aralık 10:00-10:50, main `a892102`)
+Gerçek hat (dokusuz), 4 kişi. Ölçü: temiz kafayla fark, ölçek ve poz eşlendikten sonra (burun bölgesi ortalama mm).
+Ek olarak temiz fotoğraflarda kafa siluet IoU'su. Hat deterministik: aynı set iki kez → fark 0,00 mm.
+Deney betikleri repo dışında; yapay fotoğraflar EXIF'i (odak uzaklığı) koruyarak yazıldı.
+
+**Dikey açı (Talha, 10 fotoğraf).** Hepsi `refined`, çökme yok.
+| Set | Burun farkı (mm) | Ölçek | Not |
+|---|---|---|---|
+| standart 5 + üst + alt | 0,20 | 1,000 | eğik fotoğraf eklemek zarar vermiyor |
+| önsüz (iki 45° + iki profil) | 0,97 | 1,08 | `NO_FRONT`, `SCALE_SUSPECT`; alın-burun −1° |
+| üst fotoğraf ön yerine + yanlar | 1,13 | 1,05 | alın-burun −8° |
+| alt fotoğraf ön yerine + yanlar | 2,96 | 1,07 | `SCALE_SUSPECT` |
+| yalnız üst + iki 45° (profil yok) | 1,27 | 1,06 | alın-burun −11° |
+| üst + alt + arka (profil yok) | 1,97 | 1,04 | alın-burun −26°: profilsiz burun profili güvenilmez |
+
+**Yatık baş / telefon (roll).** Hepsi `refined`.
+| Set | Burun farkı (mm) | Burun-dudak açısı |
+|---|---|---|
+| hepsi +7° | 0,52 | −2,5° |
+| hepsi +15° | 0,88 | +2,7° |
+| hepsi −15° | 0,55 | −8,3° |
+| yalnız profiller +15° | 0,35 | +3,3° |
+| yalnız yüzler +15° | 0,74 | −0,4° |
+
+**EXIF yok** (aynı 5 fotoğraf, odak uzaklığı silinmiş; hat 26 mm varsayıyor, Talha'nın fotoğrafları 80 mm):
+`flame` (burun inceltme reddedildi), burun farkı 1,52 mm, siluet IoU 0,926 → 0,913. Yatıklıktan daha büyük etki.
+
+**Arka plan** (5 standart fotoğraf, kişi maskesiyle yeni arka plana yapıştırıldı). 16/16 `refined`, çökme yok,
+temiz fotoğraflarda IoU değişimi ≤ 0,01. Kontrol: aynı yapıştırma fotoğrafın kendi duvar rengine (yöntemin payı).
+| Arka plan | Burun farkı ort. (4 kişi, mm) | En büyük açı kayması (alın-burun / burun-dudak) |
+|---|---|---|
+| kontrol: kendi duvar rengi | 0,53 (0,36-0,65) | ≤3° / ≤9° |
+| kalabalık (renkli eşya) | 1,29 (1,06-1,54) | +25° (Ramazan) / +33° (Muharrem) |
+| ten renginde duvar | 1,12 (0,97-1,25) | +6° / +18° (Ramazan) |
+| arkada ikinci kişi | 1,57 (0,95-2,09) | +10° / −17°; Ramazan'da `PROFILE_REJECTED` |
+
+- Kalabalık arka plan burun profilini bozuyor: kişi maskesinin burun önündeki kenarı kayıyor, profil hizalaması onu izliyor.
+  Model yine `refined`, kabul testleri geçiyor; yani testler bu kaymayı yakalamıyor.
+- Sunumda: "düz duvar önünde çekim varsayılıyor; kalabalık arka planda burun profil açıları 25-30°'ye kadar kayabiliyor".
+- Düzeltme yolu (dondurmadan sonra): profil maskesini yüz ayrıştırıcıdan (SegFormer, dokuda zaten var) almak.
+
 ## 2. Hız (CPU, ısınmış sunucu, API üzerinden 5 fotoğraf)
 | Aşama | Demo makinesi (Muharrem, Ryzen 9 8940HX) | Geliştirme dizüstü (Efsun) |
 |---|---|---|
