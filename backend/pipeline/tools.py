@@ -196,6 +196,29 @@ SHAPES_MM: dict[str, tuple[float, float]] = {"tip_projection": (6.0, 32.0), "rad
 # (1'de kesme) yeni kırık açıyor; uç projeksiyonu/burun uzunluğu/kolumellada bölge burun deliğine giriyor: kapalı.
 SMOOTH_ITERS: dict[str, int] = {"radix": 8, "supratip_break": 8}
 
+# Araçlar arası bağlantı (klinik yumuşak doku davranışı). Her bağlantı ana aracın yer değiştirme alanına
+# doğrusal olarak eklenir (değer × katsayı); kaydırıcı değeri = ölçülen sözleşmesi bozulmaz (ölçüm köşesi
+# bağlantıdan etkilenmez). Gerekçe ve ölçümler: docs/progress/muharrem.md "araç bağlantıları".
+COUPLING = {
+    # Uç çıkıklığı ↔ kanat açıklığı (tripod: kanat boyu sabit; uç geri gelince kanat yaya döner, dışa açılır;
+    # öne çıkınca gerilir, daralır). mm/mm, her kanat için.
+    "projection_flare": -0.25,
+    # Uç çıkıklığında supratip (septum açısı, uç kıkırdağı değil) ucu kısmen izler: uç öne çıkınca supratip
+    # kırılması belirginleşir. 1 = tam izler (eski davranış 0,95).
+    "projection_supratip": 0.5,
+    # Uç daraltma (kubbe dikişleri) ucu biraz öne taşır: 1 mm daraltma → 0,25 mm çıkıklık.
+    "width_projection": -0.25,
+    # Kanat tabanı daralınca kanat lobülü de içe gelir (taban + lobül birlikte). Toplam takip ~0,25 → ~0,5.
+    "base_lobule": 0.35,
+    # Kolumella göstermede uç (pronasale) kolumellayı bu oranda izler (eski ~0,67).
+    "columella_tip": 0.4,
+    # Supratip çukurunda uç ve altının izleme oranı (çukur septum açısında; eskiden uç ~0,7 oranında sürükleniyordu).
+    "supratip_tip": 0.2,
+}
+LOBULE_MM = 22.0      # kanat lobülü bölgesi (alar_lateral çevresi, jeodezik)
+SUPRATIP_RAMP = 2.0   # supratip rampasının boyu (uç→supratip yüksekliğinin katı)
+TIP_LOBULE_MM = 16.0  # uç lobülü bölgesi (pronasale çevresi), kubbe dikişi bağlantısı için
+
 RADII_MM = {
     # Araç keskinliği taraması (5 kafa: FLAME ortalama + 4 kişi; scripts/tool_sharpness.py ölçütü): yarıçap en büyük
     # yer değiştirmenin ~5-8 katı. Önceki değerler edge_graph 2× hatası yüzünden gerçekte yarı boydaydı.
@@ -312,6 +335,40 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
 
     lateral = lambda idx: [[0.5 * np.sign(P[i, 0]) if abs(P[i, 0]) > 1e-6 else 0.0, 0, 0] for i in idx]  # noqa: E731
 
+    def ball(centers, r):
+        """Tüm köşeler için jeodezik Wendland ağırlığı (n,)."""
+        d = geodesic(g, centers, limit=r)
+        w = wendland(d / r)
+        w[~np.isfinite(d)] = 0.0
+        return w
+
+    def field(idx, w):
+        out = np.zeros(n)
+        out[idx] = w
+        return out
+
+    def compose(parts):
+        """Yer değiştirme alanlarını topla: parts = [(ağırlık (n,), yön (n,3)|(3,), katsayı)].
+        Ağırlık = parçaların en büyüğü (0-1, sözleşme), yön = toplam yer değiştirme / ağırlık."""
+        D = np.zeros((n, 3))
+        W = np.zeros(n)
+        for w, d, c in parts:
+            if not c:
+                continue
+            D += c * w[:, None] * np.broadcast_to(np.asarray(d, float), (n, 3))
+            W = np.maximum(W, w)
+        idx = np.flatnonzero((W > 1e-3) & (np.linalg.norm(D, axis=1) > 1e-6))
+        return idx, W[idx], D[idx] / W[idx, None]
+
+    def smoothstep(x):
+        x = np.clip(x, 0, 1)
+        return x * x * (3 - 2 * x)
+
+    side = np.sign(P[:, 0])[:, None] * np.array([[1.0, 0, 0]])   # her köşe kendi yanına yanal birim
+    lobule = ball([L.get("alar_lateral_l", L["alar_crease_l"]), L.get("alar_lateral_r", L["alar_crease_r"])],
+                  LOBULE_MM)
+    C = COUPLING
+
     idx, w, hump = dorsum_weights(P, L, sag_n)
     # Aralıklar brief'in "Burun araçları" tablosu (docs/council/00-brief.md; Vitest BRIEF_RANGES). Sponsor
     # sunumundaki kaydırıcı uçları (kemer −8,3, sırt genişliği ±3,7) brief'i aşıyor: kemer −8,3'te 3 kafada
@@ -320,9 +377,14 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
         idx, w, [sag_n] * len(idx),
         probe={"kind": "point_line_distance", "vertex": hump, "line": ["nasion", "pronasale"]})
 
+    # Supratip yükseklik rampası: uç hizasında 0, supratip hizasında ve üstünde 1 (uç altındaki köşeler 0).
+    st_ramp = smoothstep((P[:, 1] - prn[1]) / max(SUPRATIP_RAMP * (P[L["supratip"], 1] - prn[1]), 1e-6))
+
     idx, w = reg([L["pronasale"]], "tip_projection")
+    wt = field(idx, w) * (1 - (1 - C["projection_supratip"]) * st_ramp)
+    idx, w, dirs = compose([(wt, [0, 0, 1], 1.0), (lobule, side, C["projection_flare"])])
     add("tip_projection", "Burun ucu çıkıklığı", "temel", "mm", -4, 4, 0.1, "right90", "translate",
-        idx, w, [[0, 0, 1]] * len(idx),
+        idx, w, dirs,
         probe={"kind": "displacement_along", "vertex": L["pronasale"], "direction": [0, 0, 1]})
 
     pivot = (lat("l") + lat("r")) / 2
@@ -336,14 +398,24 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
     tip_y = prn[1] - 0.15 * (prn[1] - sn[1])
     dl = nearest(P, [tw, tip_y, prn[2] - 4], face_side)
     dr = int(mirror[dl])
+    def lateral_full(idx):
+        d = np.zeros((n, 3))
+        d[idx] = lateral(idx)
+        return d
+
     idx, w = reg([dl, dr], "tip_width")
+    idx, w, dirs = compose([(field(idx, w), lateral_full(idx), 1.0),
+                            (ball([L["pronasale"]], TIP_LOBULE_MM), [0, 0, 1], C["width_projection"])])
     add("tip_width", "Burun ucu genişliği", "temel", "mm", -3, 1, 0.1, "bottom", "translate",
-        idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [dl, dr]})
+        idx, w, dirs, probe={"kind": "pair_distance", "vertices": [dl, dr]})
 
     al, ar = L["alar_crease_l"], L["alar_crease_r"]
     idx, w = reg([al, ar], "alar_base_width")
+    wb = field(idx, w)
+    # Lobül bağlantısı tabanın kendi ağırlığının tamamlayanıyla: oluk (ölçüm çifti, w = 1) bağlantıdan etkilenmez.
+    idx, w, dirs = compose([(wb, lateral_full(idx), 1.0), (lobule * (1 - wb), 0.5 * side, C["base_lobule"])])
     add("alar_base_width", "Kanat tabanı genişliği", "temel", "mm", -4, 2, 0.1, "bottom", "translate",
-        idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [al, ar]})
+        idx, w, dirs, probe={"kind": "pair_distance", "vertices": [al, ar]})
 
     rh = pos("rhinion")
     wl = nearest(P, [5, rh[1], rh[2] - 3], face_side)
@@ -370,6 +442,13 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
 
     col = L["columella"]
     idx, w = reg([col], "columella_show")
+    wc = field(idx, w)
+    d_ct = geodesic(g, [col], limit=60)[L["pronasale"]]
+    if np.isfinite(d_ct) and wc[L["pronasale"]] > 1e-6:
+        keep = min(1.0, C["columella_tip"] / wc[L["pronasale"]])     # uçta kalan oran
+        wc *= 1 - (1 - keep) * ball([L["pronasale"]], 0.85 * d_ct)   # kolumellada (ölçüm) 0
+    idx = np.flatnonzero(wc > 1e-3)
+    w = wc[idx]
     add("columella_show", "Delikler arası köprü", "ek", "mm", -3, 3, 0.1, "right90", "translate",
         idx, w, [[0, -1, 0]] * len(idx),
         probe={"kind": "displacement_along", "vertex": col, "direction": [0, -1, 0]})
@@ -397,6 +476,11 @@ def make_tools(P: np.ndarray, faces: np.ndarray, L: dict[str, int], radii: dict 
     st = L["supratip"]
     n_st = unit(sag_n + np.array([0, 0.2, 0]))
     idx, w = reg([st], "supratip_break")
+    # Supratip çukuru septum açısında; uç (pronasale) ve altı yalnız supratip_tip oranında izler (eskiden ~0,7).
+    ws = field(idx, w) * (C["supratip_tip"] + (1 - C["supratip_tip"]) * st_ramp)
+    ws = np.minimum(ws / ws[st], 1.0)
+    idx = np.flatnonzero(ws > 1e-3)
+    w = ws[idx]
     add("supratip_break", "Uç üstü çukurluğu", "ek", "mm", -2, 2, 0.1, "right45", "translate",
         idx, w, [n_st] * len(idx),
         probe={"kind": "displacement_along", "vertex": st, "direction": r3(n_st)})

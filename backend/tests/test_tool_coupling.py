@@ -1,0 +1,89 @@
+"""Araçlar arası bağlantı (pipeline.tools COUPLING): FLAME ortalama kafada (shared/mock, yüz verisi yok)
+her bağlantı doğru yönde ve beklenen büyüklükte; kaydırıcı değeri = ölçülen sözleşmesi korunuyor."""
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+pytest.importorskip("scipy")
+trimesh = pytest.importorskip("trimesh")
+
+from pipeline.tools import apply_tools_np, make_tools  # noqa: E402
+
+MOCK = Path(__file__).resolve().parents[2] / "shared" / "mock"
+
+
+@pytest.fixture(scope="module")
+def head():
+    meta = json.loads((MOCK / "flame_mean_meta.json").read_text(encoding="utf-8"))
+    mesh = trimesh.load(MOCK / "flame_mean_head.glb", force="mesh", process=False)
+    g2t = np.asarray(meta["topology"]["glb_to_topo"])
+    P = np.zeros((meta["topology"]["n_vertices"], 3))
+    P[g2t] = np.asarray(mesh.vertices) * 1000.0
+    F = g2t[np.asarray(mesh.faces)]
+    F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]
+    L = {k: v["v"] for k, v in meta["landmarks"].items()}
+    tools, _, _ = make_tools(P, F, L, mirror=meta["mirror"])
+    return P, L, tools, meta["mirror"]
+
+
+def _apply(head, tid, v):
+    P, L, tools, mirror = head
+    return apply_tools_np(P, tools, {tid: v}, mirror) - P
+
+
+def _alar_width_change(head, D):
+    P, L, _, _ = head
+    a, b = L["alar_lateral_l"], L["alar_lateral_r"]
+    return float(np.linalg.norm((P[a] + D[a]) - (P[b] + D[b])) - np.linalg.norm(P[a] - P[b]))
+
+
+def test_deprojection_flares_alae(head):
+    """Uç geri gelince kanatlar dışa açılır, öne çıkınca daralır (kanat boyu sabit)."""
+    assert _alar_width_change(head, _apply(head, "tip_projection", -4)) == pytest.approx(2.0, abs=0.4)
+    assert _alar_width_change(head, _apply(head, "tip_projection", 4)) == pytest.approx(-2.0, abs=0.4)
+
+
+def test_projection_supratip_follows_partially(head):
+    """Uç öne çıkınca supratip yarı oranda izler: supratip kırılması belirginleşir."""
+    _, L, _, _ = head
+    D = _apply(head, "tip_projection", 4)
+    assert D[L["pronasale"], 2] == pytest.approx(4.0, abs=0.05)
+    assert 1.2 < D[L["supratip"], 2] < 3.4
+
+
+def test_tip_narrowing_adds_projection(head):
+    """Uç daraltma (kubbe dikişleri) ucu biraz öne taşır."""
+    _, L, _, _ = head
+    assert 0.4 < _apply(head, "tip_width", -3)[L["pronasale"], 2] < 1.0
+
+
+def test_alar_base_pulls_lobule(head):
+    """Kanat tabanı daralınca kanat lobülü yaklaşık yarı oranda içe gelir."""
+    w = _alar_width_change(head, _apply(head, "alar_base_width", -4))
+    assert -2.6 < w < -1.4
+
+
+def test_supratip_leaves_tip(head):
+    """Supratip çukuru uç ucunu sürüklemez (eskiden 2 mm'de 1,4 mm)."""
+    _, L, _, _ = head
+    for v in (-2, 2):
+        assert np.linalg.norm(_apply(head, "supratip_break", v)[L["pronasale"]]) < 0.5
+
+
+def test_columella_moves_tip_less(head):
+    """Kolumella göstermede uç kolumellanın ~%40'ını izler (eskiden ~%67)."""
+    _, L, _, _ = head
+    D = _apply(head, "columella_show", -3)
+    assert D[L["columella"], 1] == pytest.approx(3.0, abs=0.05)
+    assert 0.8 < D[L["pronasale"], 1] < 1.6
+
+
+def test_dorsal_hump_keeps_tip_and_radix(head):
+    """Kemer alma uç çıkıklığını ve kökü değiştirmez (klinik: uç kıkırdakları ve nasion ayrı yapılar)."""
+    _, L, _, _ = head
+    D = _apply(head, "dorsal_hump", -4)
+    for k in ("pronasale", "nasion", "columella"):
+        assert np.linalg.norm(D[L[k]]) < 0.05, k
