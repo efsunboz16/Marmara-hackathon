@@ -130,6 +130,9 @@ def _project_np(V, R, t, f, cx, cy):
     return np.stack([f * X[:, 0] / z + cx, f * X[:, 1] / z + cy], -1)
 
 
+MAX_CANVAS = 9   # _raster tuvali görüntünün en çok bu katı; ağ daha uzağa taşarsa üçgen başına çizim
+
+
 def _raster(tri_uv: np.ndarray, H: int, W: int) -> np.ndarray:
     """Üçgenlerin birleşimi (uint8 maske). Kenarlar tek polylines çağrısıyla, iç kısım dışarıdan taşma dolgusunun
     tümleyeni: üçgen başına fillConvexPoly döngüsü (9 fotoğrafta ~1500 çağrı × 7600 üçgen) 11,3 → 4,6 sn.
@@ -139,11 +142,24 @@ def _raster(tri_uv: np.ndarray, H: int, W: int) -> np.ndarray:
 
     if len(tri_uv) == 0:
         return np.zeros((H, W), np.uint8)
-    m = np.zeros((H + 2, W + 2), np.uint8)                 # 1 px çerçeve: dışarısı tek parça kalsın (boyun kenarda)
-    pts = np.round((tri_uv + 1.0) * 8).astype(np.int32)
+    # Tuval ağın tamamını içine alır (+1 px çerçeve): dışarısı tek parça, tek noktadan dolgu yeter. Görüntü
+    # boyutunda tuvalde ağ iki komşu kenardan taşınca (ör. sol + alt: yakın çekim, kesik profil) kenarı kesen
+    # çizgiler çerçeveyi bölüyor, o köşe içeri sayılıyordu.
+    finite = bool(np.isfinite(tri_uv).all())
+    lo = np.floor(tri_uv.reshape(-1, 2).min(0)).astype(int) if finite else np.zeros(2, int)
+    hi = np.ceil(tri_uv.reshape(-1, 2).max(0)).astype(int) if finite else np.zeros(2, int)
+    x0, y0 = min(0, int(lo[0])) - 1, min(0, int(lo[1])) - 1
+    x1, y1 = max(W, int(hi[0]) + 1) + 1, max(H, int(hi[1]) + 1) + 1
+    if not finite or (x1 - x0) * (y1 - y0) > MAX_CANVAS * H * W:   # ağ çok uzağa taşıyor: kesin (yavaş) yol
+        m = np.zeros((H, W), np.uint8)
+        for t in np.round(tri_uv * 8).astype(np.int32):
+            cv2.fillConvexPoly(m, t, 1, lineType=cv2.LINE_8, shift=3)
+        return m
+    m = np.zeros((y1 - y0, x1 - x0), np.uint8)
+    pts = np.round((tri_uv - np.array([x0, y0], float)) * 8).astype(np.int32)
     cv2.polylines(m, list(pts), True, 1, lineType=cv2.LINE_8, shift=3)
     cv2.floodFill(m, None, (0, 0), 2)
-    return (m[1:-1, 1:-1] != 2).astype(np.uint8)
+    return (m[-y0:-y0 + H, -x0:-x0 + W] != 2).astype(np.uint8)
 
 
 class _Target:
