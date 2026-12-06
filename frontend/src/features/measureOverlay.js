@@ -111,7 +111,8 @@ function makeLayer(mesh) {
     group,
     update(positions, meta) {
       for (const l of measurementLines(positions, meta)) {
-        const { lines, label } = item(l.id)
+        const it = item(l.id)
+        const { lines, label } = it
         const color = COLORS[l.status ?? 'none']
         // Kaydırıcı her oynadığında çağrılır: segment sayısı aynıysa tamponu yerinde güncelle
         // (setPositions her seferinde yeni GPU tamponu açar).
