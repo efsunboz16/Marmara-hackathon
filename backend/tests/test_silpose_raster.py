@@ -43,8 +43,21 @@ def test_raster_never_loses_pixels_on_scattered_triangles():
     rng = np.random.default_rng(1)
     tri = rng.uniform([5, 5], [120, 150], (300, 1, 2)) + rng.normal(0, 5, (300, 3, 2))
     a, b = _raster(tri, 160, 130), _reference(tri, 160, 130)
-    assert _interior_lost(a, b) == 0                 # kapalı boşluklar dolabilir ama iç piksel kaybolmaz
+    # kapalı boşluklar dolabilir; iç kayıp yalnız çok ince üçgende polylines ↔ fillConvexPoly yuvarlaması (1 px)
+    assert _interior_lost(a, b) <= 2
+    # kenara değen dağınık üçgenler dışarıyı bölüp köşeleri içeri saydırmamalı (eski hâli referansın 1,1 katı fazla)
+    assert ((a == 1) & (b == 0)).sum() <= 0.5 * b.sum()   # kapalı boşluklar: ~%29
 
 
 def test_raster_empty():
     assert _raster(np.zeros((0, 3, 2)), 5, 7).sum() == 0
+
+
+def test_raster_corner_outside_when_mesh_crosses_two_edges():
+    """Ağ sol ve alt kenardan taşınca sol-alt köşe dışarıda kalmalı (tek noktadan dolgu onu içeri sayıyordu)."""
+    tri = np.array([[[-20, 40], [90, 40], [40, 130]]], float)
+    m = _raster(tri, 100, 100)
+    ref = _reference(tri, 100, 100)
+    assert m[99, 0] == 0 and m[99, 99] == 0 and m[0, 0] == 0
+    assert m[50, 40] == 1
+    assert np.abs(m.astype(int) - ref).sum() <= 0.01 * m.size
