@@ -22,8 +22,8 @@ export const COMPANIONS = [
     text: 'Kemer alınınca sırtın üstü açılır ("open roof"); cerrah genelde osteotomiyle sırtı daraltır.',
     action: 'Burun sırtı genişliğine bak',
     sources: [
-      { label: 'Osteotomi derlemesi (PMC10901595)', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10901595/' },
-      { label: 'Plast Reconstr Surg 2023 (PMC10521777)', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10521777/' },
+      { label: 'Arch Plast Surg 2024;51(1):2-13', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10901595/' },
+      { label: 'Plast Reconstr Surg 2023;152(4):596e-602e', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10521777/' },
     ],
   },
   {
@@ -33,7 +33,7 @@ export const COMPANIONS = [
     text: 'Uç geri alındığında kanatların dışa açılması bilinen bir risktir; gerekirse kanat tabanı daraltılır.',
     action: 'Kanat açıklığına bak',
     sources: [
-      { label: 'JAMA Otolaryngol (alar setback)', url: 'https://jamanetwork.com/journals/jamaotolaryngology/fullarticle/482604' },
+      { label: 'Arch Otolaryngol Head Neck Surg 2001;127(11):1341-6', url: 'https://jamanetwork.com/journals/jamaotolaryngology/fullarticle/482604' },
     ],
   },
 ]

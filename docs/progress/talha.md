@@ -1,7 +1,7 @@
 # Talha ilerleme notu
 
 ## Son güncelleme
-2026-12-06 02:00 (karne fotoğraf başına; WHENet bulgusu)
+2026-12-06 08:30 (README veri silme; cerrahi eşlik incelemesi)
 
 ## Biten işler
 - K0: Geliştirme seti fotoğrafları çekildi (repo dışı), Efsun'da.
@@ -104,6 +104,10 @@
   - Her giriş fotoğrafı: açı etiketi, tür (yüz/profil/siluet), ölçü ve durum. Yüz: nokta hatası (px). Profil: profil hatası (mm) + siluet. Siluet (arka/üst): siluet IoU + kenar hatası (siluet fit'i sonrası). Üstten/alttan yüz: "kamera bulundu". Kullanılmayan: nedeni (iş durumundan).
   - Fit hatasıdır (fotoğraf modele girdi). Altında not: bağımsız doğruluk saklı görünüm testinde (sunum). Her işte saklı test yapılmadı: fotoğraf başına kafa yeniden kurulur (10 fotoğrafta ~5 dk).
   - Tarayıcıda gerçek raporlarla denendi (bu makinede üretilen etiketsiz koşular).
+- 6 Ara 08:30 (dal `docs/readme-veri-silme`, dondurma sonrası belge/cila):
+  - README "Kişisel veri → Üretilen modeller": "Yeni kişi" DELETE, `JOB_TTL_HOURS` (6 sa), açılışta temizlik (`PURGE_ON_START`), `scripts/purge_data.ps1`, demo için önceden hazırlanan iş uyarısı (Muharrem'in notu).
+  - README lisans: yüz ayrıştırma (`jonathandinu/face-parsing`, #100) tabloya ⚠️ "ticari değil" ve model listesine eklendi (model kartından doğrulandı). **Sunum lisans slaydına da girmeli.**
+  - Cerrahi eşlik önerileri (#91, Efsun) incelendi: mantık ve testler doğru. 5 kaynağın 5'i iddiayı destekliyor (özet/metinden doğrulandı: Unger 2012, Petroff 1991, Jeong 2024, Qaradaxi 2023, Foda 2001). Eksik künyeli 3 etiket tam künyeye çevrildi; kod değişmedi.
 
 ## Yarım kalan iş
 - Yok.

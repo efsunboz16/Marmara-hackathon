@@ -39,6 +39,7 @@ Model dosyaları `backend/models/` altına gider ve git'e girmez:
   - Hugging Face vb. resmi olmayan kopyaları kullanmayın.
 - **`models/whenet/whenet.tflite`** (5 MB, betik indirir): yüzü görünmeyen fotoğraflarda baş pozu. Kaynak: [nxp/whenet-imx](https://huggingface.co/nxp/whenet-imx/resolve/main/assets/quantized_tflite_model/whenet.tflite).
   - **Toplu (etiketsiz) yüklemede fiilen gerekli.** Yoksa hat çalışır ama 90° profil fotoğrafları "profil" değil "siluet" sayılır: profil hizalaması ve burun profili ölçümü yapılmaz, açı yanlış bulunabilir (Talha'nın sol profili −126°). Uyarı çıkmaz. Etiketli yüklemede (ön, sağ 45, …) gerekmez.
+- **`models/face_parsing/model.onnx`** (isteğe bağlı, ~340 MB, betik indirir): dokuda kulak piksellerini bulan yüz ayrıştırıcı. Kaynak: [jonathandinu/face-parsing](https://huggingface.co/jonathandinu/face-parsing). Yoksa hat çalışır; kulak çevresinde hayalet kulak izi kalabilir. **Ticari olmayan lisans** (aşağıda).
 - **Doku için `xatlas` paketi şart** (`requirements.txt` içinde). Eksikse doku sessizce düz renge düşer (`TEXTURE_FAILED` uyarısı). Kontrol: `python -c "import xatlas"`.
 
 > PowerShell "running scripts is disabled" hatası verirse bir kez şunu çalıştırın:
@@ -119,6 +120,7 @@ Tarayıcı (React + three.js)                         Backend (FastAPI, tek iş�
 | MediaPipe kanonik yüz modeli (`canonical_face_model.obj`) | Level 0 yedek ağı | Apache-2.0 | ✅ Evet |
 | MediaPipe Selfie Segmenter (`selfie_segmenter.tflite`) | Profil fotoğrafında kişi maskesi; doku maskesi | Apache-2.0 | ✅ Evet |
 | WHENet baş pozu (`whenet.tflite`, NXP int8 dönüşümü) | Yüzü görünmeyen fotoğrafların (arka, üst) kaba açısı: siluet pozu aramasına başlangıç | Model BSD-3-Clause (Zhou & Gregson 2020, Huawei); NXP dönüşümü MIT | ⚠️ Kod/ağırlık lisansı evet; eğitim verisi araştırma amaçlı (aşağıda) |
+| ⚠️ **Yüz ayrıştırma** (`jonathandinu/face-parsing`, SegFormer-B5, CelebAMask-HQ ile eğitilmiş; ONNX) | Dokuda kulak piksellerini bulur; fotoğraftaki kulak kafa derisine basılmaz (isteğe bağlı) | **Yalnız ticari olmayan araştırma ve eğitim** (model kartı; SegFormer kodu ve CelebAMask-HQ koşullarıyla uyumlu) | ❌ **Hayır** (aşağıda) |
 | ⚠️ **MediaPipe→FLAME nokta eşlemesi** (`mediapipe_landmark_embedding.npz`, FLAME sitesi) | MediaPipe noktalarının FLAME yüzeyine eşlenmesi (fit) | **Dosyada lisans belirtilmemiş** | ⚠️ **Belirsiz** |
 | **Karşılama yüz görseli** (`frontend/public/images/digital-face-preview.png`) | 3B yüz önizlemesi | Kullanıcı tarafından sağlanan ek; özgün kaynağı/lisansı belirtilmemiş | ⚠️ Kullanım izni doğrulanmalı |
 
@@ -128,6 +130,9 @@ Tarayıcı (React + three.js)                         Backend (FastAPI, tek iş�
 - **WHENet eğitim verisi:** model 300W-LP ve CMU Panoptic ile eğitilmiş; NXP model sayfası 300W-LP'yi "yalnız ticari olmayan araştırma" verisi diye belirtiyor ([nxp/whenet-imx](https://huggingface.co/nxp/whenet-imx), [WHENet](https://github.com/Ascend-Research/HeadPoseEstimation-WHENet)).
   - Ağırlıkların lisansı (BSD-3-Clause / MIT) ticari kullanıma izin veriyor; eğitim verisinin koşulunun ağırlıklara geçip geçmediği ticari kullanımdan önce hukuken netleştirilmeli.
   - Model yoksa hat düşmez ama etiketsiz yüklemede profil hizalaması kaybolur (yukarıda, `models/whenet/`).
+- **⚠️ Yüz ayrıştırma (ticari değil):** model kartı kullanımı "ticari olmayan araştırma ve eğitim amaçlı" diye sınırlıyor ([jonathandinu/face-parsing](https://huggingface.co/jonathandinu/face-parsing)). Hackathon demosu bu kapsamda; brief ticari olmayanların burada işaretlenmesini istiyor.
+  - Bileşen isteğe bağlı: model dosyası yoksa doku eski kulak arkası dolgusuyla üretilir, çekirdek hat aynen çalışır (ARCHITECTURE §10).
+  - Ticari kullanımda kaldırılmalı ya da ticari lisanslı bir ayrıştırıcıyla değiştirilmeli.
 - **FLAME atfı:** T. Li, T. Bolkart, M. J. Black, H. Li, J. Romero. "Learning a model of facial shape and expression from 4D scans." ACM Transactions on Graphics (SIGGRAPH Asia), 2017. Model: https://flame.is.tue.mpg.de. Repodaki örnek kafa (`shared/mock/flame_mean_*`) FLAME ortalamasından türetilmiştir; ayrıntı [shared/mock/FLAME_ATTRIBUTION.md](shared/mock/FLAME_ATTRIBUTION.md).
 - **Doku fotoğraflardan gelir;** FLAME doku uzayı (BFM tabanlı, NC) kullanılmaz.
 
@@ -173,9 +178,12 @@ Brief gereği yüz fotoğrafları yalnız bu etkinlik içindir; paylaşılmaz, i
 - **Fotoğraflar:**
   - Sunucuda yalnız iş süresince `backend/data/uploads/<iş>` klasöründe durur; iş bitince silinir (`jobs.py`).
   - Tarayıcıda örtüşme modu için bellekte tutulur; sunucuya ayrıca gönderilmez.
-- **Üretilen modeller:**
-  - `backend/data/outputs/<iş>` klasöründe kalır; `DELETE /api/jobs/{id}` ile silinir.
-  - Etkinlik sonunda `backend/data/` klasörü bütünüyle silinmelidir.
+- **Üretilen modeller** (dokulu kafa da yüz verisidir): `backend/data/outputs/<iş>` klasöründe durur ve şu durumlarda silinir:
+  - Arayüzde "Yeni kişi"ye basınca (`DELETE /api/jobs/{id}`).
+  - İş bittikten en geç 6 saat sonra (`JOB_TTL_HOURS`; `0` = süresiz).
+  - Backend her açıldığında önceki çalışmadan kalan iş klasörleri silinir (`PURGE_ON_START=0` ile kapatılır, elle inceleme için).
+  - Etkinlik sonunda: backend'i durdurup `backend` klasöründe `powershell -ExecutionPolicy Bypass -File scripts\purge_data.ps1` (yüklemeler, kafalar, teslim paketleri; modeller ve kod kalır).
+  - **Demo için:** önceden hazırlanmış iş, backend'in son açılışından sonra ve 6 saat içinde üretilmeli ya da `.env`'de `JOB_TTL_HOURS=0`.
 - **Git:**
   - `.gitignore`, `*.jpg`, `*.png`, `*.heic`, `*.mp4`, `*.mov`, `*.glb` (örnek kafalar hariç), `data/` ve `backend/outputs/` dosyalarını dışlar.
   - Gerçek kişi modeli ve fotoğrafı repoya girmez; geliştirme seti repo dışında tutulur.
