@@ -57,7 +57,7 @@ export async function checkPhoto(file, slot = null) {
 }
 
 /** §12.3 + §9.1 — files: {photos?: File[] (açısız, 1-24; açıyı sunucu bulur), front?, right45?, left45?,
- *  right90?, left90?, video?}. photos yoksa front/right45/left45 zorunlu. options: {known_ipd_mm?, subject_label?}
+ *  right90?, left90?, video?}. photos ve video yoksa front/right45/left45 zorunlu. options: {known_ipd_mm?, subject_label?}
  *  İş durumunda views_used: [{name, file, kind, yaw_deg, pitch_deg, side, slot, used, reason}]. */
 export async function createJob(files, options = {}) {
   if (USE_MOCK) return mockCreate()

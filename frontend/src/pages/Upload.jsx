@@ -156,7 +156,8 @@ export default function Upload({ onDone }) {
   const cov = coverage(items, files)
   const bulkReady = items.length > 0 && !cov.pending && cov.hasFace // toplu: en az bir yüz yeter, eksik açı uyarıdır
   const checking = SLOTS.some((s) => files[s.id] && checks[s.id] === null)
-  const canSubmit = (USE_MOCK || bulkReady || missing.length === 0) && !blocked && !cov.pending && !checking && !job
+  // video varsa eksik açıları (yalnız video ise bütün açıları) sunucu karelerinden seçer (backend/video.py)
+  const canSubmit = (USE_MOCK || bulkReady || missing.length === 0 || !!video) && !blocked && !cov.pending && !checking && !job
 
   const submit = async () => {
     setError(null)

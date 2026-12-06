@@ -263,3 +263,86 @@ def resolve(inputs: dict[str, Path], labels: dict[str, str] | None = None, measu
                                     "değil; bu fotoğrafların açısı kabaca bulunur, profil ve arka hizası kayabilir. "
                                     "Kurulum: backend/scripts/download_models.ps1."})
     return out, views_used, warnings
+
+
+def add_video_frames(inputs: dict[str, Path], labels: dict[str, str], measure=measure_photo, sample=None,
+                     right_sign: float | None = None) -> tuple[dict, dict, list[dict]]:
+    """İşte video varsa seçilen kareleri pNN fotoğrafı olarak ekler (video.py). → (girdiler, etiketler, uyarılar).
+    Fotoğraf/yuva varsa yalnız onların kapsamadığı yuvalar doldurulur; yoksa her 15° yaw dilimine bir kare.
+    Bozuk ya da yüzsüz video işi düşürmez (fotoğraf yoksa NO_FACE)."""
+    vid = inputs.get("video")
+    if vid is None:
+        return inputs, labels, []
+    from video import lens_f35, photo_f35, pick_bins, pick_missing, sample_frames, write_frame   # noqa: PLC0415
+
+    rs = _right_sign() if right_sign is None else right_sign
+    if sample is None:
+        from quality import _LMK_LOCK, _landmarker   # noqa: PLC0415
+
+        def detect(rgb):
+            with _LMK_LOCK:
+                return _landmarker().detect(rgb)
+
+        def sample(p):
+            return sample_frames(p, detect)
+    photo_keys = sorted(k for k in inputs if PHOTO_KEY.match(k))
+    given = [s for s in PHOTO_SLOTS if s in inputs]
+    missing = None
+    if photo_keys or given:
+        covered = set(given)
+        for k in photo_keys:
+            try:
+                covered.add(label(measure(inputs[k]), rs))
+            except BadPhoto:
+                pass
+        missing = [s for s in PHOTO_SLOTS if s not in covered]
+        if not missing:          # video çözülmez (4K'da ~10 sn): tam fotoğraf seti videoyla da aynı süre
+            return inputs, labels, [{"code": "VIDEO_UNUSED", "severity": "info",
+                                     "message": "Fotoğraflar bütün açıları kapsıyor; video kullanılmadı."}]
+    try:
+        frames = sample(vid)
+    except Exception:  # noqa: BLE001 — çözülemeyen video: fotoğraflarla devam
+        frames = []
+    if missing is not None:
+        chosen = list(pick_missing(frames, missing, lambda m: label(m, rs)).values())
+        why = "Videoda eksik açılar için uygun kare bulunamadı."
+    else:
+        chosen = pick_bins(frames, PITCH_MAX)
+        why = "Videoda yüz bulunamadı."
+        if not chosen:
+            raise ApiError("NO_FACE", "Videoda yüz bulamadık. Yüzün göründüğü bir video ya da fotoğraf yükleyin.",
+                           "video")
+    chosen = sorted(chosen, key=lambda f: f["t"])[: max(MAX_PHOTOS - len(photo_keys), 0)]
+    if not chosen:
+        return inputs, labels, [{"code": "VIDEO_UNUSED", "severity": "info", "message": why}]
+    try:
+        f35 = lens_f35(vid) or photo_f35([inputs[k] for k in [*photo_keys, *given]])
+    except OSError:
+        f35 = None
+    inputs, labels = dict(inputs), dict(labels)
+    nxt = max((int(k[1:]) for k in photo_keys), default=-1) + 1
+    for f in chosen:
+        key = f"p{nxt:02d}"
+        nxt += 1
+        path = Path(vid).parent / key
+        write_frame(f["rgb"], path, f35)
+        inputs[key] = path
+        labels[key] = f"video {f['t']:.1f} sn"
+    angles = ", ".join(f"{f['yaw_deg']:+.0f}°" for f in chosen)
+    return inputs, labels, [{"code": "VIDEO_FRAMES", "severity": "info",
+                             "message": f"Videodan {len(chosen)} kare eklendi (yaw {angles}; odak "
+                                        + (f"{f35:.0f} mm)." if f35 else "varsayılan).")}]
+
+
+def prepare(inputs: dict[str, Path], labels: dict[str, str]) -> tuple[dict, list[dict], list[dict]]:
+    """İş hazırlığı (jobs.JobManager.prepare): video kareleri + açısız fotoğrafların yuvaları. Ölçüm önbellekli."""
+    cache: dict[Path, dict] = {}
+
+    def measure(p):
+        if p not in cache:
+            cache[p] = measure_photo(p)
+        return cache[p]
+
+    inputs, labels, w_video = add_video_frames(inputs, labels, measure)
+    out, views_used, warnings = resolve(inputs, labels, measure=measure)
+    return out, views_used, warnings + w_video
