@@ -7,11 +7,11 @@ import { checkPhoto, createJob, pollJob, STAGES, USE_MOCK } from '../api'
 import { admit, angleLabel, COVERAGE, coverage, slotFiles, usable } from './uploadPhotos'
 
 const SLOTS = [
-  { id: 'front', label: 'Ön görünüm', caption: 'Kameraya doğrudan bakın', number: '01', required: true },
-  { id: 'right45', label: 'Sağ 45°', caption: 'Sağ yanağınız görünsün', number: '02', required: true },
-  { id: 'left45', label: 'Sol 45°', caption: 'Sol yanağınız görünsün', number: '03', required: true },
-  { id: 'right90', label: 'Sağ profil', caption: 'Yüzünüzün sağ tarafı görünsün', number: '04', required: false },
-  { id: 'left90', label: 'Sol profil', caption: 'Yüzünüzün sol tarafı görünsün', number: '05', required: false },
+  { id: 'front', label: 'Ön görünüm', caption: 'Kameraya doğrudan bakın', required: true },
+  { id: 'right45', label: 'Sağ 45°', caption: 'Sağ yanağınız görünsün', required: true },
+  { id: 'left45', label: 'Sol 45°', caption: 'Sol yanağınız görünsün', required: true },
+  { id: 'right90', label: 'Sağ profil', caption: 'Yüzünüzün sağ tarafı görünsün', required: false },
+  { id: 'left90', label: 'Sol profil', caption: 'Yüzünüzün sol tarafı görünsün', required: false },
 ]
 
 const POSE_GUIDES = [
@@ -69,6 +69,66 @@ const STAGE_LABELS = {
   scale: 'Ölçek hesaplanıyor',
   texture: 'Doku hazırlanıyor',
   export: 'Model kaydediliyor',
+}
+
+// Açı kadranı: kafa üstten, yüz aşağıya (kameraya) bakıyor. Kişinin sağı ekranın solunda.
+const DIAL = [
+  { id: 'right90', label: 'Sağ profil', deg: 180 },
+  { id: 'right45', label: 'Sağ 45°', deg: 135 },
+  { id: 'front', label: 'Ön', deg: 90 },
+  { id: 'left45', label: 'Sol 45°', deg: 45 },
+  { id: 'left90', label: 'Sol profil', deg: 0 },
+]
+const DIAL_IDS = new Set(DIAL.map((d) => d.id))
+const NEED = new Set(COVERAGE.filter((c) => c.need).map((c) => c.id))
+const CX = 220
+const CY = 60
+const R = 128
+
+function polar(deg, r) {
+  const a = (deg * Math.PI) / 180
+  return [CX + r * Math.cos(a), CY + r * Math.sin(a)]
+}
+
+function AngleDial({ covered, pending }) {
+  const [lx, ly] = polar(180, R)
+  const [rx, ry] = polar(0, R)
+  const ticks = []
+  for (let d = 0; d <= 180; d += 15) {
+    const major = d % 45 === 0
+    const [x1, y1] = polar(d, R - (major ? 10 : 5))
+    const [x2, y2] = polar(d, R)
+    ticks.push(<line key={d} className={major ? 'tick major' : 'tick'} x1={x1} y1={y1} x2={x2} y2={y2} />)
+  }
+  const found = DIAL.filter((d) => covered.has(d.id)).map((d) => d.label)
+  return (
+    <svg className="dial" viewBox="0 0 440 232" role="img"
+      aria-label={found.length ? `Bulunan açılar: ${found.join(', ')}` : 'Henüz fotoğraf yok'}>
+      <path className="dial-arc" d={`M${lx} ${ly} A${R} ${R} 0 0 0 ${rx} ${ry}`} />
+      {ticks}
+      {DIAL.map((d) => {
+        const on = covered.has(d.id)
+        const [x, y] = polar(d.deg, R)
+        const [hx, hy] = polar(d.deg, 44)
+        const [tx, ty] = polar(d.deg, R + 22)
+        const anchor = d.deg > 100 ? 'end' : d.deg < 80 ? 'start' : 'middle'
+        return (
+          <g key={d.id} className={`station ${on ? 'on' : ''} ${NEED.has(d.id) ? 'need' : ''} ${pending ? 'pending' : ''}`}>
+            {on && <line className="ray" x1={x} y1={y} x2={hx} y2={hy} />}
+            <circle cx={x} cy={y} r="8" />
+            {on && <path className="mark" d={`M${x - 3.5} ${y} l2.5 2.6 l5 -5.4`} />}
+            <text x={tx} y={d.deg === 90 ? ty + 6 : ty + 4} textAnchor={anchor}>{d.label}</text>
+          </g>
+        )
+      })}
+      <g className="head" transform={`translate(${CX} ${CY})`}>
+        <ellipse cx="-31" cy="2" rx="4" ry="9" />
+        <ellipse cx="31" cy="2" rx="4" ry="9" />
+        <ellipse cx="0" cy="0" rx="30" ry="37" />
+        <path d="M-6 35 L0 46 L6 35" />
+      </g>
+    </svg>
+  )
 }
 
 function Stopwatch({ running, startedAt }) {
@@ -180,283 +240,172 @@ export default function Upload({ onDone }) {
   const stageIdx = job?.stage ? STAGES.indexOf(job.stage) : -1
 
   return (
-    <main className="landing-page">
-      <section className="welcome-hero" id="welcome">
-        <div className="hero-copy">
-          <p className="eyebrow"><span /> TIBBİ ESTETİK · 3B ÖNİZLEME</p>
-          <h1>
-            Yüzünüzü
-            <span>yeniden keşfedin.</span>
-          </h1>
-          <p className="hero-description">
-            Fotoğraflarınızla kişiye özel bir 3B önizleme oluşturun; farklı burun düzenleme
-            seçeneklerini klinik değerlendirme sürecini desteklemek için keşfedin.
-          </p>
-          <div className="hero-actions">
-            <a className="hero-cta" href="#upload">
-              Önizlemeni oluşturmaya başla
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
-            </a>
-            <span className="hero-note">Her açıdan 1–24 fotoğraf · Açıyı sistem kendisi bulur</span>
-          </div>
-          <div className="hero-facts" aria-label="Simülasyon özellikleri">
-            <div><strong>6</strong><span>görünüm</span></div>
-            <span className="fact-divider" />
-            <div><strong>12</strong><span>düzenleme aracı</span></div>
-            <span className="fact-divider" />
-            <div><strong>3B</strong><span>anlık önizleme</span></div>
-          </div>
-        </div>
-
-        <div className="hero-visual" aria-label="3B yüz önizlemesi">
-          <div className="visual-orbit orbit-one" />
-          <div className="visual-orbit orbit-two" />
-          <div className="visual-glow" />
-          <div className="portrait-card">
-            <div className="portrait-topline">
-              <span><i /> DİJİTAL YÜZ ÖNİZLEMESİ</span>
-              <span>01 / 03</span>
-            </div>
-            <img className="portrait-art" src="/images/digital-face-preview.png" alt="Beyaz 3B insan yüzü modeli" />
-            <div className="portrait-caption">
-              <span className="caption-orb">✳</span>
-              <span><strong>Klinik önizleme</strong><small>Kişiye özel 3B yüz profili</small></span>
-            </div>
-          </div>
-          <div className="floating-badge badge-top"><span>✦</span> Kişiye özel</div>
-          <div className="floating-badge badge-bottom"><span className="badge-check">✓</span> Kontrol sizde</div>
-        </div>
+    <main className="home">
+      <section className="intro" id="welcome">
+        <h1>Burun estetiğini ameliyattan önce, kişinin kendi yüzünde planlayın.</h1>
+        <p className="lede">
+          Telefonla çekilmiş birkaç fotoğraftan kişiye benzeyen, dokulu bir 3B kafa hazırlanır. Burnu 12 araçla
+          milimetre ve derece cinsinden değiştirir, öncesini ve sonrasını altı standart görünümde karşılaştırırsınız.
+        </p>
       </section>
 
-      <section className="journey" aria-label="Üç adımda simülasyon">
-        <div className="journey-heading">
-          <span className="eyebrow">NASIL ÇALIŞIR?</span>
-          <p>Basit, güvenli ve tamamen sizin kontrolünüzde.</p>
-        </div>
-        <div className="journey-steps">
-          <article className="journey-step">
-            <span className="step-number">01</span>
-            <div><h3>Fotoğraflarını ekle</h3><p>Farklı açılardan çekilmiş fotoğrafları toplu yükle; ön ve iki 45° açı yeterli.</p></div>
-          </article>
-          <article className="journey-step">
-            <span className="step-number">02</span>
-            <div><h3>3B önizlemeni oluştur</h3><p>Sistem fotoğrafları işleyip düzenlenebilir bir model hazırlar.</p></div>
-          </article>
-          <article className="journey-step">
-            <span className="step-number">03</span>
-            <div><h3>Görünümleri keşfet</h3><p>Farklı açıları karşılaştır, seçenekleri kontrollü biçimde dene.</p></div>
-          </article>
-        </div>
-      </section>
+      {USE_MOCK && (
+        <p className="mock-notice">
+          Örnek mod açık: fotoğraflar analiz edilmez, açılar gerçek kontrol sonucu değildir ve gösterilen model
+          gerçek bir kişiye ait değildir.
+        </p>
+      )}
 
-      <section className="upload-section" id="upload">
-        <div className="upload-heading">
-          <div>
-            <p className="eyebrow"><span /> BAŞLANGIÇ</p>
-            <h2>Fotoğraflarınızı ekleyin</h2>
-            <p className="upload-intro">
-              Farklı açılardan çekilmiş fotoğrafları birlikte yükleyin; hangi açıdan çekildiğini sistem bulur.
-              En az ön ve iki 45° açı olsun; profil, arka ve üst fotoğraflar modeli güçlendirir.
-              Doğal ışık ve nötr ifade en iyi sonucu verir.
+      <section
+        id="upload"
+        className={`capture ${dragging ? 'dragging' : ''} ${job ? 'disabled' : ''}`}
+        onDragOver={(e) => { e.preventDefault(); if (!job) setDragging(true) }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+      >
+        <label className="capture-drop">
+          <input
+            type="file"
+            multiple
+            accept="image/jpeg,image/png,image/heic"
+            disabled={!!job}
+            aria-label="Fotoğrafları seç (birden fazla)"
+            onChange={(e) => { addFiles(e.target.files); e.target.value = '' }}
+          />
+          <AngleDial covered={cov.covered} pending={cov.pending} />
+          <span className="capture-cta">{items.length ? 'Fotoğraf ekleyin' : 'Fotoğrafları buraya bırakın ya da seçin'}</span>
+          <span className="capture-sub">
+            Önden ve iki yandan (45°) çekilmiş olanlar yeterli; profil, arka ve üst modeli güçlendirir.
+            En fazla 24 fotoğraf: JPG, PNG ya da HEIC. Açıyı sistem kendisi bulur.
+          </span>
+        </label>
+        {(items.length > 0 || Object.keys(files).length > 0) && (
+          <div className="coverage" aria-label="Açı kapsaması">
+            <span className="coverage-extra">
+              {COVERAGE.filter((c) => !DIAL_IDS.has(c.id)).map((c) => (
+                <span key={c.id} className={`extra ${cov.covered.has(c.id) ? 'on' : ''}`}>
+                  {c.label}{cov.covered.has(c.id) ? ' var' : ' yok'}
+                </span>
+              ))}
+            </span>
+            <p className={`coverage-status ${cov.missing.length || !cov.hasFace ? 'warn' : 'ok'}`}>
+              {cov.pending ? 'Açılar bulunuyor…'
+                : !cov.hasFace ? 'Hiçbir fotoğrafta yüz bulunamadı; en az bir fotoğraf yüzü önden göstermeli.'
+                  : cov.missing.length ? `Eksik: ${cov.missing.map((m) => m.label).join(', ')}. Yine de oluşturabilirsiniz; bu açılar eklenirse model daha doğru olur.`
+                    : 'Açılar yeterli.'}
             </p>
           </div>
-          <span className="required-note"><i /> Açı etiketi gerekmez</span>
-        </div>
-
-        {USE_MOCK && (
-          <p className="mock-notice">
-            <span aria-hidden="true">ⓘ</span>
-            Örnek mod açık: Örnek model gerçek kişiye ait değildir; bu modda fotoğraflar analiz edilmez ve açı etiketleri gerçek kontrol sonucu değildir.
-          </p>
         )}
+      </section>
+      {notice.map((m) => <p key={m} className="warn warn">{m}</p>)}
 
-        <div className="upload-layout">
-          <div className="upload-main">
-            <div
-              className={`dropzone ${dragging ? 'dragging' : ''} ${job ? 'disabled' : ''}`}
-              onDragOver={(e) => { e.preventDefault(); if (!job) setDragging(true) }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={onDrop}
-            >
-              <label className="dropzone-inner">
+      {items.length > 0 && (
+        <ul className="photo-grid">
+          {items.map((it) => (
+            <li key={it.id} className={`photo-card ${it.check?.error ? 'bad' : ''}`}>
+              <img src={it.url} alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />
+              <span className={`angle-tag ${it.check ? (it.check.error ? 'bad' : it.check.face_found ? 'face' : 'sil') : 'wait'}`}>
+                {angleLabel(it.check)}
+              </span>
+              <button type="button" className="photo-remove" disabled={!!job} aria-label={`${it.file.name} kaldır`}
+                onClick={() => removeItem(it.id)}>×</button>
+              <span className="photo-name" title={it.file.name}>{it.file.name}</span>
+              {it.check?.warnings?.filter((w) => w.severity !== 'info').map((w) => (
+                <span key={w.code} className={`warn ${w.severity}`}>{w.message}</span>
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="actions">
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="primary submit-button" disabled={!canSubmit} onClick={submit}>
+          {job ? '3B model hazırlanıyor…' : '3B modeli oluştur'}
+        </button>
+        <span className="submit-caption" role="status" aria-live="polite">
+          {checking || cov.pending ? 'Fotoğrafların açıları kontrol ediliyor…'
+            : 'Fotoğraflar bu bilgisayardaki sunucuda işlenir, internete gönderilmez.'}
+        </span>
+      </div>
+
+      {job && (
+        <div className="progress" aria-live="polite">
+          <p>
+            {STAGE_LABELS[job.stage] ?? 'Sırada'} <Stopwatch running startedAt={startedAt} />
+          </p>
+          <div className="bar"><div style={{ width: `${Math.round((job.progress ?? 0) * 100)}%` }} /></div>
+          <ol className="stages">
+            {STAGES.map((s, i) => (
+              <li key={s} className={i < stageIdx ? 'done' : i === stageIdx ? 'active' : ''}>{STAGE_LABELS[s]}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      <div className="more">
+        <details className="manual-slots">
+          <summary>Açıları kendim seçeceğim</summary>
+          <div className="slots">
+            {SLOTS.map((s) => (
+              <label key={s.id} className={`slot ${files[s.id] ? 'filled' : ''}`}>
+                <span className="slot-title">
+                  {s.label}
+                  {s.required && !items.length && <span className="slot-req"> (gerekli)</span>}
+                </span>
+                <span className="slot-caption">{s.caption}</span>
                 <input
                   type="file"
-                  multiple
                   accept="image/jpeg,image/png,image/heic"
                   disabled={!!job}
-                  aria-label="Fotoğrafları seç (birden fazla)"
-                  onChange={(e) => { addFiles(e.target.files); e.target.value = '' }}
+                  aria-label={`${s.label} fotoğrafı`}
+                  onChange={(e) => e.target.files[0] && pick(s.id, e.target.files[0])}
                 />
-                <span className="dropzone-icon" aria-hidden="true">↑</span>
-                <strong>Fotoğrafları buraya sürükleyin ya da seçin</strong>
-                <span>Birden fazla seçebilirsiniz · en fazla 24 fotoğraf · JPG, PNG, HEIC</span>
-              </label>
-            </div>
-            {notice.map((m) => <p key={m} className="warn warn">{m}</p>)}
-
-            {(items.length > 0 || Object.keys(files).length > 0) && (
-              <div className="coverage" aria-label="Açı kapsaması">
-                <div className="coverage-chips">
-                  {COVERAGE.map((c) => (
-                    <span key={c.id} className={`chip ${cov.covered.has(c.id) ? 'on' : ''} ${c.need ? 'need' : ''}`}>
-                      {cov.covered.has(c.id) ? '✓ ' : ''}{c.label}
-                    </span>
-                  ))}
-                </div>
-                <p className={`coverage-status ${cov.missing.length || !cov.hasFace ? 'warn' : 'ok'}`}>
-                  {cov.pending ? 'Açılar bulunuyor…'
-                    : !cov.hasFace ? 'Hiçbir fotoğrafta yüz bulunamadı; en az bir fotoğraf yüzü önden göstermeli.'
-                      : cov.missing.length ? `Eksik: ${cov.missing.map((m) => m.label).join(', ')}. Yine de oluşturabilirsiniz; bu açılar eklenirse model daha doğru olur.`
-                        : 'Kapsama yeterli.'}
-                </p>
-              </div>
-            )}
-
-            {items.length > 0 && (
-              <ul className="photo-grid">
-                {items.map((it) => (
-                  <li key={it.id} className={`photo-card ${it.check?.error ? 'bad' : ''}`}>
-                    <img src={it.url} alt="" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />
-                    <span className={`angle-tag ${it.check ? (it.check.error ? 'bad' : it.check.face_found ? 'face' : 'sil') : 'wait'}`}>
-                      {angleLabel(it.check)}
-                    </span>
-                    <button type="button" className="photo-remove" disabled={!!job} aria-label={`${it.file.name} kaldır`}
-                      onClick={() => removeItem(it.id)}>×</button>
-                    <span className="photo-name" title={it.file.name}>{it.file.name}</span>
-                    {it.check?.warnings?.filter((w) => w.severity !== 'info').map((w) => (
-                      <span key={w.code} className={`warn ${w.severity}`}>{w.message}</span>
-                    ))}
-                  </li>
+                <span className="file-prompt">{files[s.id] ? files[s.id].name : 'Fotoğraf seç'}</span>
+                {checks[s.id]?.warnings?.map((w) => (
+                  <span key={w.code} className={`warn ${w.severity}`}>{w.message}</span>
                 ))}
-              </ul>
-            )}
-
-            <details className="manual-slots">
-              <summary>Açıları kendim seçeceğim (tek tek yükleme)</summary>
-            <div className="slots">
-              {SLOTS.map((s) => (
-                <label key={s.id} className={`slot ${files[s.id] ? 'filled' : ''}`}>
-                  <span className="slot-card-heading">
-                    <span className="slot-number">{s.number}</span>
-                    <span className="slot-heading-copy">
-                      <span className="slot-title">{s.label}</span>
-                      <span className="slot-caption">{s.caption}</span>
-                    </span>
-                    <span className={`slot-tag ${s.required && !items.length ? 'required' : ''}`}>
-                      {s.required && !items.length ? 'Gerekli' : 'İsteğe bağlı'}
-                    </span>
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/heic"
-                    disabled={!!job}
-                    aria-label={`${s.label} fotoğrafı`}
-                    onChange={(e) => e.target.files[0] && pick(s.id, e.target.files[0])}
-                  />
-                  <span className="file-prompt">
-                    <span className="file-prompt-icon" aria-hidden="true">↑</span>
-                    <span>{files[s.id] ? 'Fotoğrafı değiştir' : 'Fotoğraf seç'}</span>
-                  </span>
-                  {files[s.id] && <span className="file-selected"><span>✓</span>{files[s.id].name}</span>}
-                  {checks[s.id]?.warnings?.map((w) => (
-                    <span key={w.code} className={`warn ${w.severity}`}>{w.message}</span>
-                  ))}
-                </label>
-              ))}
-            </div>
-            </details>
-
-            <div className="slots">
-              <label className={`slot video-slot ${video ? 'filled' : ''}`}>
-                <span className="slot-card-heading">
-                  <span className="slot-number">06</span>
-                  <span className="slot-heading-copy">
-                    <span className="slot-title">Kısa video</span>
-                    <span className="slot-caption">5–10 sn başınızı yavaşça çevirin</span>
-                  </span>
-                  <span className="slot-tag">İsteğe bağlı</span>
-                </span>
-                <input
-                  type="file"
-                  accept="video/mp4,video/quicktime"
-                  disabled={!!job}
-                  aria-label="İsteğe bağlı kısa video"
-                  onChange={(e) => setVideo(e.target.files[0] ?? null)}
-                />
-                <span className="file-prompt">
-                  <span className="file-prompt-icon" aria-hidden="true">↑</span>
-                  <span>{video ? 'Videoyu değiştir' : 'Video seç'}</span>
-                </span>
-                {video && <span className="file-selected"><span>✓</span>{video.name}</span>}
               </label>
-            </div>
-
-            {error && <p className="error" role="alert">{error}</p>}
-            <div className="submit-row">
-              <button className="primary submit-button" disabled={!canSubmit} onClick={submit}>
-                {job ? 'Önizlemeniz hazırlanıyor…' : '3B önizlememi oluştur'}
-                {!job && <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>}
-              </button>
-              <span className="submit-caption" role="status" aria-live="polite">
-                {checking || cov.pending ? 'Fotoğrafların açıları kontrol ediliyor…' : 'Devam ederek fotoğrafların işlenmesini başlatırsınız.'}
-              </span>
-            </div>
+            ))}
           </div>
+        </details>
+        <label className={`slot video-slot ${video ? 'filled' : ''}`}>
+          <span className="slot-title">Kısa video ekle</span>
+          <span className="slot-caption">5–10 saniye boyunca başınızı yavaşça bir yandan öbür yana çevirin. Eksik açılar videodan alınır.</span>
+          <input
+            type="file"
+            accept="video/mp4,video/quicktime"
+            disabled={!!job}
+            aria-label="İsteğe bağlı kısa video"
+            onChange={(e) => setVideo(e.target.files[0] ?? null)}
+          />
+          <span className="file-prompt">{video ? video.name : 'Video seç'}</span>
+        </label>
+      </div>
 
-          <aside className="upload-guide">
-            <div className="guide-card">
-              <span className="guide-icon" aria-hidden="true">✦</span>
-              <p className="eyebrow">KÜÇÜK BİR İPUCU</p>
-              <h3>Fotoğraflar nasıl çekilmeli?</h3>
-              <div className="pose-examples" role="group" aria-label="Altı temel fotoğraf açısı için çizim yönergeleri">
-                {POSE_GUIDES.map((pose) => (
-                  <div className="pose-example" key={pose.side}>
-                    <PoseDrawing side={pose.side} />
-                    <span className="pose-label">{pose.label}</span>
-                    <span className="pose-angle">{pose.angle}</span>
-                  </div>
-                ))}
-              </div>
-              <ul>
-                <li><span>✓</span> Yüzünüz kadrajın ortasında olsun</li>
-                <li><span>✓</span> Gözlük ve yoğun gölgeler olmasın</li>
-                <li><span>✓</span> Nötr ifade ve doğal ışık tercih edin</li>
-              </ul>
+      <section className="guide" aria-labelledby="guide-title">
+        <h2 id="guide-title">Fotoğraf çekerken</h2>
+        <div className="pose-examples" role="group" aria-label="Altı temel fotoğraf açısı için çizim yönergeleri">
+          {POSE_GUIDES.map((pose) => (
+            <div className="pose-example" key={pose.side}>
+              <PoseDrawing side={pose.side} />
+              <span className="pose-label">{pose.label}</span>
+              <span className="pose-angle">{pose.angle}</span>
             </div>
-            <div className="privacy-card">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="4.5" y="10" width="15" height="10" rx="2.5" />
-                <path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3m-4.5 4v2" />
-              </svg>
-              <div>
-                <strong>Yükleme gizliliği</strong>
-                <p>Fotoğraflar yerel sunucuda işlenir ve işlem bitince silinir. Oluşan 3B model “Yeni kişi” ile hemen, en geç 6 saat sonra kendiliğinden silinir. Örnek pozlar şematik çizimlerle gösterilir.</p>
-              </div>
-            </div>
-            <p className="medical-note">
-              Bu simülasyon bilgilendirme ve görselleştirme amaçlıdır; tıbbi tavsiye veya sonuç garantisi vermez.
-            </p>
-          </aside>
+          ))}
         </div>
-
-        {job && (
-          <div className="progress" aria-live="polite">
-            <div className="bar"><div style={{ width: `${Math.round((job.progress ?? 0) * 100)}%` }} /></div>
-            <p>
-              {STAGE_LABELS[job.stage] ?? 'Sırada'} <Stopwatch running startedAt={startedAt} />
-            </p>
-            <ol className="stages">
-              {STAGES.map((s, i) => (
-                <li key={s} className={i < stageIdx ? 'done' : i === stageIdx ? 'active' : ''}>{STAGE_LABELS[s]}</li>
-              ))}
-            </ol>
-          </div>
-        )}
+        <p className="guide-tips">
+          Yüz kadrajın ortasında olsun, gözlük çıkarılsın, ifade nötr kalsın. Pencere ışığı gibi yumuşak, gölgesiz
+          bir ışık en iyi sonucu verir.
+        </p>
       </section>
 
       <footer className="site-footer">
-        <a className="footer-brand" href="#welcome">PRO SICHT</a>
-        <span>3B simülasyon · Bilgilendirme amaçlıdır</span>
+        <p>
+          Fotoğraflar işlem bitince silinir. Oluşan 3B model “Yeni kişi” ile hemen, en geç 6 saat sonra kendiliğinden
+          silinir.
+        </p>
+        <p>Bu simülasyon bilgilendirme ve görselleştirme amaçlıdır; tıbbi tavsiye ya da sonuç garantisi değildir.</p>
       </footer>
     </main>
   )
