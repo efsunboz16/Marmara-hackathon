@@ -66,3 +66,24 @@ def test_vertex_fill_harmonic_and_blind_parts():
     assert np.isfinite(vc).all()
     assert np.allclose(vc[: len(V)][V[:, 2] < -0.5], [200, 50, 50], atol=1)   # tek renk sınır → aynı renk
     assert np.allclose(vc[len(V):], np.median(vc[: len(V)][V[:, 2] > 0.5], 0), atol=1)  # ayrık parça: medyan
+
+
+def test_single_view_keeps_best_view_in_region():
+    """Kulak gibi bölge tek görünümden: en iyi gören (çarpansız) kalır, ötekiler bölgede kısılır, dışarıda aynen."""
+    from texture.bake import _single_view
+
+    region = np.array([1.0, 1.0, 0.5, 0.0], np.float32)          # çekirdek, çekirdek, geçiş, dışarı
+    a = np.array([0.4, 0.4, 0.4, 0.4], np.float32)                # 45°: çarpan 1
+    b = np.array([0.3, 0.3, 0.3, 0.3], np.float32)                # 90°: çarpan 0,5 → çarpansız 0,6, kulağı daha dik görür
+    ws = [a, b]
+    assert _single_view(ws, region, [1.0, 0.5]) == 1
+    assert np.allclose(ws[1], [0.3, 0.3, 0.3, 0.3])                # seçilen değişmez
+    assert np.allclose(ws[0], [0.0, 0.0, 0.2, 0.4])                # çekirdekte 0, geçişte yarı, dışarıda aynen
+
+
+def test_single_view_none_when_unseen():
+    from texture.bake import _single_view
+
+    ws = [np.zeros(3, np.float32), np.zeros(3, np.float32)]
+    assert _single_view(ws, np.array([1.0, 1.0, 0.0], np.float32), [1.0, 1.0]) is None
+    assert _single_view(ws, np.zeros(3, np.float32), [1.0, 1.0]) is None

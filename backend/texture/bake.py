@@ -46,12 +46,16 @@ NAPE_HAIR_MM = 10       # ense: kulak memesinin bu kadar altına kadar saç
 NAPE_SKIN_MM = 35       # bu kadar altından itibaren ten; arası yumuşak geçiş
 HAIR_LUM_RATIO = 0.75   # saç parlaklığı tenin bu oranından düşükse "saçlı" (kel kafaya saç çizilmez)
 DETAIL_MAX = 60.0       # aktarılan saç ayrıntısının genliği (0-255)
-CORE_MASKS = ("eye_region", "nose", "lips")   # yüz çekirdeği (göz + kaş, burun, dudak): yalnız ön fotoğraf
+CORE_MASKS = ("eye_region", "nose", "lips",    # yüz çekirdeği (göz + kaş, burun, dudak): yalnız ön fotoğraf
+              "left_eyeball", "right_eyeball")  # göz küresi: kişi her fotoğrafta kameraya bakıyor, iris her
+                                                # görünümde başka yerde; karışınca kayık/çift iris (yalnız ön)
 CORE_RAMP = 12          # çekirdek kenarında yumuşak geçiş: ağ üzerinde komşu ortalaması adımı (~1 cm)
 GRAZE_FILL = 0.08       # ön fotoğrafın iyi görmediği yerde (kafa arkası, kulak, çene altı) dolguya ek ağırlık:
                         # yatık açıdan gerilmiş örnekler (yatay şeritler) yumuşak dolguyla karışır
 DETAIL_W = 0.15         # saç ayrıntısı bu ağırlığın altındaki (görülmeyen + yatık görülen) texellere karışır
 EAR_DARK = 0.4          # kulakta ten parlaklığının bu oranından koyu örnek = kulağa düşmüş saç/arka plan, atılır
+EAR_MASKS = ("left_ear", "right_ear")
+EAR_RAMP = 6            # kulak tek görünümden; kenarından dışarı bu kadar komşu adımında öteki görünümlere geçiş
 CORE_FRONT_W = 0.05     # ön görünüm ağırlığı bunun altındaysa (ön iyi görmüyorsa) yan görünümler kalır
 NOSE_FRONT_W = 0.008    # burunda eşik: ön fotoğraf yüzeyi gördüğü sürece (yatık da olsa) yalnız ön
                         # (45°'nin yerel ton farkı burun yanında keskin kenarlı açık yama basıyordu)
@@ -418,6 +422,46 @@ def _face_core(F: np.ndarray, n: int) -> np.ndarray | None:
     return np.clip(s, 0.0, 1.0)
 
 
+def _ear_weights(F: np.ndarray, n: int) -> list[np.ndarray]:
+    """Kulak başına köşe ağırlığı (0-1): kulakta 1, dışına EAR_RAMP adımlık yumuşak geçiş. FLAME değilse []."""
+    try:
+        masks = _flame_masks()
+        idxs = [np.asarray(masks[k], np.int64) for k in EAR_MASKS]
+        if max(i.max() for i in idxs) >= n:
+            return []
+    except Exception:  # noqa: BLE001
+        return []
+    A = _neighbor_mean(F, n)
+    out = []
+    for idx in idxs:
+        s = np.zeros(n)
+        s[idx] = 1.0
+        for _ in range(EAR_RAMP):
+            s = A @ s
+            s[idx] = 1.0
+        out.append(np.clip(s, 0.0, 1.0))
+    return out
+
+
+def _single_view(ws: list, region: np.ndarray, boosts: list[float]) -> int | None:
+    """Bölgeyi (texel ağırlığı 0-1) en iyi gören görünüm bölgede tek kalır: ötekilerin ağırlığı × (1 − bölge).
+    Seçim bölgenin çekirdeğinde (ağırlık > 0,99) çarpansız toplam ağırlıkla: ±90° görünümün PROFILE_WEIGHT'i
+    kulağı en dik gören görünümü elemesin. ws yerinde değişir. → seçilen indeks ya da None (kimse görmüyor)."""
+    core = region > 0.99
+    if not core.any():
+        return None
+    score = [float(w[core].sum()) / b for w, b in zip(ws, boosts)]
+    best = int(np.argmax(score))
+    if score[best] <= 0:
+        return None
+    on = region > 0
+    keep = (1.0 - region[on]).astype(np.float32)
+    for i, w in enumerate(ws):
+        if i != best:
+            w[on] = w[on] * keep
+    return best
+
+
 def _neighbor_mean(F: np.ndarray, n: int):
     """Satırı normalize komşuluk matrisi: (A @ x)[v] = v'nin komşularının ortalaması."""
     from scipy.sparse import coo_matrix, diags
@@ -690,6 +734,15 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
             ws[i] = ws[i] * (1.0 - sx)
         del sx
 
+    # kulak: her kulak onu en iyi gören TEK görünümden. Kulakta yüz noktası yok, model kulağı fotoğraftaki kulağa
+    # birebir oturmuyor; 4-5 görünüm kulağı birkaç mm farklı yere basıyor, ortalamaları üst üste binmiş soluk
+    # kulaklar veriyordu ("sahte kulak"; Muharrem 9 foto: kulak texellerinin %70'i ≥ 2 görünüm karışımı).
+    ear_views = []
+    if n_cam > 1:
+        for ev in _ear_weights(F, len(P)):
+            b = _single_view(ws, (ev.astype(np.float32)[tri] * b32[:, :, 0]).sum(1), [c[5] for c in cams])
+            ear_views.append(None if b is None else names[b])
+
     # kulak: saç/arka plan rengi örnekleri atılır (model kulağı fotoğraftaki kulağa tam oturmayınca saç düşüyor)
     if zones is not None and names[0] == "front" and (ws[0] > 0.3).sum() > 1000:
         ear_t = (zones["ear"].astype(np.float32)[tri] * b32[:, :, 0]).sum(1) > 0.5
@@ -750,7 +803,7 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
 
     if stats is not None:
         stats.update(info)
-        stats.update(views=names, full_res=full, texels=int(len(X)),
+        stats.update(views=names, full_res=full, texels=int(len(X)), ear_views=ear_views,
                      seen_pct=round(100 * float(seen.mean()), 1),
                      confident_pct=round(100 * float((Wsum > KNOWN_WEIGHT).mean()), 1),
                      per_view_pct={names[i]: round(100 * float((ws[i] > 0).mean()), 1) for i in range(n_cam)},
