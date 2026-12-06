@@ -82,7 +82,7 @@ npm install
 | Demo / test üretimi makinesi | Muharrem'in dizüstü bilgisayarı: NVIDIA GeForce RTX 5060 Laptop GPU 8 GB (sürücü 582.05), 32 GB RAM (31 GB kullanılabilir) |
 | İşlemci, işletim sistemi | AMD Ryzen 9 8940HX, Windows 11 Pro |
 | Hattın çalıştığı birim | CPU (FLAME fit, profil, burun inceltme), doku pişirme CPU. GPU'da fit denendi ve daha yavaş çıktı: 9 fotoğrafta CPU 73 sn, GPU 105 sn (küçük problem, GPU ek yükü baskın; 6 Aralık) |
-| Ölçülen süre (yüklemeden düzenlenebilir modele) | **Test günü (6 Aralık, gizli set, ekran kaydından): Kişi 1 35,9 sn, Kişi 3 71,3 sn.** Geliştirmede, açık sunucuda API üzerinden (6 Aralık 11:30): 3 fotoğraf ~28 sn, 5 fotoğraf ~41 sn, 9 fotoğraf ~76 sn. En uzun adım doku pişirme: 5 fotoğrafta ~24 sn, 9 fotoğrafta ~33 sn (yüz ayrıştırmalı kulak dokusundan beri; 5 Aralık'ta 12,5-13 sn idi). Sunucu işleri sırayla yapar: aynı anda başka iş çalışıyorsa bekleyen iş süreye eklenir. |
+| Ölçülen süre (yüklemeden düzenlenebilir modele) | **Test günü (6 Aralık, gizli set, ekran kaydından): Kişi 1 35,9 sn, Kişi 3 71,3 sn.** Kişi 2 53,4 sn: ekip üyesinin verisi (8 fotoğraf + video), gizli set değil. Geliştirmede, açık sunucuda API üzerinden (6 Aralık 11:30): 3 fotoğraf ~28 sn, 5 fotoğraf ~41 sn, 9 fotoğraf ~76 sn. En uzun adım doku pişirme: 5 fotoğrafta ~24 sn, 9 fotoğrafta ~33 sn (yüz ayrıştırmalı kulak dokusundan beri; 5 Aralık'ta 12,5-13 sn idi). Sunucu işleri sırayla yapar: aynı anda başka iş çalışıyorsa bekleyen iş süreye eklenir. |
 
 ## Kısa mimari
 
