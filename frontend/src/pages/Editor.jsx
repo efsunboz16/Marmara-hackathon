@@ -248,7 +248,7 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
   }
   const goView = (id) => {
     setView(id)
-    viewer.current?.setView(id)
+    viewer.current?.setView(id, { animate: true })
   }
   const selectTool = (t) => {
     setActive(t.id)
@@ -553,8 +553,8 @@ export default function Editor({ job, elapsedS, onBack, photos: givenPhotos }) {
                   <span className="val">{fmt(t, values[t.id] ?? 0)}</span>
                 </div>
                 <input type="range" min={t.min} max={t.max} step={t.step} value={values[t.id] ?? 0}
-                  onPointerDown={() => startDrag(t.id)}
-                  onKeyDown={(e) => SLIDER_KEYS.has(e.key) && startDrag(t.id)}
+                  onPointerDown={() => { selectTool(t); startDrag(t.id) }}
+                  onKeyDown={(e) => { if (SLIDER_KEYS.has(e.key)) { selectTool(t); startDrag(t.id) } }}
                   onChange={(e) => slide(t.id, +e.target.value)}
                   onPointerUp={() => commit(t.id)}
                   onKeyUp={(e) => SLIDER_KEYS.has(e.key) && commit(t.id)}
