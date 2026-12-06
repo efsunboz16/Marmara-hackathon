@@ -1,7 +1,7 @@
 // three.js görüntüleyici (ARCHITECTURE §12.9 görüntüleyici API'si). Sahip: Frontend (Üye3).
 //   await viewer.load(glbArrayBuffer, meta)   → temel topo konumlarını (mm) döndürür
 //   viewer.setPositions(topoPositions)        → "sonrası" kafasını günceller
-//   viewer.setView(id)                         → 6 standart görünümden biri
+//   viewer.setView(id, {animate})              → 6 standart görünümden biri (animate: kamera yumuşak döner)
 //   viewer.setMode('single'|'side'|'curtain'), viewer.setCurtain(0..1)
 //   viewer.renderView(id, 'before'|'after')    → canvas (pafta için)
 // Normaller topoda hesaplanır ve GLB köşelerine dağıtılır: UV dikişinde çizgi oluşmaz (§6).
@@ -13,6 +13,8 @@ import { cameraPose } from './cameras'
 
 // Dokusuz model (FLAME, doku henüz yok) için ten rengi; dokulu modelde kullanılmaz.
 const SKIN = 0xd2a185
+// Görünüm geçişi (araç kaydırılmaya başlanınca ya da görünüm düğmesinde) süresi, ms.
+const VIEW_MS = 450
 
 // Dokulu model: ışık fotoğrafın içinde → unlit doku (ARCH §8.9). Düzenlenen bölgede şekil değişimi
 // görünsün diye "oran tabanlı yeniden gölgeleme": renk × clamp((n·l + a)/(n0·l + a), 0,7, 1,3).
@@ -86,6 +88,8 @@ export class Viewer {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.controls.enableDamping = true
+    // Kullanıcı kafayı elle döndürmeye başlarsa süren görünüm geçişi bırakılır.
+    this.controls.addEventListener('start', () => { this._anim = null })
     this.mode = 'single'
     this.curtain = 0.5
     this.before = null
@@ -96,6 +100,7 @@ export class Viewer {
     this.resize()
     const loop = () => {
       this._raf = requestAnimationFrame(loop)
+      this._stepView()
       this.controls.update()
       this.render()
     }
@@ -215,15 +220,62 @@ export class Viewer {
     }
   }
 
-  setView(id) {
+  /**
+   * Standart görünüm. animate: kamera hedefin çevresinde yay çizerek VIEW_MS'de geçer (yarıçap, hedef ve
+   * görüş açısı birlikte); yoksa (pafta, ilk yükleme, hareket azaltma tercihi) anında.
+   */
+  setView(id, { animate = false } = {}) {
     if (!this.meta) return
     const p = cameraPose(this.meta, id)
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (animate && !reduce) {
+      if (this._anim?.id === id) return // aynı görünüme geçiş zaten sürüyor
+      const from = this._pose()
+      const to = { pos: new THREE.Vector3(...p.position), tgt: new THREE.Vector3(...p.target), fov: p.fov }
+      const s0 = new THREE.Spherical().setFromVector3(from.pos.clone().sub(from.tgt))
+      const s1 = new THREE.Spherical().setFromVector3(to.pos.clone().sub(to.tgt))
+      let dTheta = s1.theta - s0.theta
+      dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta)) // en kısa yön
+      // tam karşı yan (sağ profil ↔ sol profil): önden dolaş, kafanın arkasından değil
+      if (Math.abs(Math.abs(dTheta) - Math.PI) < 1e-3) dTheta = s0.theta > 0 ? -Math.PI : Math.PI
+      this._anim = { id, t0: performance.now(), from, to, s0, s1, dTheta }
+      this.view = id
+      return
+    }
+    this._anim = null
     this.camera.fov = p.fov
     this.camera.position.set(...p.position)
     this.controls.target.set(...p.target)
     this.camera.updateProjectionMatrix()
     this.controls.update()
     this.view = id
+  }
+
+  _pose() {
+    return { pos: this.camera.position.clone(), tgt: this.controls.target.clone(), fov: this.camera.fov }
+  }
+
+  /** Her karede: süren görünüm geçişini bir adım ilerletir. */
+  _stepView() {
+    const a = this._anim
+    if (!a) return
+    const u = Math.min(1, (performance.now() - a.t0) / VIEW_MS)
+    const e = u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2 // easeInOutCubic
+    const tgt = a.from.tgt.clone().lerp(a.to.tgt, e)
+    const sph = new THREE.Spherical(
+      a.s0.radius + (a.s1.radius - a.s0.radius) * e,
+      a.s0.phi + (a.s1.phi - a.s0.phi) * e,
+      a.s0.theta + a.dTheta * e,
+    )
+    this.camera.position.setFromSpherical(sph).add(tgt)
+    this.controls.target.copy(tgt)
+    this.camera.fov = a.from.fov + (a.to.fov - a.from.fov) * e
+    this.camera.updateProjectionMatrix()
+    if (u >= 1) {
+      this._anim = null
+      this.camera.position.copy(a.to.pos) // son kare tam poz (yuvarlama birikmesin)
+      this.controls.target.copy(a.to.tgt)
+    }
   }
 
   setMode(mode) {
@@ -289,7 +341,8 @@ export class Viewer {
    * ~16 bağlam sınırında ana görüntüleyiciyi düşürebilirdi). Sonuç bağımsız bir 2D canvas'a kopyalanır.
    */
   renderView(id, which = 'after', size = 768) {
-    const prev = { view: this.view, mode: this.mode, pos: this.camera.position.clone(), tgt: this.controls.target.clone() }
+    const prev = { view: this.view, mode: this.mode, pos: this.camera.position.clone(), tgt: this.controls.target.clone(),
+      fov: this.camera.fov, anim: this._anim }
     this._offscreen ??= new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
     const r = this._offscreen
     r.setPixelRatio(1)
@@ -307,7 +360,10 @@ export class Viewer {
     this.camera.position.copy(prev.pos)
     this.controls.target.copy(prev.tgt)
     this.controls.update()
+    this.camera.fov = prev.fov
+    this.camera.updateProjectionMatrix()
     this.view = prev.view
+    this._anim = prev.anim // süren görünüm geçişi kaldığı yerden devam eder
     this.setMode(prev.mode)
     return out
   }
