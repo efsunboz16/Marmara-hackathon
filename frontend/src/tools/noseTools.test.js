@@ -213,6 +213,20 @@ for (const [fixture, metaFile, glbFile] of FIXTURES) {
         expect(limitToFoldFree(tri, m, [0, 1, 2], { t: 0.4 }, 't', 9)).toEqual({ value: 0.9, limited: true })
       })
 
+      it('coupled: bağlı bölge aracın tipinden bağımsız değer × vektör ekler (döndürmede de)', () => {
+        const base = new Float32Array([0, 0, 10, 5, 0, 0, -5, 0, 0])
+        const m = {
+          tools: [{ id: 'r', type: 'rotate', unit: 'deg', min: -15, max: 15, step: 0.5,
+            vertices: [0], weights: [1], pivot: [0, 0, 0], axis: [-1, 0, 0],
+            coupled: { vertices: [1, 2], vectors: [[0.1, 0, 0], [-0.1, 0, 0]] } }],
+        }
+        const out = applyTools(base, m, { r: 10 })
+        expect(out[3]).toBeCloseTo(6, 6)   // sol kanat +1 mm dışa
+        expect(out[6]).toBeCloseTo(-6, 6)  // sağ kanat −1 mm dışa
+        expect(Math.hypot(out[0], out[1], out[2])).toBeCloseTo(10, 5) // döndürme aynen
+        expect(applyTools(base, m, { r: 0 })).toEqual(base)
+      })
+
       it('limitToFoldFree: katlanmış durumdan güvenli yöne çıkılabilir, daha kötüsüne gidilemez', () => {
         // Geri al/yinele ile t = 2 (katlanmış) gelinmiş olsun.
         const tri = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
@@ -349,11 +363,14 @@ for (const [fixture, metaFile, glbFile] of FIXTURES) {
         expect(measurements(base, meta).nasofrontal_deg).toBeCloseTo(angle(P('glabella'), P('nasion'), P('rhinion')), 1)
       })
 
-      it('kemer aracı alın-burun açısını değiştirir, burun-dudak açısını değiştirmez', () => {
+      // Kemer ucu değerin ~%40'ı kadar taşır (sponsor referansı, pipeline/tools.py hump_tip): kolumella da
+      // gelir, burun-dudak açısı yalnız biraz değişir; asıl etki alın-burun açısında.
+      it('kemer aracı alın-burun açısını belirgin, burun-dudak açısını az değiştirir', () => {
         const before = measurements(base, meta)
         const after = measurements(applyTools(base, meta, { dorsal_hump: 2 }), meta)
-        expect(Math.abs(after.nasofrontal_deg - before.nasofrontal_deg)).toBeGreaterThan(0.5)
-        expect(after.nasolabial_deg).toBeCloseTo(before.nasolabial_deg, 1)
+        const dFront = Math.abs(after.nasofrontal_deg - before.nasofrontal_deg)
+        expect(dFront).toBeGreaterThan(0.5)
+        expect(Math.abs(after.nasolabial_deg - before.nasolabial_deg)).toBeLessThan(Math.max(1.5, dFront / 2))
       })
 
       it('uç kalkıklığı burun-dudak açısını artırır', () => {

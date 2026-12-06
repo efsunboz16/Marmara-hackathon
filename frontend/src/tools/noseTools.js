@@ -5,6 +5,8 @@
 //   translate  : p += value · w · direction            (value mm)
 //   rotate     : p = R(axis, value·w) (p − pivot) + pivot (value derece)
 //   symmetrize : p += (value/100) · w · (ayna(p) − p)/2   (value %)
+// İsteğe bağlı tool.coupled = {vertices, vectors}: aracın tipinden bağımsız bağlı bölge, p += value · vector
+// (ör. uç ↔ kanat kuralı: ucu kanat tabanına yaklaştıran araç kanadı açar; pipeline/tools.py). Yoksa etkisiz.
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -79,6 +81,16 @@ export function applyTools(basePositions, meta, values) {
         const target = [-m[0], m[1], m[2]]
         const i = 3 * V[k]
         for (let a = 0; a < 3; a++) out[i + a] += (s * W[k] * (target[a] - p[a])) / 2
+      }
+    }
+    const cp = tool.coupled
+    if (cp) {
+      for (let k = 0; k < cp.vertices.length; k++) {
+        const i = 3 * cp.vertices[k]
+        const d = cp.vectors[k]
+        out[i] += value * d[0]
+        out[i + 1] += value * d[1]
+        out[i + 2] += value * d[2]
       }
     }
   }
