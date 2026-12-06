@@ -139,3 +139,19 @@ def test_full_photo_set_does_not_decode_video(tmp_path):
     out, _, warn = views.add_video_frames(inputs, labels, measure_tag, sample=lambda p: calls.append(p) or SWEEP,
                                           right_sign=1.0)
     assert calls == [] and out == inputs and warn[0]["code"] == "VIDEO_UNUSED"
+
+
+def test_lens_f35_tele_and_unknown(tmp_path):
+    from video import F35_TELE_MM, lens_f35
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.write_bytes(MP4 + b"\x00" * 100 + b"com.honor.lens.model" + b"\x00" * 8 + b"back_tele")
+    b.write_bytes(MP4 + b"\x00" * 100)
+    assert lens_f35(a) == F35_TELE_MM and lens_f35(b) is None
+
+
+def test_frames_get_exif_focal(tmp_path):
+    from pipeline.landmarks import load_image
+    inputs, labels = setup(tmp_path, [])
+    inputs["video"].write_bytes(MP4 + b"back_tele")
+    out, _, warn = views.add_video_frames(inputs, labels, measure_tag, sample=lambda p: SWEEP, right_sign=1.0)
+    assert load_image(out["p00"])[1] == 80.0 and "odak 80 mm" in warn[0]["message"]

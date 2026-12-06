@@ -273,7 +273,7 @@ def add_video_frames(inputs: dict[str, Path], labels: dict[str, str], measure=me
     vid = inputs.get("video")
     if vid is None:
         return inputs, labels, []
-    from video import pick_bins, pick_missing, sample_frames, write_frame   # noqa: PLC0415
+    from video import lens_f35, photo_f35, pick_bins, pick_missing, sample_frames, write_frame   # noqa: PLC0415
 
     rs = _right_sign() if right_sign is None else right_sign
     if sample is None:
@@ -315,18 +315,23 @@ def add_video_frames(inputs: dict[str, Path], labels: dict[str, str], measure=me
     chosen = sorted(chosen, key=lambda f: f["t"])[: max(MAX_PHOTOS - len(photo_keys), 0)]
     if not chosen:
         return inputs, labels, [{"code": "VIDEO_UNUSED", "severity": "info", "message": why}]
+    try:
+        f35 = lens_f35(vid) or photo_f35([inputs[k] for k in [*photo_keys, *given]])
+    except OSError:
+        f35 = None
     inputs, labels = dict(inputs), dict(labels)
     nxt = max((int(k[1:]) for k in photo_keys), default=-1) + 1
     for f in chosen:
         key = f"p{nxt:02d}"
         nxt += 1
         path = Path(vid).parent / key
-        write_frame(f["rgb"], path)
+        write_frame(f["rgb"], path, f35)
         inputs[key] = path
         labels[key] = f"video {f['t']:.1f} sn"
     angles = ", ".join(f"{f['yaw_deg']:+.0f}°" for f in chosen)
     return inputs, labels, [{"code": "VIDEO_FRAMES", "severity": "info",
-                             "message": f"Videodan {len(chosen)} kare eklendi (yaw {angles})."}]
+                             "message": f"Videodan {len(chosen)} kare eklendi (yaw {angles}; odak "
+                                        + (f"{f35:.0f} mm)." if f35 else "varsayılan).")}]
 
 
 def prepare(inputs: dict[str, Path], labels: dict[str, str]) -> tuple[dict, list[dict], list[dict]]:

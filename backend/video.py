@@ -6,6 +6,12 @@ Video tek tur çekim (kişinin etrafında ya da kişi başını çeviriyor). Kar
   fotoğraf seti videoyla da aynı modeli verir (video karesinde EXIF odak yok, 16:9 kırpık; fotoğraf daha iyi).
 - Yalnız video varsa her BIN_DEG derecelik yaw dilimine en keskin kare: 5-10 sn'lik turda 8-9 farklı açı.
 Seçilen kareler iş klasörüne pNN.jpg olarak yazılır; açıları views.resolve yeniden ölçer (fotoğrafla aynı yol).
+Odak: video karesinde EXIF yok; hat 26 mm önselinden başlar ve odağı ancak az oynatabilir (fit logf). Telefotoyla
+(~1,4 m) çekilen videoda 26 mm "35 cm'den güçlü perspektif" demek: kafatası siluette küçük kalıyor, saç kabuğu
+38-39 mm'ye (fotoğrafta 15-24) ve kafa ~%10 büyüyordu. lens_f35: video dosyasındaki lens türü (Honor
+`com.honor.lens.model = back_tele`, iPhone "telephoto") → 80 mm; aynı işte fotoğraf varsa onların EXIF odağı.
+Ölçüm (4 video, 80 mm): saç medyanı 25,8-39,1 → 14,6-25,9 mm; Efsun'un videosu fotoğraf modeliyle aynı boyda.
+Video dosyasındaki konum (GPS) okunmaz; kareler yeni JPEG olarak yazılır.
 Görüntü saklanmaz, loglanmaz; kareler işle birlikte silinir. Yalnız açı sayıları iş durumunda döner.
 """
 
@@ -21,6 +27,8 @@ STORE_SIDE = 1536      # hat görüntüleri zaten bu boya küçültüyor (pipeli
 DETECT_SIDE = 1024
 BIN_DEG = 15.0
 SHARP_MIN = 0.5        # en keskin adayın bu oranından bulanık kare seçilmez (hareket bulanıklığı)
+F35_TELE_MM = 80.0     # telefoto lens (geliştirme seti telefonunun fotoğraf EXIF'i; 4 videoda doğrulandı)
+LENS_SCAN = 4 << 20    # meta veri (moov/udta) dosyanın başında ya da sonunda: yalnız bu kadarı okunur
 TARGET = {"front": 0.0, "right45": 45.0, "left45": 45.0, "right90": 90.0, "left90": 90.0}
 
 
@@ -101,7 +109,44 @@ def pick_missing(frames: list[dict], missing: list[str], label) -> dict[str, dic
     return out
 
 
-def write_frame(rgb: np.ndarray, path: Path) -> None:
+def lens_f35(path: Path) -> float | None:
+    """Video dosyasındaki lens türü → 35 mm eşdeğeri odak önseli; bilinmiyorsa None (hat önseli)."""
+    import re  # noqa: PLC0415
+
+    p = Path(path)
+    n = p.stat().st_size
+    with open(p, "rb") as f:
+        blob = f.read(LENS_SCAN)
+        if n > LENS_SCAN:
+            f.seek(max(LENS_SCAN, n - LENS_SCAN))
+            blob += f.read()
+    return F35_TELE_MM if re.search(rb"back_tele|telephoto", blob, re.IGNORECASE) else None
+
+
+def photo_f35(paths) -> float | None:
+    """Fotoğrafların EXIF 35 mm odağı (medyan; görüntü çözülmez). Yoksa None."""
     from PIL import Image  # noqa: PLC0415
 
-    Image.fromarray(rgb).save(path, "JPEG", quality=95)
+    vals = []
+    for p in paths:
+        try:
+            with Image.open(p) as im:
+                v = im.getexif().get_ifd(0x8769).get(41989)
+            if v:
+                vals.append(float(v))
+        except Exception:  # noqa: BLE001
+            pass
+    return float(np.median(vals)) if vals else None
+
+
+def write_frame(rgb: np.ndarray, path: Path, f35_mm: float | None = None) -> None:
+    """JPEG; f35_mm verilirse EXIF FocalLengthIn35mmFilm (hat odak önseli, pipeline/landmarks.load_image)."""
+    from PIL import Image  # noqa: PLC0415
+
+    img = Image.fromarray(rgb)
+    if f35_mm:
+        exif = Image.Exif()
+        exif.get_ifd(0x8769)[41989] = int(round(f35_mm))
+        img.save(path, "JPEG", quality=95, exif=exif.tobytes())
+    else:
+        img.save(path, "JPEG", quality=95)
