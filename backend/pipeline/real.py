@@ -1,7 +1,8 @@
 """Gerçek hat: fotoğraflar → FLAME fit → ölçek/çerçeve → GLB + meta + report. Sahip: Efsun.
 
-Şu anki kapsam (level "flame", dokusuz):
-  quality ✓  video ✗  david ✗  fit ✓  profile ✓ (±90° siluet)  nose_refine ✓  scale ✓  texture (bake_texture varsa)  export ✓
+Şu anki kapsam (level "refined"; burun inceltmesi kabul edilmezse "flame"):
+  quality ✓  video ✓ (kareler hattan önce: views.prepare → video.py, #99)  david ✗  fit ✓  profile ✓ (±90° siluet)
+  nose_refine ✓  scale ✓  texture ✓ (bake_texture verilirse)  export ✓
 Eksik aşamalar on_stage ile işaretlenir ve atlanır; level düşüşü jobs.py'de (Muharrem).
 """
 
@@ -208,7 +209,7 @@ def run_real(inputs: dict, out_dir: Path, options: dict, on_stage, david=None, b
     done("quality")
 
     stage("video", 0.12)
-    done("video")                                     # TODO(Efsun/Muharrem): video kareleri
+    done("video")                                     # kareler hattan önce pNN fotoğrafı olarak geldi (views.prepare)
     stage("david", 0.18)
     done("david")                                     # TODO: DAViD maske + normal (profil/burun için)
 

@@ -56,6 +56,17 @@ DETAIL_W = 0.15         # saç ayrıntısı bu ağırlığın altındaki (görü
 EAR_DARK = 0.4          # kulakta ten parlaklığının bu oranından koyu örnek = kulağa düşmüş saç/arka plan, atılır
 EAR_MASKS = ("left_ear", "right_ear")
 EAR_RAMP = 6            # kulak tek görünümden; kenarından dışarı bu kadar komşu adımında öteki görünümlere geçiş
+FACE_PARSE = Path(__file__).resolve().parents[1] / "models" / "face_parsing" / "model.onnx"
+# jonathandinu/face-parsing (SegFormer-B5, CelebAMask-HQ; lisans: ticari olmayan araştırma/eğitim). Yoksa bant yedeği.
+PARSE_EAR = (8, 9, 15)  # l_ear, r_ear, ear_r (küpe)
+PARSE_DILATE_MM = 3.0   # fotoğraftaki kulak maskesi bu kadar genişletilir (etiket kenarı, bulanıklık)
+EAR_RING_MM = 32.0      # kulak çevresi (önü ve boyun hariç): bu uzaklığa kadar fotoğraf dokusu yok, dolgu
+EAR_RING_CORE_MM = 24.0 # bu uzaklığa kadar tamamen dolgu, EAR_RING_MM'e doğru fotoğrafa geçiş
+EAR_RING_BACK = (0.0, 4.0, -16.0)   # bant kulağın bu kadar arkasına/üstüne kaydırılmış kopyasını da kapsar (mm):
+                                    # fotoğraftaki kulak modelinkinden genelde geride (Muharrem: ~2 cm)
+EAR_PAINT_MM = 1.5      # kulak boyası kulak köşelerinden bu uzaklıkta (mm) fotoğraf dokusuna geçer (geniş: hale)
+EAR_TINT = (1.0, 0.95, 0.93)   # kulak teni = yanak teni × bu (kulak biraz daha pembe)
+EAR_CAVITY_R = (5.0, 10.0)     # girinti ölçüsünün yarıçapları (mm)
 CORE_FRONT_W = 0.05     # ön görünüm ağırlığı bunun altındaysa (ön iyi görmüyorsa) yan görünümler kalır
 NOSE_FRONT_W = 0.008    # burunda eşik: ön fotoğraf yüzeyi gördüğü sürece (yatık da olsa) yalnız ön
                         # (45°'nin yerel ton farkı burun yanında keskin kenarlı açık yama basıyordu)
@@ -443,6 +454,85 @@ def _ear_weights(F: np.ndarray, n: int) -> list[np.ndarray]:
     return out
 
 
+def _ear_band_mirror(Xh: np.ndarray, color: np.ndarray, g: np.ndarray, pts: np.ndarray, src_ok: np.ndarray,
+                     y_mid: float):
+    """Kulak bandına (g > 0) bandın dışındaki gerçek doku kaydırılarak kopyalanır: lob hizasında düz arkadan,
+    yukarıda arka-üstten (yön yalnız yüksekliğe bağlı, düzgün alan: ışınsal çizgi yok). Kaydırma, kaynak
+    noktası bandın dışına çıkana kadar büyür (kenar texeli tekrar tekrar kopyalanıp çizgi yapmasın).
+    Harmonik dolgu bandı tek renk bulanık leke yapıyordu. → (bant indeksleri, renkler) ya da (None, None)."""
+    from scipy.spatial import cKDTree
+
+    band = np.flatnonzero(g > 1e-3)
+    if not len(band):
+        return None, None
+    te = cKDTree(pts)
+    X = Xh[band]
+    up = np.clip((X[:, 1] - y_mid) / 25.0, 0, 1) * 0.7
+    u = np.c_[np.zeros(len(X)), up, -np.ones(len(X))].astype(np.float32)
+    u /= np.linalg.norm(u, axis=1, keepdims=True)
+    d, _ = te.query(X)
+    L = (EAR_RING_MM - d) + 4.0
+    for _ in range(8):
+        dS, _ = te.query(X + u * L[:, None], distance_upper_bound=EAR_RING_MM + 2.0)
+        inside = np.isfinite(dS)
+        if not inside.any():
+            break
+        L[inside] += 6.0
+    S = X + u * L[:, None]
+    dsrc, _ = te.query(Xh, distance_upper_bound=EAR_RING_MM + 90.0)
+    src = np.flatnonzero(src_ok & np.isfinite(dsrc))
+    if len(src) < 1000:
+        return None, None
+    dk, k = cKDTree(Xh[src]).query(S)
+    out = color[band].copy()
+    ok = dk < 12.0                                              # kafa yüzeyinden uzak düşen kaynak: dolgu kalır
+    out[ok] = color[src[k[ok]]]
+    return band, out
+
+
+def _ear_paint(V_mm: np.ndarray, F: np.ndarray, zones: dict, Xh: np.ndarray, color: np.ndarray,
+               Wsum: np.ndarray):
+    """Kulak boyası: fotoğraftan kulağa doku basılmaz. Model kulağı fotoğraftaki kulağa oturmuyor, basılan kulak
+    3B kulakla üst üste iki kulak gibi görünüyordu. Bunun yerine yanak teni (biraz pembe) basılır ve geometriden
+    gölge eklenir: girinti (yakın komşular yüzeyin önündeyse koyu) ve önden-üstten bir ışık. Doku ışıksız
+    gösterildiği için (Viewer.js unlit) kulağın şekli bu gölgeyle okunur.
+    → (texel ağırlığı 0-1, köşe gölgesi, RGB) ya da None."""
+    from scipy.spatial import cKDTree
+
+    n = len(V_mm)
+    cheek = ((np.abs(Xh[:, 0]) > 40) & (Xh[:, 1] > -30) & (Xh[:, 1] < 15) & (Xh[:, 2] > zones["ear_z"] + 35)
+             & (Wsum > KNOWN_WEIGHT))                       # yanak: kulağın önünde, favori saçından uzak
+    if cheek.sum() < 200:
+        return None
+    ear_c = np.median(color[cheek], 0) * np.asarray(EAR_TINT, np.float32)
+
+    ear = zones["ear"]
+    A = _neighbor_mean(F, n)
+    N = _vertex_normals(V_mm, F)
+    idx = np.flatnonzero(ear)
+    tree = cKDTree(V_mm)
+    occ = np.zeros(len(idx))
+    for r in EAR_CAVITY_R:
+        for k, (p, nv) in enumerate(zip(V_mm[idx], N[idx])):
+            nb = tree.query_ball_point(p, r)
+            d = V_mm[nb] - p
+            ln = np.linalg.norm(d, axis=1)
+            ok = ln > 1e-6
+            if ok.any():
+                occ[k] += np.clip((d[ok] @ nv) / ln[ok], 0, None).mean() / len(EAR_CAVITY_R)
+    side = np.sign(V_mm[idx, 0])
+    L = np.c_[0.55 * side, np.full(len(idx), 0.45), np.full(len(idx), 0.7)]
+    L /= np.linalg.norm(L, axis=1, keepdims=True)
+    lam = np.clip((N[idx] * L).sum(1), 0, 1)
+    sh = np.ones(n)
+    sh[idx] = np.clip(1.0 - 1.0 * occ, 0.55, 1.0) * (0.85 + 0.2 * lam)
+    sh = 0.5 * sh + 0.5 * (A @ sh)                              # bir adım yumuşatma
+    d, _ = cKDTree(V_mm[idx]).query(Xh, distance_upper_bound=EAR_PAINT_MM)
+    t = np.clip(1.0 - np.nan_to_num(d, posinf=EAR_PAINT_MM) / EAR_PAINT_MM, 0, 1)
+    a = (t * t * (3 - 2 * t)).astype(np.float32)                # texel başına: kulakta 1, 4 mm dışında 0
+    return a, sh.astype(np.float32), ear_c.astype(np.float32)
+
+
 def _single_view(ws: list, region: np.ndarray, boosts: list[float]) -> int | None:
     """Bölgeyi (texel ağırlığı 0-1) en iyi gören görünüm bölgede tek kalır: ötekilerin ağırlığı × (1 − bölge).
     Seçim bölgenin çekirdeğinde (ağırlık > 0,99) çarpansız toplam ağırlıkla: ±90° görünümün PROFILE_WEIGHT'i
@@ -597,6 +687,41 @@ def _person_mask(img: np.ndarray) -> np.ndarray | None:
     return cv2.erode(m, np.ones((5, 5), np.uint8)).astype(bool)     # kenardaki duvar pikselleri
 
 
+def _parse_labels(img: np.ndarray, pts: np.ndarray) -> np.ndarray | None:
+    """Yüz ayrıştırma etiketleri (H, W) uint8: kafa kutusu (pts = görünen texel izdüşümleri) kare kırpılıp 512'ye
+    ölçeklenir (bütün fotoğrafı küçültünce 90° fotoğrafta kulak ~35 px kalıp kayboluyordu). Model yoksa None."""
+    import cv2
+
+    if not FACE_PARSE.exists() or len(pts) < 100:
+        return None
+    try:
+        with _lock:
+            if "parse" not in _cache:
+                import onnxruntime as ort
+                import torch  # noqa: F401 — CUDA DLL'leri yüklensin (yoksa onnxruntime CPU'ya düşüyor)
+
+                _cache["parse"] = ort.InferenceSession(str(FACE_PARSE),
+                                                       providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+            sess = _cache["parse"]
+        H, W = img.shape[:2]
+        (x0, y0), (x1, y1) = pts.min(0), pts.max(0)
+        c, half = np.array([(x0 + x1) / 2, (y0 + y1) / 2]), 0.6 * max(x1 - x0, y1 - y0)
+        bx0, by0 = int(round(c[0] - half)), int(round(c[1] - half))
+        S = int(round(2 * half))
+        crop = np.zeros((S, S, 3), np.uint8)
+        sx0, sy0, sx1, sy1 = max(bx0, 0), max(by0, 0), min(bx0 + S, W), min(by0 + S, H)
+        crop[sy0 - by0:sy1 - by0, sx0 - bx0:sx1 - bx0] = img[sy0:sy1, sx0:sx1]
+        x = cv2.resize(crop, (512, 512), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+        x = ((x - np.array([0.485, 0.456, 0.406])) / np.array([0.229, 0.224, 0.225])).transpose(2, 0, 1)[None]
+        lg = sess.run(None, {sess.get_inputs()[0].name: x.astype(np.float32)})[0][0]
+        lab = cv2.resize(np.argmax(lg, 0).astype(np.uint8), (S, S), interpolation=cv2.INTER_NEAREST)
+        out = np.zeros((H, W), np.uint8)
+        out[sy0:sy1, sx0:sx1] = lab[sy0 - by0:sy1 - by0, sx0 - bx0:sx1 - bx0]
+        return out
+    except Exception:  # noqa: BLE001 — isteğe bağlı
+        return None
+
+
 def _full_res(path, small: np.ndarray):
     """Tam çözünürlüklü görüntü + ölçek (küçük → büyük). Oran tutmazsa None."""
     try:
@@ -659,6 +784,10 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
         zt = (np.asarray(V_mm, np.float32)[tri][:, :, 2] * b32[:, :, 0]).sum(1)
         back_t = zt < zones["ear_z"]
         del zt
+    ear_tex = None                                          # model kulağının texelleri (fotoğraf kulağı buraya değil)
+    if zones is not None:
+        ear_tex = (zones["ear"].astype(np.float32)[tri] * b32[:, :, 0]).sum(1) > 0.5
+    n_parsed = 0
     cols, ws, full = [], [], []
     for i, (name, img, R, tv, f, boost) in enumerate(cams):
         H, W = img.shape[:2]
@@ -686,6 +815,20 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
         w = np.where(vis, np.clip(cos, 0, 1) ** COS_POW, 0.0) * boost
         if edge is not None:
             w = w * edge
+        if ear_tex is not None:
+            # fotoğraftaki gerçek kulak model kulağına oturmuyor (~2 cm): kulak pikselleri kafaya ikinci kulak
+            # basıyordu. Ayrıştırıcının kulak etiketine düşen kafa texeli bu görünümden boyanmaz.
+            lab = _parse_labels(img, q[vis])
+            if lab is not None:
+                import cv2
+
+                n_parsed += 1
+                mmpp = float(np.median(Xc[vis, 2])) / f * (1000.0 if np.median(Xc[vis, 2]) < 10 else 1.0)
+                k = 2 * int(round(PARSE_DILATE_MM / max(mmpp, 1e-3))) + 1
+                ear_px = cv2.dilate(np.isin(lab, PARSE_EAR).astype(np.uint8), np.ones((k, k), np.uint8)) > 0
+                qi2 = q[:, 1].astype(np.int64).clip(0, H - 1), q[:, 0].astype(np.int64).clip(0, W - 1)
+                w = np.where(vis & ~ear_tex & ear_px[qi2], 0.0, w)
+                del lab, ear_px, qi2
         if back_t is not None and name not in FIT_SLOTS:
             w = np.where(back_t, w * EXTRA_BACK_BOOST, w)
         src, k = (None, 1.0)
@@ -752,6 +895,36 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
             ws[i] = np.where(dark, 0.0, ws[i]).astype(ws[i].dtype)
         del ear_t
 
+    # kulak çevresi: fotoğraftaki gerçek kulak model kulağına oturmuyor (Muharrem 9 foto: ~2 cm geride; görünüme göre
+    # yeri değişiyor, otomatik bulunamadı), kafaya ikinci bir kulak basıyordu. Kulağın arkası/üstü/altı bandında
+    # fotoğraf kullanılmaz, çevreden dolgu; kulağın kendisi aşağıda tek renk + gölgeyle boyanır (tek kulak).
+    Xh_ear = ring_v = ring_g = ring_pts = ring_ear_t = None
+    if zones is not None and names[0] == "front" and (ws[0] > 0.3).sum() > 1000:
+        from scipy.spatial import cKDTree
+
+        Vh = np.asarray(V_mm, np.float32)
+        Xh_ear = (Vh[tri] * b32).sum(1)
+        ear_v = np.flatnonzero(zones["ear"])
+        ring_pts = np.r_[Vh[ear_v], Vh[ear_v] + np.asarray(EAR_RING_BACK, np.float32)]
+        et = cKDTree(ring_pts)                                  # arkaya uzanan bant
+        d_ear, _ = et.query(Xh_ear, distance_upper_bound=EAR_RING_MM)
+        ear_t = (zones["ear"].astype(np.float32)[tri] * b32[:, :, 0]).sum(1) > 0.5
+        front_z = float(np.percentile(Vh[ear_v, 2], 90))
+        d = np.nan_to_num(d_ear, posinf=EAR_RING_MM)
+        g = (np.clip((EAR_RING_MM - d) / (EAR_RING_MM - EAR_RING_CORE_MM), 0, 1)          # yumuşak kenarlı halka
+             * np.clip((Xh_ear[:, 1] - (zones["ear_bottom"] - 28.0)) / 10.0, 0, 1)      # aşağısı boyun: değişmez
+             * np.clip((front_z - Xh_ear[:, 2]) / 8.0, 0, 1)) * ~ear_t                  # kulağın önü yanak
+        if n_parsed:                                            # ayrıştırıcı kulağı kaynağında kesti: bant yok
+            g = np.zeros_like(g)
+        for i in range(n_cam):                                  # yedek (ayrıştırıcı yok): bantta fotoğraf yok, dolgu
+            ws[i] = (ws[i] * (1.0 - g)).astype(ws[i].dtype)
+        ring_g = g.astype(np.float32)
+        ring_ear_t = ear_t
+        dv, _ = et.query(Vh)                    # köşe düzeyinde aynı bant: saç çıpası buraya basılmaz
+        ring_v = np.zeros(0, np.int64) if n_parsed else np.flatnonzero((dv < EAR_RING_MM) & ~zones["ear"] & (Vh[:, 1] > zones["ear_bottom"] - 23.0)
+                                & (Vh[:, 2] < front_z))
+        del d_ear, d, g, dv, et
+
     Wsum = np.sum(ws, 0)
     seen = Wsum > 1e-4
     color = np.zeros((len(X), 3), np.float32)
@@ -762,7 +935,18 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
     # görünmeyen / yalnız yatık görülen yerler: ağ üzerinde harmonik dolgu, ağırlıkla yumuşak karışım
     info: dict = {}
     anchors = _hair_skin_anchors(np.asarray(V_mm, np.float64), zones, info) if zones else None
-    vfill = _vertex_fill(F, len(P), t, bary, color, Wsum, anchors=anchors).astype(np.float32)
+    if n_parsed and zones is not None:                        # kulak köşeleri dolguya renk vermez (boya üstüne gelir;
+        ring_v = np.flatnonzero(zones["ear"])                   # fotoğraf rengi kayık kulaktan, çevresine hale yapıyordu)
+    if anchors is not None and ring_v is not None and len(ring_v):
+        base = anchors
+
+        def anchors(vc, known, _base=base, _skip=ring_v):           # kulak bandı: çevresinden harmonik geçiş
+            idx, col = _base(vc, known)
+            keep = ~np.isin(idx, _skip)
+            return np.asarray(idx)[keep], np.asarray(col)[keep]
+    conf = np.where(ear_tex, 0.0, Wsum) if (n_parsed and ear_tex is not None) else Wsum
+    vfill = _vertex_fill(F, len(P), t, bary, color, conf, anchors=anchors).astype(np.float32)
+    del conf
     fill = (vfill[tri] * b32).sum(1)
     fw = np.full(len(X), FILL_WEIGHT, np.float32)
     if names[0] == "front":                                   # ön iyi görmüyorsa yatık örnek dolguyla karışır
@@ -786,8 +970,29 @@ def bake_texture(V_mm: np.ndarray, faces: np.ndarray, images: dict, res, paths: 
     if zones and info.get("has_hair"):                       # kafa arkasına saç dokusu (kel kafada yok)
         Xh = (np.asarray(V_mm, np.float32)[tri] * b32).sum(1)
         dst, det, a = _hair_detail(Xh, color, fill, Wsum, zones)
+        if ring_g is not None:                                  # kulak bandında aktarılan ayrıntı yamalı benek yapıyordu
+            a = a * (1.0 - ring_g[dst])
         color[dst] = color[dst] * (1 - a)[:, None] + (fill[dst] + det) * a[:, None]
         del Xh
+    if ring_g is not None:                                      # bant: dışındaki fotoğraf dokusunun aynası
+        band, mc = _ear_band_mirror(Xh_ear, color, ring_g, ring_pts,
+                                    (Wsum > KNOWN_WEIGHT) & (ring_g < 1e-3) & ~ring_ear_t,
+                                    float(np.median(np.asarray(V_mm)[zones["ear"], 1])))
+        if band is not None:
+            a = ring_g[band, None]
+            color[band] = color[band] * (1 - a) + mc * a
+        del band, mc
+    if Xh_ear is not None:
+        ear_paint = _ear_paint(np.asarray(V_mm, np.float64), F, zones, Xh_ear, color, Wsum)
+        if ear_paint is not None:
+            a, shade, ear_c = ear_paint
+            a = np.maximum(a, (zones["ear"].astype(np.float32)[tri] * b32[:, :, 0]).sum(1))   # kulak üçgeninde tam
+            st = (shade[tri] * b32[:, :, 0]).sum(1)
+            on = a > 1e-3
+            color[on] = color[on] * (1 - a[on, None]) + (ear_c[None] * st[on, None]) * a[on, None]
+            info["ear_rgb"] = [round(float(v)) for v in ear_c]
+            del a, st, on
+        del Xh_ear
 
     tex = np.zeros((size, size, 3), np.float32)
     mask = np.zeros((size, size), np.float32)
