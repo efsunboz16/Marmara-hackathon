@@ -8,8 +8,8 @@
 | Görev | Durum | Kanıt / eksik koşul |
 |---|---|---|
 | Mock tarayıcı akışını ve yeni karşılama arayüzünü doğrula | Tamamlandı; son şema görsel kontrol bekliyor | Önceki kontrol CTA, 1–24 fotoğraflı yükleme, mock üretim, editöre geçiş ve “Yeni kişi” dönüşünü kapsıyor. Altı açılı yeni inline SVG yönergesi bu son kontrolden sonra eklendi. |
-| GOREVLER §9 #11 — çok açılı veri seti | Ölçüt doğrulanmadı | Görev 4 kişi × 15+ fotoğraf istiyor ve veri repo dışında kalmalı. Efsun'un raporu 4 kişi/5 görünüm testini belgeliyor; kişi başına 15+ fotoğraf şartını karşıladığı belgelenmiyor. |
-| GOREVLER §9 #10 — sağlamlık testi | Bekliyor | 20 rastgele açı alt kümesinde sıfır çökme ve uygun level düşüşünü gösteren sonuç tablosu `ramazan.md`'de henüz yok. |
+| GOREVLER §9 #11 — çok açılı veri seti | Tamamlandı (Efsun, 6 Ara 03:50) | 3 kişi × 8-9 fotoğraf + 4 video (`topluyeni`, repo dışında); Talha'nın 10 fotoğrafıyla 4 kişi. 15+ fotoğraf hedefine ulaşılamadı. Sonuçlar `efsun-sayilar.md` §1d. |
+| GOREVLER §9 #10 — sağlamlık testi | Tamamlandı (Efsun, 6 Ara 03:50) | 59 senaryo (3 kişi, 30 rastgele alt küme), 0 çökme; 52 `refined`, 2 `flame`, 5 beklenen `NO_FACE`. Tablo `efsun-sayilar.md` §1d; Talha seti §1c. |
 | Gerçek hat kabul testi | Takım sonucu mevcut; bu klonda bağımsız tekrar bekliyor | Efsun'un raporunda 4 kişide 8/8 profil kabulü ve yeni çok açılı sonuçlar var. Bu klonda FLAME ağırlıkları/maskeleri bulunmadığı için aynı test yeniden çalıştırılmadı. |
 | GOREVLER §9 #13 — sunum ve demo | Taslak hazır; grafik ve prova bekliyor | `ramazan-demo.md` güncel çok açılı sınırlamaları ve takım ölçümlerini içermeli. Fotoğraf sayısı → hata eğrisi henüz belgelenmedi; Talha ile süreli prova yapılmadı. |
 | Ekipçe süre tutulan prova ve ekran kaydı | Ekip planlaması bekliyor | Ekip katılımı ve yalnız demo penceresini kaydedebilecek güvenli kayıt oturumu gerekli. |

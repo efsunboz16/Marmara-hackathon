@@ -87,6 +87,52 @@ hepsi) ve 20 rastgele alt küme (1-8 fotoğraf).
 - **Düşük level:** bulanık ve aynalanmış setlerde `flame` (burun inceltme kabul testinden geçmedi). Doğru davranış.
 - Süre: 1 fotoğraf ~16-30 sn, 10 fotoğraf ~70-80 sn.
 
+## 1d. Yeni çok açılı veri seti (görev 9, 10, 11; 6 Aralık 03:50, main `0d96792`)
+3 kişi (Efsun, Muharrem, Ramazan), 26 telefon fotoğrafı: ön, 15-50° yanlar, 80-100° profiller, arkaya yakın
+140°/150° ve arka. Fotoğraflar repo dışında (`Desktop/data/out/topluyeni_kisi`), dosya adındaki açı yalnız
+değerlendirme için; hat açıyı kendisi buluyor.
+
+**Saklı görünüm (görev 9).** Her fotoğraf sırayla dışarıda bırakılır; kafa kalanlarla kurulur, o fotoğrafla ölçülür.
+26/26 iş `refined`.
+
+| Kişi | Foto | Kafa siluet IoU ort. (en düşük) | Yüz noktası hatası ort. (px, yüz görünen fotoğraflar) |
+|---|---|---|---|
+| Efsun | 9 | 0,964 (0,943, sol 140°) | 3,45 |
+| Muharrem | 9 | 0,947 (0,937, sağ 90°) | 2,92 |
+| Ramazan | 8 | 0,956 (0,946, sağ 45°) | 3,44 |
+| **3 kişi** | 26 | **0,955** | **3,27** |
+
+- Talha'nın setinde (§1b) aynı ölçü 0,920'ydi.
+- Arka ve arkaya yakın fotoğraflar da 0,94'ün üstünde: Muharrem arka 0,949, Efsun sol 140° 0,943, Ramazan sol 150° 0,962.
+- **Ek açılar işe yarıyor mu?** 5 fotoğraflı kafayı (ön, iki 45°, iki profil) "biri hariç hepsi" kafasıyla, 5'in
+  dışındaki 11 fotoğrafta karşılaştırdık:
+  - 8'inde çok fotoğraflı kafa daha iyi (+0,001 ile +0,009; en büyüğü Efsun sol 140°: 0,934 → 0,943);
+  - 2'sinde eşit;
+  - 1'inde biraz kötü (Efsun sağ 15°: 0,961 → 0,955).
+  - Yani ek açılar zarar vermiyor, en çok arka ve yan tarafı düzeltiyor.
+
+**Sağlamlık (görev 10).** Gerçek API yolu, kişi başına sabit senaryolar + 10 rastgele alt küme (`--seed 1`).
+
+| Kişi | Senaryo | `refined` | `flame` | beklenen `NO_FACE` | çökme |
+|---|---|---|---|---|---|
+| Efsun | 19 | 18 | 0 | 1 (yalnız sol 140°) | 0 |
+| Muharrem | 21 | 15 | 2 | 4 (arka ve/veya profiller) | 0 |
+| Ramazan | 19 | 19 | 0 | 0 | 0 |
+| **Toplam** | **59** | **52** | **2** | **5** | **0** |
+
+- **`NO_FACE`'lerin hepsi yüz görünmeyen setler:** yalnız arka; arka + profiller; yalnız 140°.
+- **İki `flame` (burun inceltme kabul testinden geçmedi):**
+  - **Ters çevrilmiş ön:** MediaPipe Muharrem'in baş aşağı yüzünü dik sanıp yanlış noktalar verdi (roll 0,8°). Bu
+    yüzden 180° döndürme denemesi tetiklenmedi. Efsun ve Ramazan'da ters yüz bulunmadı, döndürme çalıştı, ikisi de
+    `refined`. Telefon fotoğrafında EXIF yönü zaten düzeltildiği için demoda olası değil; bilinen sınır.
+  - **Arka + ön + sağ 50°:** tek yan, burun profili zayıf. Model kuruldu, burun kaba seviyede kaldı.
+- **Süre:** 1 fotoğraf ~16 sn, 8-9 fotoğraf 55-90 sn.
+
+**Veri seti (görev 11).**
+- 3 kişi × 8-9 fotoğraf ve 4 video (`VID_20261206_*`, görev 8 için).
+- Hedef 4 kişi × 15+ fotoğraftı; Talha'nın 10 fotoğrafıyla birlikte 4 kişi × 8-10 fotoğrafa ulaşıldı.
+- `etiketler.csv`'deki açılar hattın kendi tahmini, gerçek ölçüm değil. Bu yüzden poz doğruluğu için ayrıca kullanılmadı.
+
 ## 2. Hız (CPU, ısınmış sunucu, API üzerinden 5 fotoğraf)
 | Aşama | Demo makinesi (Muharrem, Ryzen 9 8940HX) | Geliştirme dizüstü (Efsun) |
 |---|---|---|
