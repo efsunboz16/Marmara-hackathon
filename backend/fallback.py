@@ -265,18 +265,27 @@ def make_tools(P: np.ndarray, L: dict[str, int]) -> tuple[list[dict], np.ndarray
 
     pivot = (al_l + al_r) / 2
     pivot[1] = sn[1]
-    idx, w = ball([L["pronasale"]], 12)
+    # Uç lobülü + kolumellanın bir kısmı döner. Yalnız uç topu (12 mm) kolumellaya (uçtan ~18 mm) ulaşmıyordu:
+    # burun-dudak açısı ±15°'de hiç değişmiyordu. Kolumella subnazaleye ~4,5 mm yakın: tam ağırlıkta açı −47/+36°
+    # sıçrıyordu. 0,3 ağırlık + 14 mm uç topu: 3 kişide −16/+14-15° (FLAME hattı ±16°), ters üçgen 0 (önce 0-2).
+    i_tip, w_tip = ball([L["pronasale"]], 14)
+    i_col, w_col = ball([L["columella"]], 6)
+    full = np.zeros(len(P))
+    full[i_tip] = w_tip
+    full[i_col] = np.maximum(full[i_col], 0.3 * w_col)
+    idx = np.where(full > 1e-3)[0]
+    w = full[idx]
     add("tip_rotation", "Burun ucu kalkıklığı", "temel", "deg", -15, 15, 0.5, "right90", "rotate",
         idx, w, pivot=pivot, axis=[-1, 0, 0],
         probe={"kind": "angle_about_pivot", "vertex": L["pronasale"]})
 
     dl, dr = nearest(0.35 * half, prn[1]), nearest(-0.35 * half, prn[1])
     idx, w = ball([dl, dr], 7)
-    add("tip_width", "Burun ucu genişliği", "temel", "mm", -3, 1, 0.1, "front", "translate",
+    add("tip_width", "Burun ucu genişliği", "temel", "mm", -3, 1, 0.1, "bottom", "translate",
         idx, w, lateral(idx), probe={"kind": "pair_distance", "vertices": [dl, dr]})
 
     idx, w = ball([L["alar_crease_l"], L["alar_crease_r"]], 9)
-    add("alar_base_width", "Kanat tabanı genişliği", "temel", "mm", -4, 2, 0.1, "front", "translate",
+    add("alar_base_width", "Kanat tabanı genişliği", "temel", "mm", -4, 2, 0.1, "bottom", "translate",
         idx, w, lateral(idx),
         probe={"kind": "pair_distance", "vertices": [L["alar_crease_l"], L["alar_crease_r"]]})
 
@@ -330,7 +339,8 @@ def measurements(P: np.ndarray, L: dict[str, int]) -> dict:
     p = lambda n: P[L[n]]  # noqa: E731
     al = (p("alar_crease_l") + p("alar_crease_r")) / 2
     return {
-        "nasofrontal_deg": round(_angle(p("glabella"), p("nasion"), p("pronasale")), 1),
+        # Alın-burun: glabella-nasion ile nasion-rhinion (sırt teğeti); pipeline/tools.py ve measure.js ile aynı.
+        "nasofrontal_deg": round(_angle(p("glabella"), p("nasion"), p("rhinion")), 1),
         "nasolabial_deg": round(_angle(p("columella"), p("subnasale"), p("labrale_superius")), 1),
         "goode_ratio": round(float((p("pronasale")[2] - al[2]) / np.linalg.norm(p("pronasale") - p("nasion"))), 3),
         "nasal_length_mm": round(float(np.linalg.norm(p("nasion") - p("subnasale"))), 1),
