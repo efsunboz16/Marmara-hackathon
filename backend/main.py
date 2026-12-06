@@ -37,7 +37,7 @@ from jobs import JobManager  # noqa: E402
 from pipeline import run_pipeline  # noqa: E402
 from quality import PHOTO_SLOTS, REQUIRED_SLOTS, check_photo, validate_photo, validate_video  # noqa: E402
 from texture.bake import bake_texture  # noqa: E402
-from views import MAX_PHOTOS, MAX_TOTAL_BYTES, headpose_available, resolve as resolve_views  # noqa: E402
+from views import MAX_PHOTOS, MAX_TOTAL_BYTES, headpose_available, prepare as prepare_views  # noqa: E402
 
 VERSION = "0.1.0"
 BASE = Path(__file__).resolve().parent
@@ -89,7 +89,7 @@ def _runner(inputs, out_dir, options, on_stage):
                         bake_texture=partial(bake_texture, paths=inputs))
 
 
-manager = JobManager(_runner, DATA_DIR, fallback=run_level0, no_face_types=(NoFace,), prepare=resolve_views,
+manager = JobManager(_runner, DATA_DIR, fallback=run_level0, no_face_types=(NoFace,), prepare=prepare_views,
                      ttl_s=JOB_TTL_HOURS * 3600 or None, purge_on_start=PURGE_ON_START)
 
 
@@ -146,7 +146,8 @@ async def api_create_job(
     subject_label: str | None = Form(None),
 ):
     """İki biçim (§9.1): açısız `photos` (tekrarlı, 1-24; açıyı sunucu bulur) ve/veya adlandırılmış yuvalar.
-    photos yoksa eski kural: front/right45/left45 zorunlu. İkisi birlikte gelirse yuva adı önceliklidir."""
+    photos ve video yoksa eski kural: front/right45/left45 zorunlu. İkisi birlikte gelirse yuva adı önceliklidir.
+    video: eksik açılar (yalnız video gelirse bütün açılar) karelerinden seçilir (video.py, views.add_video_frames)."""
     files: dict[str, bytes] = {}
     labels: dict[str, str] = {}
     ups = [p for p in (photos or []) if not isinstance(p, str) and p is not None]
@@ -170,20 +171,20 @@ async def api_create_job(
             continue
         data = await up.read()
         if not data:
-            if slot in REQUIRED_SLOTS and not labels:
+            if slot in REQUIRED_SLOTS and not labels and video is None:
                 raise ApiError("MISSING_FILE", f"{slot} fotoğrafı boş.", slot)
             continue
         validate_photo(data, slot)
         files[slot] = data
-    if not labels:
-        for slot in REQUIRED_SLOTS:
-            if slot not in files:
-                raise ApiError("MISSING_FILE", f"Eksik alan: {slot}", slot)
     if video is not None:
         data = await video.read()
         if data:
             validate_video(data)
             files["video"] = data
+    if not labels and "video" not in files:
+        for slot in REQUIRED_SLOTS:
+            if slot not in files:
+                raise ApiError("MISSING_FILE", f"Eksik alan: {slot}", slot)
     options = {"known_ipd_mm": known_ipd_mm, "subject_label": subject_label, "nose_refine": True}
     job = manager.submit(files, options, labels)
     return {"job_id": job.id, "status": job.status, "created_at": job.created_at}
