@@ -46,7 +46,9 @@ NAPE_HAIR_MM = 10       # ense: kulak memesinin bu kadar altına kadar saç
 NAPE_SKIN_MM = 35       # bu kadar altından itibaren ten; arası yumuşak geçiş
 HAIR_LUM_RATIO = 0.75   # saç parlaklığı tenin bu oranından düşükse "saçlı" (kel kafaya saç çizilmez)
 DETAIL_MAX = 60.0       # aktarılan saç ayrıntısının genliği (0-255)
-CORE_MASKS = ("eye_region", "nose", "lips")   # yüz çekirdeği (göz + kaş, burun, dudak): yalnız ön fotoğraf
+CORE_MASKS = ("eye_region", "nose", "lips",    # yüz çekirdeği (göz + kaş, burun, dudak): yalnız ön fotoğraf
+              "left_eyeball", "right_eyeball")  # göz küresi: kişi her fotoğrafta kameraya bakıyor, iris her
+                                                # görünümde başka yerde; karışınca kayık/çift iris (yalnız ön)
 CORE_RAMP = 12          # çekirdek kenarında yumuşak geçiş: ağ üzerinde komşu ortalaması adımı (~1 cm)
 GRAZE_FILL = 0.08       # ön fotoğrafın iyi görmediği yerde (kafa arkası, kulak, çene altı) dolguya ek ağırlık:
                         # yatık açıdan gerilmiş örnekler (yatay şeritler) yumuşak dolguyla karışır
