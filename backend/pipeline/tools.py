@@ -219,7 +219,7 @@ COUPLING = {
     "supratip_tip": 0.2,
 }
 ALAR_OWN = ("alar_base_width", "alar_flare", "deviation_correction")  # uç ↔ kanat kuralı dışı
-HUMP_PEAK = 0.33     # kemer tepesinin kök→uç eksenindeki yeri (sponsor videosu 0,37; 0,33 profil farkı en az, kırık ≤ 10°)
+HUMP_PEAK = 0.37     # kemer tepesinin kök→uç eksenindeki yeri (sponsor videosu 0,37; 3 kafada kırık 10-12°, ≤ 4 kenar)
 LOBULE_MM = 22.0      # kanat lobülü bölgesi (alar_lateral çevresi, jeodezik)
 SUPRATIP_RAMP = 2.0   # supratip rampasının boyu (uç→supratip yüksekliğinin katı)
 TIP_LOBULE_MM = 16.0  # uç lobülü bölgesi (pronasale çevresi), kubbe dikişi bağlantısı için
